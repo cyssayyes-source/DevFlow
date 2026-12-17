@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 from importlib.resources import files
-import json
 import re
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
@@ -468,7 +467,8 @@ class SqliteUnitOfWork:
             return cursor.execute(sql, parameters)
 
     @contextmanager
-    def _operation(self) -> Iterator[None]:
+    def operation(self) -> Iterator[None]:
+        """Invalidate this transaction if a compound write fails."""
         if not self._active or self._failed:
             raise StorageError("Unit of work is not writable")
         try:
@@ -476,6 +476,8 @@ class SqliteUnitOfWork:
         except BaseException:
             self._failed = True
             raise
+
+    _operation = operation
 
     def commit(self) -> None:
         if not self._active or self._failed:

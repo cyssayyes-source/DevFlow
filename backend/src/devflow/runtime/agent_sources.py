@@ -41,6 +41,7 @@ from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.application.skills.catalog import SKILL_CATALOG_KIND, encode_catalog, validate_catalog
 from devflow.infrastructure.sqlite.repositories import agent_context, skill_catalogs
+from devflow.application.context.registration import stage_binding
 from devflow.application.context.evidence import MAX_ACCEPTANCES, check_acceptance_evidence, collect_acceptances, collect_evidence
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
 from devflow.runtime.sources import AcquiredSource, ContextPublication, RegisteredContext, _Fact, _HistorySelection
@@ -428,8 +429,7 @@ class AgentSourceService(GenericContextSourceService):
         return result
 
     def _snapshot(self, tx: SqliteUnitOfWork, run_id: str, reference: str) -> dict[str, Any]:
-        row = tx.execute("SELECT * FROM agent_context_snapshots WHERE source_ref=? AND run_id=?",
-                         (reference, run_id)).fetchone()
+        row = agent_context.snapshot(tx, run_id, reference)
         artifact = self._reference(tx, reference, run_id, "restricted_raw")
         if row is None or sha256(row["document"].encode()).hexdigest() != row["content_hash"] or artifact.sha256 != row["content_hash"]:
             raise AdmissionDenied("AGENT_CONTEXT_SNAPSHOT_MISMATCH")
@@ -546,10 +546,12 @@ class AgentSourceService(GenericContextSourceService):
 
     def register_context(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                          publication: ContextPublication, *, server_now: datetime) -> RegisteredContext:
-        with tx._operation(), self.replay.verification(tx, server_now):
+        with tx.operation(), self.replay.verification(tx, server_now):
             manifest = decode_context_document("ContextManifest", publication.prepared.manifest_bytes)
-            snapshots = [source.source_id for source in publication.prepared.source_guard.sources if tx.execute(
-                "SELECT 1 FROM agent_context_snapshots WHERE source_ref=? AND run_id=?", (source.source_id, identity.run_id)).fetchone()]
+            snapshots = [
+                source.source_id for source in publication.prepared.source_guard.sources
+                if agent_context.has_snapshot(tx, identity.run_id, source.source_id)
+            ]
             if len(snapshots) != 1:
                 raise AdmissionDenied("AGENT_CONTEXT_SNAPSHOT_REQUIRED")
             snapshot = self._snapshot(tx, identity.run_id, snapshots[0])
@@ -559,24 +561,20 @@ class AgentSourceService(GenericContextSourceService):
             if manifest["role"] == "actor":
                 self._check_workspace_context(tx, self._run(tx, identity.run_id), publication.prepared.source_guard)
             registered = super().register_context(tx, identity, publication, server_now=server_now)
-            plan = None if snapshot["plan"] is None else cast(PlanDocument, decode_agent_document(canonical_bytes(snapshot["plan"]), expected_type=PlanDocument))
-            basis = DecisionBasis(identity.run_id, identity.execution_epoch, snapshot["based_input_seq"],
-                snapshot["context_revision"], registered.guard, snapshot["evidence_digest"],
-                None if plan is None else plan.pointer, snapshot["step_id"])
-            prior = tx.execute("SELECT source_ref,basis FROM agent_context_bindings WHERE assembly_id=?", (registered.guard.assembly_id,)).fetchone()
-            if prior is None:
-                tx.execute("INSERT INTO agent_context_bindings VALUES (?,?,?,?,?)", (registered.guard.assembly_id,
-                    snapshots[0], identity.run_id, _encoded(basis), utc_timestamp(server_now)))
-            elif tuple(prior) != (snapshots[0], _encoded(basis)):
-                raise IdempotencyConflict("Assembly already has another role basis")
+            stage_binding(
+                identity, registered.guard, snapshot, snapshots[0],
+                current=lambda assembly_id: agent_context.existing_binding(tx, assembly_id),
+                insert=lambda source_ref, basis: agent_context.insert_binding(
+                    tx, registered.guard.assembly_id, identity.run_id, source_ref, basis, utc_timestamp(server_now),
+                ),
+            )
             return registered
 
     def _bound(self, tx: SqliteUnitOfWork, basis: DecisionBasis) -> dict[str, Any]:
         successor = adopted_source(tx, basis)
         if successor is not None:
             return self._bound(tx, successor.original.original_basis)
-        row = tx.execute("SELECT source_ref,basis FROM agent_context_bindings WHERE assembly_id=? AND run_id=?",
-                         (basis.sources.assembly_id, basis.run_id)).fetchone()
+        row = agent_context.binding(tx, basis.run_id, basis.sources.assembly_id)
         if row is None or row["basis"] != _encoded(basis):
             raise AdmissionDenied("AGENT_CONTEXT_BASIS_MISMATCH")
         return self._snapshot(tx, basis.run_id, row["source_ref"])
@@ -761,7 +759,7 @@ class AgentSourceService(GenericContextSourceService):
         """Resolve the persisted identity and head for the Ledger's source check."""
         run = self._run(tx, identity.run_id)
         self._identity(run, identity)
-        row = tx.execute("SELECT basis FROM agent_context_bindings WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (identity.run_id,)).fetchone()
+        row = agent_context.latest_binding(tx, identity.run_id)
         if row is None:
             raise AdmissionDenied("AGENT_CONTEXT_REQUIRED")
         basis = cast(DecisionBasis, _decode(row[0], DecisionBasis))
@@ -801,10 +799,10 @@ class AgentSourceService(GenericContextSourceService):
             requirements if snapshot["role"] == "planner" else None, snapshot["question_key"])
 
     def basis_for(self, tx: SqliteUnitOfWork, assembly_id: str, identity: GraphIdentity) -> DecisionBasis:
-        row = tx.execute("SELECT basis FROM agent_context_bindings WHERE assembly_id=? AND run_id=?", (assembly_id, identity.run_id)).fetchone()
+        row = agent_context.binding(tx, identity.run_id, assembly_id)
         if row is None:
             raise AdmissionDenied("AGENT_CONTEXT_REQUIRED")
-        basis = cast(DecisionBasis, _decode(row[0], DecisionBasis))
+        basis = cast(DecisionBasis, _decode(row["basis"], DecisionBasis))
         self._identity(self._run(tx, identity.run_id), identity)
         self.source_check(tx, basis, self.scheduler.clock())
         return basis
