@@ -22,6 +22,7 @@ from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRecord, ArtifactRef
+from devflow.agent.ports import WaitRequest
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.types import (
@@ -52,6 +53,9 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 from devflow.tools.contracts import NativeReadBinding as NativeReadBinding, ReadOperation as ReadOperation
 
 if TYPE_CHECKING:
+    from devflow.runtime.approval_display import ApprovalDisplayService
+    from devflow.runtime.human import HumanWaitService
+    from devflow.runtime.observation_bindings import ObservationBinding
     from devflow.runtime.observation_gateway import ObservationGateway
     from devflow.runtime.patches import PatchJournal
     from devflow.runtime.processes import ProcessJournal
@@ -131,8 +135,28 @@ class ReadOnlyToolGateway:
                     or self._validation_pending or self._call_owners):
                 raise AdmissionDenied("CAPTURE_TOOL_BUSY")
 
-    def _document(self, prepared: PreparedToolCall) -> dict[str, Any]:
+    def document(self, prepared: PreparedToolCall) -> dict[str, Any]:
         return self._preflight.open(prepared)
+
+    def observation_binding(self, tool: ToolRef) -> ObservationBinding | None:
+        """Expose only the immutable observation metadata needed by the tool cycle."""
+        if self._observations is None or not self._observations.accepts(tool):
+            return None
+        return self._observations._binding(tool)
+
+    def accepts_process(self, tool: ToolRef) -> bool:
+        return self._process is not None and self._process.accepts(tool)
+
+    def stage_process_approval(self, human: HumanWaitService, display: ApprovalDisplayService,
+                               identity: GraphIdentity, call_id: str,
+                               *, request_id: str) -> WaitRequest:
+        if self._process is None:
+            raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+        return self._process.stage_approval(human, display, identity, call_id, request_id=request_id)
+
+    def release_unstarted_process(self, identity: GraphIdentity, call_id: str) -> None:
+        if self._process is not None:
+            self._process.release_unstarted(identity, call_id)
 
     def prepare(self, identity: GraphIdentity, call_id: str, tool: ToolRef, arguments: dict[str, Any], *,
                 based_input_seq: int, context_revision: int, source_ref: WireRef) -> PreparedToolCall:
@@ -248,7 +272,7 @@ class ReadOnlyToolGateway:
             try:
                 checkpoint()
             except BaseException:
-                self._discard_unpublished_process(self._document(prepared))
+                self._discard_unpublished_process(self.document(prepared))
                 prepared = None
                 raise
 
@@ -274,7 +298,7 @@ class ReadOnlyToolGateway:
                 # A cancellation may arrive just after the worker returned.
                 if prepared is not None:
                     cleanup = asyncio.create_task(self._join_validation_worker(
-                        lambda: self._discard_unpublished_process(self._document(prepared)), stop))
+                        lambda: self._discard_unpublished_process(self.document(prepared)), stop))
                     with self._ownership_lock:
                         self._tasks.add(cleanup)
                         self._task_owners[cleanup] = identity
@@ -382,7 +406,7 @@ class ReadOnlyToolGateway:
         return replay(call_id, receipt.request_hash, receipt)
 
     async def execute(self, prepared: PreparedToolCall) -> ToolCallResult:
-        doc = self._document(prepared)
+        doc = self.document(prepared)
         request = doc["request"]
         request_hash = digest(request)
         try:
@@ -591,7 +615,7 @@ class ReadOnlyToolGateway:
 
     def plan(self, prepared: PreparedToolCall) -> ArtifactRecord:
         """Persist a verified proposal before the human wait is prepared."""
-        return self._plan(self._document(prepared))
+        return self._plan(self.document(prepared))
 
     def _plan(self, doc: dict[str, Any]) -> ArtifactRecord:
         if doc["request"]["operation"] == "execute_process" and self._process is not None:

@@ -60,8 +60,7 @@ class ValidationToolCalls:
 
     def _request(self, tx: SqliteUnitOfWork, run_id: str,
                  invocation: dict[str, Any]) -> ValidationRequest | None:
-        process = self.gateway._process
-        if process is None or not process.accepts(invocation["tool"]):
+        if not self.gateway.accepts_process(invocation["tool"]):
             return None
         return _selected_request(tx, run_id, invocation["arguments"])
 
@@ -91,8 +90,7 @@ class ValidationToolCalls:
         if "validation_request_hash" not in request:
             return False
         prepared = doc.get("validation_request")
-        process = self.gateway._process
-        if process is None or not process.accepts(mapping.invocation["tool"]) or type(prepared) is not dict:
+        if not self.gateway.accepts_process(mapping.invocation["tool"]) or type(prepared) is not dict:
             raise AdmissionDenied("VALIDATION_SELECTOR_MISMATCH")
         verify_validation_mapping(tx, request, prepared["document"], mapping.call_id, mapping.invocation)
         return True

@@ -167,11 +167,9 @@ class ToolCycleService:
             if prior is not None:
                 return WaitRequest(**loads(prior["request"]))
         arguments = self.gateway.plan(prepared)
-        doc = self.gateway._document(prepared)
+        doc = self.gateway.document(prepared)
         if doc["request"]["operation"] == "execute_process":
-            if self.gateway._process is None:
-                raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
-            return self.gateway._process.stage_approval(self.human, self.display, identity,
+            return self.gateway.stage_process_approval(self.human, self.display, identity,
                 mapping.call_id, request_id="approve_" + mapping.call_id)
         if doc["request"]["operation"] != "apply_patch" or self.patch is None:
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
@@ -207,7 +205,7 @@ class ToolCycleService:
             if tuple(approval) == ("approved", "approve", 1):
                 return ToolCallState(call_id, "execute", group.group_ref)
         prepared = await self._prepare(identity, mapping)
-        operation = self.gateway._document(prepared)["request"]["operation"]
+        operation = self.gateway.document(prepared)["request"]["operation"]
         if operation in {"apply_patch", "execute_process"}:
             request = self._approval(identity, mapping, prepared)
             return ToolCallState(call_id, "approval", request.proposal_ref, request)
@@ -245,12 +243,10 @@ class ToolCycleService:
         return result
 
     def _release_unstarted(self, identity: GraphIdentity, call_id: str) -> None:
-        if self.gateway._process is None:
-            return
         with self.database.snapshot() as db:
             row = tool_repository.tool_call_for_run(db, call_id, identity.run_id)
         if row is not None and row["operation"] == "execute_process" and row["status"] in {"denied", "cancelled"} and row["reservation_id"] is None:
-            self.gateway._process.release_unstarted(identity, call_id)
+            self.gateway.release_unstarted_process(identity, call_id)
 
     def _close(self, identity: GraphIdentity, group: ToolGroup, call_id: str, reason: str) -> None:
         self._close_record(identity, group, call_id, reason)
@@ -447,8 +443,8 @@ class ToolCycleService:
                     or value["result"]["outcome"] != "succeeded"
                     or value["result"]["tool"]["tool_id"] != "native.build_index"):
                 continue
-            observations = self.gateway._observations
-            if observations is None or observations._binding(value["result"]["tool"]).profile_id != "local-index-build-v1":
+            binding = self.gateway.observation_binding(value["result"]["tool"])
+            if binding is None or binding.profile_id != "local-index-build-v1":
                 continue
             body = loads(material[value["result"]["data_ref"]["artifact_id"]])
             reference = body["data"]["index"]["manifest_ref"]
@@ -501,10 +497,9 @@ class ToolCycleService:
         arguments = invocation["arguments"]
         cursor = "cursor" if row is not None and row["operation"] == "list_files" else None
         if row is not None and row["operation"] == "observe":
-            observations = self.gateway._observations
-            if observations is None:
+            binding = self.gateway.observation_binding(invocation["tool"])
+            if binding is None:
                 raise AdmissionDenied("AGENT_TOOL_PROGRESS_UNSUPPORTED")
-            binding = observations._binding(invocation["tool"])
             cursor = binding.argument_cursor
             if binding.profile_id == "local-semantic-v1":
                 arguments = {key: item for key, item in arguments.items() if key != "index_revision"}
@@ -541,10 +536,9 @@ class ToolCycleService:
         elif operation == "execute_process":
             data, evidence = self._process_progress(tx, identity, mapping.call_id, data, evidence)
         elif operation == "observe":
-            observations = self.gateway._observations
-            if observations is None:
+            binding = self.gateway.observation_binding(mapping.invocation["tool"])
+            if binding is None:
                 raise AdmissionDenied("AGENT_TOOL_PROGRESS_UNSUPPORTED")
-            binding = observations._binding(mapping.invocation["tool"])
             if result["outcome"] != "succeeded":
                 if evidence != {"call_id": mapping.call_id, "error_code": result["error_code"], "read_only": True}:
                     raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
