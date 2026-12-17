@@ -125,6 +125,32 @@ def proposal(reader: sqlite3.Connection | SqliteUnitOfWork, request_id: str) -> 
     return None if row is None else StoredProposal(row["binding_hash"], row["request"])
 
 
+def latest_proposal_request(tx: SqliteUnitOfWork, run_id: str, call_id: str) -> sqlite3.Row | None:
+    row = tx.execute(
+        "SELECT request FROM human_proposals WHERE run_id=? AND call_id=? ORDER BY rowid DESC LIMIT 1",
+        (run_id, call_id),
+    ).fetchone()
+    return None if row is None else cast(sqlite3.Row, row)
+
+
+def latest_decision(tx: SqliteUnitOfWork, run_id: str, call_id: str) -> sqlite3.Row | None:
+    row = tx.execute(
+        "SELECT status,decision,settled FROM approvals WHERE run_id=? AND call_id=? "
+        "ORDER BY revision DESC LIMIT 1", (run_id, call_id),
+    ).fetchone()
+    return None if row is None else cast(sqlite3.Row, row)
+
+
+def has_latest_invalidated_group_wait(tx: SqliteUnitOfWork, run_id: str, group_ref: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM approvals a JOIN role_tool_mappings m ON m.call_id=a.call_id AND m.run_id=a.run_id "
+        "WHERE m.group_ref=? AND a.run_id=? AND a.status IN ('withdrawn','expired') "
+        "AND a.revision=(SELECT max(newer.revision) FROM approvals newer "
+        "WHERE newer.run_id=a.run_id AND newer.call_id=a.call_id)",
+        (group_ref, run_id),
+    ).fetchone() is not None
+
+
 def insert_proposal(
     tx: SqliteUnitOfWork, *, request_id: str, run_id: str, epoch: int, call_id: str,
     proposal_ref: str, arguments_ref: str, request: str, review: str, binding_hash: str,

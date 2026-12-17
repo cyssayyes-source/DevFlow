@@ -30,6 +30,7 @@ from devflow.tools.types import ArtifactRef as WireRef
 from devflow.runtime.role_candidates import RoleCandidateService, ToolCallMapping
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.infrastructure.sqlite.repositories import role_candidates as role_repository, tools as tool_repository
+from devflow.infrastructure.sqlite.repositories import approvals as approval_repository
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
@@ -158,8 +159,7 @@ class ToolCycleService:
 
     def _approval(self, identity: GraphIdentity, mapping: ToolCallMapping, prepared: PreparedToolCall) -> WaitRequest:
         with self.database.transaction() as tx:
-            prior = tx.execute("SELECT request FROM human_proposals WHERE run_id=? AND call_id=? ORDER BY rowid DESC LIMIT 1",
-                               (identity.run_id, mapping.call_id)).fetchone()
+            prior = approval_repository.latest_proposal_request(tx, identity.run_id, mapping.call_id)
             if prior is not None:
                 return WaitRequest(**loads(prior["request"]))
         arguments = self.gateway.plan(prepared)
@@ -194,8 +194,7 @@ class ToolCycleService:
             mapping = self._mapping(tx, identity, group, call_id)
             if not self._current(tx, mapping):
                 return ToolCallState(call_id, "stale", group.group_ref)
-            approval = tx.execute("SELECT status,decision,settled FROM approvals WHERE run_id=? AND call_id=? "
-                                  "ORDER BY revision DESC LIMIT 1", (identity.run_id, call_id)).fetchone()
+            approval = approval_repository.latest_decision(tx, identity.run_id, call_id)
         if approval is not None:
             if approval["status"] in {"withdrawn", "expired"}:
                 return ToolCallState(call_id, "stale", group.group_ref)
@@ -283,18 +282,13 @@ class ToolCycleService:
             if row is not None and row["status"] != "planned":
                 return
             if reason == "denied":
-                approval = tx.execute("SELECT status,settled FROM approvals WHERE run_id=? AND call_id=? ORDER BY revision DESC LIMIT 1",
-                                      (identity.run_id, call_id)).fetchone()
+                approval = approval_repository.latest_decision(tx, identity.run_id, call_id)
                 if approval is None or tuple(approval) != ("denied", 1):
                     raise AdmissionDenied("TOOL_DENIAL_NOT_CONSUMED")
             else:
                 if self._current(tx, mapping):
-                    invalidated = tx.execute("SELECT 1 FROM approvals a JOIN role_tool_mappings m ON m.call_id=a.call_id "
-                        "AND m.run_id=a.run_id WHERE m.group_ref=? AND a.run_id=? "
-                        "AND a.status IN ('withdrawn','expired') AND a.revision=(SELECT max(newer.revision) "
-                        "FROM approvals newer WHERE newer.run_id=a.run_id AND newer.call_id=a.call_id)",
-                        (group.group_ref, identity.run_id)).fetchone()
-                    if invalidated is None:
+                    if not approval_repository.has_latest_invalidated_group_wait(
+                            tx, identity.run_id, group.group_ref):
                         raise AdmissionDenied("TOOL_GROUP_STILL_CURRENT")
             now = utc_timestamp(self.scheduler.clock())
             tx.execute("INSERT INTO tool_group_closures VALUES (?,?,?,?,?,?)",
