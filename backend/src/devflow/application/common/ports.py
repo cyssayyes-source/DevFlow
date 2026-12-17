@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from devflow.application.common.artifacts import (
-    ArtifactRegistry,
-    InternalArtifactReader,
+    ArtifactRegistry as ArtifactRegistry,
+    InternalArtifactReader as InternalArtifactReader,
 )
 
 
