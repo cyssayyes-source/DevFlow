@@ -14,13 +14,13 @@ from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.execution_owner import AgentExecutionOwner
-from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
 from devflow.runtime.runs import RunCreationError
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.infrastructure.sqlite.repositories import run_cancellation
 from devflow.application.common.time import utc_timestamp
 from devflow.tools.validation import canonical_bytes
 
@@ -120,8 +120,7 @@ class ExecutionShutdown:
 
     def _command(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request_id: str, version: int) -> str:
         key = "desktop_exit_" + sha256(canonical_bytes([request_id, asdict(identity)])).hexdigest()
-        prior = tx.execute("SELECT response_body,response_status FROM command_receipts WHERE scope=? "
-            "AND idempotency_key=?", ("cancel:" + identity.run_id, key)).fetchone()
+        prior = run_cancellation.shutdown_receipt(tx, identity.run_id, key)
         if prior is not None:
             try:
                 response = loads(prior["response_body"])
@@ -145,7 +144,7 @@ class ExecutionShutdown:
             assert self.owner.scheduler.owner is not None
             self.owner.scheduler.owner.require_current(tx)
             now = utc_timestamp(self.owner.scheduler.clock())
-            for row in tx.execute(f"SELECT * FROM runs WHERE {_ACTIVE} ORDER BY id").fetchall():
+            for row in run_cancellation.active_runs(tx):
                 if never_started_in(tx, row):
                     cancel_never_started_in(tx, row, now=now, messages=self.cancellation.messages)
                     continue
@@ -197,27 +196,14 @@ class ExecutionShutdown:
                 return False
             for identity, command in commands.items():
                 with self.database.snapshot() as connection:
-                    row = connection.execute(f"SELECT 1 FROM runs WHERE id=? AND {_ACTIVE}", (identity.run_id,)).fetchone()
-                if row is None:
+                    active = run_cancellation.active_run(connection, identity.run_id)
+                if not active:
                     continue
                 await self.cancellation.settle_cancel(identity, command_id=command, timeout=remaining())
             if not await self.owner.stop_and_drain(timeout=remaining()):
                 return False
             with self.database.snapshot() as connection:
-                queries = (
-                    f"SELECT 1 FROM runs WHERE {_ACTIVE}",
-                    "SELECT 1 FROM workspace_claims",
-                    UNRETIRED_GRAPH_SEGMENTS,
-                    "SELECT 1 FROM model_attempts WHERE local_retirement_ref IS NULL",
-                    "SELECT 1 FROM tool_calls WHERE status IN ('planned','started','unknown')",
-                    "SELECT 1 FROM process_plans p JOIN tool_calls c ON c.id=p.call_id "
-                    "LEFT JOIN process_results r USING(call_id) WHERE c.reservation_id IS NOT NULL "
-                    "AND (r.call_id IS NULL OR r.disposed<>1 OR r.outcome='unknown')",
-                    "SELECT 1 FROM file_changes WHERE status IN ('planned','started','unknown')",
-                    "SELECT 1 FROM budget_accounts WHERE reserved_tokens<>0 OR reserved_seconds<>0",
-                    "SELECT 1 FROM active_time_intervals WHERE status='open'",
-                )
-                return all(connection.execute(query + " LIMIT 1").fetchone() is None for query in queries)
+                return run_cancellation.shutdown_clear(connection)
         except (StorageError, sqlite3.DatabaseError, ArtifactError):
             if self.health.snapshot().status != "storage_fault":
                 self.health.storage_fault("SHUTDOWN_EXECUTION_STORAGE_UNAVAILABLE")

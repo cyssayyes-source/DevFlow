@@ -70,6 +70,45 @@ def has_execution_history(tx: SqliteUnitOfWork, run_id: str) -> bool:
     )
 
 
+def shutdown_receipt(tx: SqliteUnitOfWork, run_id: str, key: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT response_body,response_status FROM command_receipts WHERE scope=? AND idempotency_key=?",
+        ("cancel:" + run_id, key),
+    ).fetchone()
+    return row
+
+
+def active_runs(tx: SqliteUnitOfWork) -> list[sqlite3.Row]:
+    rows: list[sqlite3.Row] = tx.execute(
+        "SELECT * FROM runs WHERE status IN ('queued','running','cancelling','recovering','recovery_required') ORDER BY id"
+    ).fetchall()
+    return rows
+
+
+def active_run(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> bool:
+    return reader.execute(
+        "SELECT 1 FROM runs WHERE id=? AND status IN ('queued','running','cancelling','recovering','recovery_required')",
+        (run_id,),
+    ).fetchone() is not None
+
+
+def shutdown_clear(connection: sqlite3.Connection) -> bool:
+    checks = (
+        "SELECT 1 FROM runs WHERE status NOT IN ('succeeded','failed','cancelled')",
+        "SELECT 1 FROM workspace_claims",
+        "SELECT 1 FROM graph_segments WHERE status IN ('reserved','unknown')",
+        "SELECT 1 FROM model_attempts WHERE local_retirement_ref IS NULL",
+        "SELECT 1 FROM tool_calls WHERE status IN ('planned','started','unknown')",
+        "SELECT 1 FROM process_plans p JOIN tool_calls c ON c.id=p.call_id "
+        "LEFT JOIN process_results r USING(call_id) WHERE c.reservation_id IS NOT NULL "
+        "AND (r.call_id IS NULL OR r.disposed<>1 OR r.outcome='unknown')",
+        "SELECT 1 FROM file_changes WHERE status IN ('planned','started','unknown')",
+        "SELECT 1 FROM budget_accounts WHERE reserved_tokens<>0 OR reserved_seconds<>0",
+        "SELECT 1 FROM active_time_intervals WHERE status='open'",
+    )
+    return all(connection.execute(query + " LIMIT 1").fetchone() is None for query in checks)
+
+
 @dataclass(frozen=True, slots=True)
 class SqliteQueuedCancellationLedger:
     tx: SqliteUnitOfWork
