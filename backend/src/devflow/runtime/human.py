@@ -26,6 +26,7 @@ from devflow.application.approvals.stage import require_current_basis, validate_
 from devflow.infrastructure.sqlite.repositories import approvals
 from devflow.infrastructure.sqlite.repositories import graph_segments
 from devflow.infrastructure.sqlite.repositories import human_waits
+from devflow.infrastructure.sqlite.repositories import runs as run_repository
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.agent.state.graph_recovery import UnenteredWaitProof
 from devflow.application.runs.projections import run_projection
@@ -355,7 +356,7 @@ class HumanWaitService:
         if row["status"] in ("preparing", "pending", "approved"):
             status = "expired" if reason in ("APPROVAL_EXPIRED", "RUN_DEADLINE_EXCEEDED") else "invalidated"
             approvals.invalidate(tx, row["id"], status, reason)
-            tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (identity.run_id,))
+            run_repository.bump_version(tx, identity.run_id)
             append_run_event(tx, identity.run_id, "approval.invalidated", {"approval_id": row["id"],
                    "approval_revision": row["revision"], "version": row["version"] + 1, "reason": reason},
                    utc_timestamp(self.scheduler.clock()))
@@ -366,7 +367,7 @@ class HumanWaitService:
     def _running(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> None:
         run = self._run(tx, identity)
         if run["status"] == "waiting_approval":
-            tx.execute("UPDATE runs SET status='running',version=version+1 WHERE id=?", (identity.run_id,))
+            run_repository.transition_with_version(tx, identity.run_id, "running")
             append_run_event(tx, identity.run_id, "run.status_changed", {"from": "waiting_approval", "to": "running"},
                    utc_timestamp(self.scheduler.clock()))
 
@@ -463,7 +464,7 @@ class HumanWaitService:
         if run["status"] != "running":
             raise AdmissionDenied("WAIT_RUN_STATE_CONFLICT")
         approvals.publish_wait(tx, binding.wait_id)
-        tx.execute("UPDATE runs SET status='waiting_approval',version=version+1 WHERE id=?", (identity.run_id,))
+        run_repository.transition_with_version(tx, identity.run_id, "waiting_approval")
         now = utc_timestamp(self.scheduler.clock())
         request = loads(row["request"])
         append_run_event(tx, identity.run_id, "approval.requested", {"approval_id": row["id"], "call_id": row["call_id"],

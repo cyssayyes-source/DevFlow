@@ -99,6 +99,14 @@ def active_runs(tx: SqliteUnitOfWork) -> list[sqlite3.Row]:
     return tx.execute("SELECT * FROM runs WHERE status NOT IN ('succeeded','failed','cancelled')").fetchall()
 
 
+def bump_version(tx: SqliteUnitOfWork, run_id: str) -> None:
+    tx.execute("UPDATE runs SET version=version+1 WHERE id=?", (run_id,))
+
+
+def transition_with_version(tx: SqliteUnitOfWork, run_id: str, status: str) -> None:
+    tx.execute("UPDATE runs SET status=?,version=version+1 WHERE id=?", (status, run_id))
+
+
 def active_run_summaries(connection: sqlite3.Connection) -> list[sqlite3.Row]:
     return connection.execute(
         "SELECT id,status,pause_status FROM runs "
