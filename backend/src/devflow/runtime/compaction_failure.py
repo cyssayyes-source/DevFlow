@@ -137,7 +137,7 @@ class StoppedCompactionFailure:
                 self._retry(tx, proof, prepared, attempt["attempt_no"])
                 if result["response_ref"] is not None:
                     try:
-                        gateway._artifact(tx, identity.run_id, result["response_ref"])
+                        gateway.artifact(tx, identity.run_id, result["response_ref"])
                     except AdmissionDenied as error:
                         raise StorageError(CORRUPT) from error
                 initial = model_steps.initial_usage(tx, attempt["id"])

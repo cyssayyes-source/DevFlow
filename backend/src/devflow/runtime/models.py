@@ -352,6 +352,11 @@ class ModelGateway:
             raise AdmissionDenied("MODEL_ARTIFACT_BINDING_MISMATCH")
 
     @staticmethod
+    def artifact(tx: SqliteUnitOfWork, run_id: str, reference: dict[str, Any]) -> None:
+        """Verify a model artifact binding for trusted runtime collaborators."""
+        ModelGateway._artifact(tx, run_id, reference)
+
+    @staticmethod
     def _basis(row: sqlite3.Row) -> DecisionBasis:
         return cast(DecisionBasis, decode_agent_document(row["basis"].encode(), expected_type=DecisionBasis))
 

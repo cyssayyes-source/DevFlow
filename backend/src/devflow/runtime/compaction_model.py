@@ -168,9 +168,9 @@ class StoppedCompactionExchange:
                         or result["response_ref"]["artifact_id"] != outcome.response_ref
                         or not result["response_complete"] or result["status"] != "completed"):
                     raise StorageError("COMPACTION_ATTEMPT_CORRUPT")
-                gateway._artifact(tx, identity.run_id, result["response_ref"])
+                gateway.artifact(tx, identity.run_id, result["response_ref"])
                 if result["continuation_ref"] is not None:
-                    gateway._artifact(tx, identity.run_id, result["continuation_ref"]["artifact"])
+                    gateway.artifact(tx, identity.run_id, result["continuation_ref"]["artifact"])
             except (AdmissionDenied, ValueError, TypeError, KeyError, AttributeError) as error:
                 raise StorageError("COMPACTION_ATTEMPT_CORRUPT") from error
             return request, result
