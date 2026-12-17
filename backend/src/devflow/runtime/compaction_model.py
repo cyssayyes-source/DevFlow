@@ -191,7 +191,7 @@ class StoppedCompactionExchange:
             raise StorageError("COMPACTION_INPUT_CORRUPT") from error
         response = runtime.sources.artifacts.read_internal(ArtifactRef(**result["response_ref"]), run_id=record.basis.run_id)
         try:
-            runtime.gateway._verify_result(request, result)
+            runtime.gateway.verify_result(request, result)
         except (AdmissionDenied, ValueError, TypeError, KeyError, AttributeError) as error:
             raise StorageError("COMPACTION_ATTEMPT_CORRUPT") from error
         prepared = prepare(request, result, content, response, material)

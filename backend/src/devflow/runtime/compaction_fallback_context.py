@@ -120,7 +120,7 @@ class FallbackContextVerifier:
                                material=material.material, facts=material.facts)
         response = self._read(identity, ArtifactRef(**result["response_ref"]))
         try:
-            self.runtime.gateway._verify_result(request, result)
+            self.runtime.gateway.verify_result(request, result)
         except (AdmissionDenied, ValueError, TypeError, KeyError, AttributeError) as error:
             raise StorageError("COMPACTION_ATTEMPT_CORRUPT") from error
         try:

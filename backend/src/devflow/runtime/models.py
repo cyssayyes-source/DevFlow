@@ -1041,6 +1041,10 @@ class ModelGateway:
             self.artifacts.read_internal(ArtifactRef(**result["continuation_ref"]["artifact"]), run_id=run_id)
         return retry_after
 
+    def verify_result(self, request: dict[str, Any], result: dict[str, Any]) -> RetryAfter | None:
+        """Verify a model result for trusted runtime collaborators."""
+        return self._verify_result(request, result)
+
     def _unknown(self, request: dict[str, Any]) -> None:
         try:
             with self.database.transaction() as tx:
