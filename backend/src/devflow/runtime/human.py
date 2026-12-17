@@ -14,7 +14,6 @@ from devflow.agent.graph_documents import decode_graph_document, encode_graph_do
 from devflow.agent.graph_recovery_documents import encode_graph_recovery_document
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import WaitConsumption, WaitEntry, WaitRequest, WaitRoute
 from devflow.application.common.artifacts import ArtifactRef
@@ -61,7 +60,7 @@ class HumanWaitService:
                  question_source_check: Callable[[SqliteUnitOfWork, GraphIdentity, QuestionProposal, dict[str, Any]], None] | None = None) -> None:
         self.scheduler, self.store = scheduler, store
         self.database = scheduler.database
-        self.registry = SqliteArtifactRegistry(self.database)
+        self.registry = store.registry
         self.question_source_check = question_source_check
 
     def _questions(self) -> QuestionWaitService:

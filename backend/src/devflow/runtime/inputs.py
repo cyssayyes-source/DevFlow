@@ -20,7 +20,6 @@ from devflow.infrastructure.sqlite.repositories.messages import MessageRepositor
 from devflow.infrastructure.sqlite.repositories import input_applications as input_repository, questions as question_repository, run_control
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.human import HumanWaitService, _graph, _json
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import WaitEntry, WaitRequest
@@ -51,7 +50,7 @@ class InputService:
         self.scheduler, self.store = scheduler, store
         self.database = scheduler.database
         self.human = human or HumanWaitService(scheduler, store)
-        self.registry = SqliteArtifactRegistry(self.database)
+        self.registry = store.registry
         self.messages = MessageRepository(self.database)
         self.max_pending, self.max_pending_bytes = max_pending, max_pending_bytes
 
