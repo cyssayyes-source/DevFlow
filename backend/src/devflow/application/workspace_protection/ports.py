@@ -106,7 +106,7 @@ class WorkspaceProtectionRepository(Protocol):
 
     def cleanup_context(
         self, transaction: ProtectionTransaction, workspace_id: str, operation_id: str,
-    ) -> tuple[str | None, Any]: ...
+    ) -> tuple[str | None, str | None, Any]: ...
 
     def begin_cleanup(
         self, transaction: ProtectionTransaction, *, workspace_id: str, operation_id: str,

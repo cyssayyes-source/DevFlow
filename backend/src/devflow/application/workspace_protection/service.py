@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime, timezone
 import json
+import logging
 from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
@@ -18,7 +19,9 @@ from devflow.application.workspace_protection.rollback import (
     reverse_file,
     identity_key,
 )
-from devflow.application.workspace_protection.retention import WorkspaceProtectionRetention, require_checkpoint_capacity
+from devflow.application.workspace_protection.retention import (
+    WorkspaceProtectionRetention, require_checkpoint_capacity, require_separate_cache,
+)
 from devflow.application.workspace_protection.ports import (
     ProtectionObjectStore,
     ProtectionTransactionFactory,
@@ -56,9 +59,7 @@ class WorkspaceProtectionService:
 
     def _workspace(self, row: Any) -> WorkspaceProtectionWorkspace:
         root = Path(row["canonical_root"])
-        cache = self.objects.root
-        if cache == root or cache in root.parents or root in cache.parents:
-            raise protection_error("PROTECTION_STORE_OVERLAP")
+        require_separate_cache(root, self.objects.root)
         workspace = self.workspace_factory(root)
         if identity_key(workspace.root_identity) != row["root_identity"]:
             raise protection_error("WORKSPACE_IDENTITY_CHANGED")
@@ -121,7 +122,14 @@ class WorkspaceProtectionService:
             self._capture_run(run_id, row, "terminal")
 
     def prune(self, workspace_id: str) -> None:
-        self.retention.prune(workspace_id)
+        """Automatic maintenance runs after the terminal transaction has committed."""
+        try:
+            self.retention.prune(workspace_id)
+        except WorkspaceError as error:
+            logging.getLogger(__name__).warning(
+                "Workspace checkpoint cleanup failed",
+                extra={"workspace_id": workspace_id, "error_code": error.code},
+            )
 
     def _capture(self, run_id: str, row: Any, phase: str, call_id: str | None = None, *,
                  paths: tuple[str, ...] = ()) -> str:

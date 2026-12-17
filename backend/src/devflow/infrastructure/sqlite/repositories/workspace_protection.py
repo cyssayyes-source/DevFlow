@@ -150,14 +150,16 @@ class SqliteWorkspaceProtectionRepository:
     @staticmethod
     def cleanup_context(
         transaction: ProtectionTransaction, workspace_id: str, operation_id: str,
-    ) -> tuple[str | None, Any]:
+    ) -> tuple[str | None, str | None, Any]:
         workspace = transaction.execute(
-            "SELECT root_identity FROM workspaces WHERE id=?", (workspace_id,),
+            "SELECT root_identity,canonical_root FROM workspaces WHERE id=?", (workspace_id,),
         ).fetchone()
         previous = transaction.execute(
             "SELECT workspace_id,status,error_code FROM protection_cleanups WHERE operation_id=?", (operation_id,),
         ).fetchone()
-        return (workspace[0] if workspace else None), previous
+        if workspace is None:
+            return None, None, previous
+        return workspace[0], workspace[1], previous
 
     @staticmethod
     def begin_cleanup(

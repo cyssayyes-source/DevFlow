@@ -130,7 +130,7 @@ class WorkspaceProtectionRepositoryTests(unittest.TestCase):
             ).fetchone())
 
     def test_manual_cleanup_checks_identity_claim_and_duplicate_operation(self):
-        objects = Mock()
+        objects = Mock(root=Path("C:/cache"))
         retention = WorkspaceProtectionRetention(self.database, objects, Mock(), self.repository, retain_tasks=10)
         with self.assertRaises(WorkspaceError) as error:
             retention.cleanup("workspace", "other", "operation")
@@ -165,7 +165,7 @@ class WorkspaceProtectionRepositoryTests(unittest.TestCase):
                                               created_at=NOW, exclusions={}, files=[])
             tx.commit()
 
-        objects, git = Mock(), Mock()
+        objects, git = Mock(root=Path("C:/cache")), Mock()
         objects.prune_unreferenced.side_effect = [OSError("fixture"), None]
         retention = WorkspaceProtectionRetention(self.database, objects, git, self.repository, retain_tasks=1)
         with self.assertRaises(WorkspaceError):
@@ -181,6 +181,20 @@ class WorkspaceProtectionRepositoryTests(unittest.TestCase):
         with self.database.snapshot() as db:
             self.assertIsNone(db.execute("SELECT 1 FROM protection_pending_refs").fetchone())
             self.assertIsNotNone(db.execute("SELECT 1 FROM protection_cleanups WHERE status='completed'").fetchone())
+
+    def test_cleanup_rejects_cache_overlap_before_retiring_history(self):
+        objects = Mock(root=Path("C:/project/cache"))
+        service = WorkspaceProtectionService(self.database, Mock(), objects, Mock(), self.repository,
+                                             Mock(), Mock(), Mock())
+        with self.assertRaises(WorkspaceError) as raised:
+            service.retention.cleanup("workspace", "volume:1", "cleanup")
+        self.assertEqual(raised.exception.code, "PROTECTION_STORE_OVERLAP")
+        with self.assertLogs("devflow.application.workspace_protection.service", level="WARNING") as logs:
+            service.prune("workspace")
+        self.assertEqual(logs.records[0].error_code, "PROTECTION_STORE_OVERLAP")
+        objects.directory.assert_not_called()
+        with self.database.snapshot() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM protection_maintenance").fetchone())
 
     def test_rollback_claim_is_persisted_and_settled_idempotently(self):
         checkpoint = "checkpoint_" + "2" * 32

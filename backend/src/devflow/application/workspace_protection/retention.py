@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from uuid import uuid4
 
 from devflow.workspaces.models import WorkspaceError
@@ -13,6 +14,11 @@ from devflow.application.workspace_protection.ports import (
     ShadowGitCheckpoints,
     WorkspaceProtectionRepository,
 )
+
+
+def require_separate_cache(root: Path, cache: Path) -> None:
+    if cache.is_relative_to(root) or root.is_relative_to(cache):
+        raise protection_error("PROTECTION_STORE_OVERLAP")
 
 
 def require_checkpoint_capacity(phase: str, ordinal: int, limit: int) -> None:
@@ -52,10 +58,11 @@ class WorkspaceProtectionRetention:
 
     def _prune(self, workspace_id: str, operation: str, root_identity: str | None) -> None:
         with self.transactions.transaction() as tx:
+            registered, canonical_root, previous = self.repository.cleanup_context(tx, workspace_id, operation)
+            if registered is None or canonical_root is None:
+                raise protection_error("WORKSPACE_NOT_FOUND")
+            require_separate_cache(Path(canonical_root), self.objects.root)
             if root_identity is not None:
-                registered, previous = self.repository.cleanup_context(tx, workspace_id, operation)
-                if registered is None:
-                    raise protection_error("WORKSPACE_NOT_FOUND")
                 if registered != root_identity:
                     raise protection_error("WORKSPACE_IDENTITY_CHANGED")
                 if previous is not None:
