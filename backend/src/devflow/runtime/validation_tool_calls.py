@@ -6,6 +6,7 @@ from dataclasses import asdict
 from typing import Any
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.application.tool_execution.validation import selector_arguments as selector_arguments
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.tools.types import ArtifactRef as WireRef
@@ -13,16 +14,8 @@ from devflow.runtime.role_candidates import ToolCallMapping
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
 from devflow.runtime.validation_records import ValidationRequest
 from devflow.runtime.validation_records import _encoded
-from devflow.runtime.workspace_validation import UnittestScope, WorkspaceValidationPolicies
+from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
 from devflow.tools.validation import digest
-
-
-def selector_arguments(scope: UnittestScope) -> dict[str, Any]:
-    """A deterministic request selects a scope; it is not the executed argv."""
-    return {"command": {"mode": "direct", "executable": scope.executable,
-        "argv": ["-m", "unittest", "discover", "-s", scope.start_directory,
-                 "-t", scope.top_level_directory, "-p", scope.pattern]},
-        "cwd": ".", "timeout_seconds": scope.timeout_seconds, "max_output_bytes": scope.max_output_bytes}
 
 
 def _selected_request(tx: SqliteUnitOfWork, run_id: str, arguments: dict[str, Any]) -> ValidationRequest | None:
