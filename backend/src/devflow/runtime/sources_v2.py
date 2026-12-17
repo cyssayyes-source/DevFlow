@@ -24,6 +24,8 @@ from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as A
 from devflow.infrastructure.models.tool_projection import FixedToolProjection
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories.graph_segments import unsettled_segments
+from devflow.infrastructure.sqlite.repositories import context_v2 as context_v2_repository
+from devflow.infrastructure.sqlite.repositories import model_steps as model_steps_repository
 from devflow.application.context.compaction import require_reserved_segment
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata, _definition_references
 from devflow.application.common.errors import AdmissionDenied
@@ -128,7 +130,7 @@ class GenericContextSourceService(ContextSourceService):
 
     @staticmethod
     def _catalog_ref(tx: SqliteUnitOfWork, config: dict[str, Any], reference: dict[str, Any]) -> None:
-        row = tx.execute("SELECT * FROM catalog_artifacts WHERE id=?", (reference["artifact_id"],)).fetchone()
+        row = context_v2_repository.catalog_artifact(tx, reference["artifact_id"])
         if row is None or (row["owner_id"], row["content_hash"], row["size"], row["classification"]) != (
                 config["catalog_owner_id"], reference["sha256"], reference["size_bytes"], "restricted_raw"):
             raise AdmissionDenied("CONTEXT_CATALOG_ARTIFACT_MISMATCH")
@@ -141,10 +143,9 @@ class GenericContextSourceService(ContextSourceService):
         for entry in exposure["entries"]:
             tool = entry["tool"]
             configured = next((item for item in config["tools"] if item["tool"] == tool), None)
-            row = tx.execute("SELECT d.tool_ref,d.definition,a.status,a.revision FROM tool_definitions d "
-                "JOIN tool_availability a USING(tool_id,version,owner_id) "
-                "WHERE d.tool_id=? AND d.version=? AND d.owner_id=?",
-                (tool["tool_id"], tool["version"], config["catalog_owner_id"])).fetchone()
+            row = context_v2_repository.tool_definition(
+                tx, tool["tool_id"], tool["version"], config["catalog_owner_id"]
+            )
             if (configured is None or row is None or loads(row["tool_ref"]) != tool or row["status"] != "enabled"
                     or row["revision"] != configured["availability_revision"]):
                 raise AdmissionDenied("CONTEXT_TOOL_AVAILABILITY_CHANGED")
@@ -236,20 +237,20 @@ class GenericContextSourceService(ContextSourceService):
                 self.registry.register(tx, record, kind="generic_provider_schema", created_at=_time(server_now))
             record = publication.records[-1]
             self.registry.register(tx, record, kind="generic_tool_exposure", created_at=_time(server_now))
-            existing = tx.execute("SELECT * FROM context_tool_exposures WHERE exposure_id=?", (record.reference.artifact_id,)).fetchone()
+            existing = context_v2_repository.exposure_by_id(tx, record.reference.artifact_id)
             if existing is None:
-                tx.execute("INSERT INTO context_tool_exposures VALUES(?,?,?,?,?,?,?,?)", (
-                    record.reference.artifact_id, identity.run_id, publication.profile.decode(),
+                context_v2_repository.insert_exposure(
+                    tx, record.reference.artifact_id, identity.run_id, publication.profile.decode(),
                     publication.snapshot.document_bytes.decode(), publication.snapshot.sha256, run["config_hash"],
-                    _json([loads(value) for value in publication.catalog_refs]), _time(server_now)))
+                    _json([loads(value) for value in publication.catalog_refs]), _time(server_now),
+                )
             self._exposure(tx, run, asdict(record.reference))
             return RegisteredExposure(record.reference, publication.snapshot)
 
     def _exposure(self, tx: SqliteUnitOfWork, run: sqlite3.Row, reference: dict[str, Any]) -> dict[str, Any]:
         if asdict(self._reference(tx, reference["artifact_id"], run["id"], "restricted_raw")) != reference:
             raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
-        row = tx.execute("SELECT * FROM context_tool_exposures WHERE exposure_id=? AND run_id=?",
-                         (reference["artifact_id"], run["id"])).fetchone()
+        row = context_v2_repository.exposure(tx, reference["artifact_id"], run["id"])
         if (row is None or row["exposure_hash"] != reference["sha256"] or row["config_hash"] != run["config_hash"]
                 or sha256(row["exposure"].encode()).hexdigest() != row["exposure_hash"]):
             raise AdmissionDenied("CONTEXT_EXPOSURE_NOT_REGISTERED")
@@ -269,8 +270,7 @@ class GenericContextSourceService(ContextSourceService):
         with self.database.transaction() as tx:
             run = self._run(tx, run_id)
             exposure = self._exposure(tx, run, asdict(exposure_ref))
-            row = tx.execute("SELECT catalog_refs FROM context_tool_exposures WHERE exposure_id=?",
-                             (exposure_ref.artifact_id,)).fetchone()
+            row = context_v2_repository.exposure_catalog_refs(tx, exposure_ref.artifact_id)
             assert row is not None
             catalog_refs = loads(row["catalog_refs"])
         run_refs = [asdict(exposure_ref), *(entry["provider_schema_ref"] for entry in exposure["entries"])]
@@ -300,9 +300,7 @@ class GenericContextSourceService(ContextSourceService):
                 and read_run_limits(tx, run["id"]).mode != "loop_only.v1"):
             raise AdmissionDenied("MODEL_DISPATCH_LIMITS_MISMATCH")
         binding = value["provider_binding"]
-        provider = tx.execute("SELECT p.* FROM provider_configurations p JOIN provider_configuration_heads h "
-            "USING(config_id,config_version) WHERE p.config_id=? AND p.config_version=? AND h.revoked_at IS NULL",
-            (binding["config_id"], binding["config_version"])).fetchone()
+        provider = context_v2_repository.provider_configuration(tx, binding["config_id"], binding["config_version"])
         if provider is None or any(provider[key] != value for key, value in binding.items()):
             raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
         if exposure_ref is not None and exposure_ref != value["tool_exposure_ref"]:
@@ -412,8 +410,7 @@ class GenericContextSourceService(ContextSourceService):
         """Persist a publication after its owning representation validator succeeds."""
         prepared = publication.prepared
         bundle = decode_context_document("ContextAssembly", prepared.assembly_bytes)["bundle"]
-        existing = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=?",
-                              (prepared.source_guard.assembly_id,)).fetchone()
+        existing = context_v2_repository.assembly_by_id(tx, prepared.source_guard.assembly_id)
         if existing is not None:
             if (existing["run_id"], existing["identity"], existing["input_hash"], existing["manifest_hash"],
                     existing["assembly_hash"], existing["exposure_hash"], existing["exposure_ref"], existing["dispatch_hash"]) != (
@@ -423,12 +420,13 @@ class GenericContextSourceService(ContextSourceService):
             return self._registered(tx, existing)
         for name, record in zip(("input", "manifest", "assembly"), publication.records[:3]):
             self.registry.register(tx, record, kind="generic_context_" + name, created_at=_time(server_now))
-        tx.execute("INSERT INTO generic_context_assemblies VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-            prepared.source_guard.assembly_id, identity.run_id, _json(asdict(identity)), _json(bundle["context"]),
-            encode_context_document("SourceGuard", prepared.source_guard).decode(), prepared.manifest_bytes.decode(),
-            *(record.reference.artifact_id for record in publication.records), prepared.input_sha256,
-            prepared.manifest_sha256, prepared.assembly_sha256, prepared.exposure.sha256,
-            publication.dispatch.content.decode(), publication.dispatch.sha256, _time(server_now)))
+        context_v2_repository.insert_assembly(
+            tx, prepared.source_guard.assembly_id, identity.run_id, _json(asdict(identity)),
+            _json(bundle["context"]), encode_context_document("SourceGuard", prepared.source_guard).decode(),
+            prepared.manifest_bytes.decode(), tuple(record.reference.artifact_id for record in publication.records),
+            prepared.input_sha256, prepared.manifest_sha256, prepared.assembly_sha256, prepared.exposure.sha256,
+            publication.dispatch.content.decode(), publication.dispatch.sha256, _time(server_now),
+        )
         return RegisteredContext(identity.run_id, prepared.source_guard, *(record.reference for record in publication.records))
 
     def _basis_facts(self, tx: SqliteUnitOfWork, basis: DecisionBasis,
@@ -475,8 +473,7 @@ class GenericContextSourceService(ContextSourceService):
 
     def _load_assembly(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime, *,
                        historical: bool) -> tuple[RegisteredContext, dict[str, Any], FrozenModelDispatchSpec]:
-        row = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                         (basis.sources.assembly_id, basis.run_id)).fetchone()
+        row = context_v2_repository.assembly(tx, basis.sources.assembly_id, basis.run_id)
         if row is None:
             raise AdmissionDenied("CONTEXT_ASSEMBLY_NOT_REGISTERED")
         registered = self._registered(tx, row)
@@ -528,9 +525,7 @@ class GenericContextSourceService(ContextSourceService):
 
     def source_check(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
         registered, manifest, dispatch = self._basis_facts(tx, basis, server_now)
-        for step in tx.execute("SELECT input_artifact_id,input_hash,role,request,input_bound,counter_version "
-                "FROM model_steps WHERE run_id=? AND json_extract(basis,'$.value.sources.assembly_id')=?",
-                (basis.run_id, basis.sources.assembly_id)).fetchall():
+        for step in model_steps_repository.for_assembly(tx, basis.run_id, basis.sources.assembly_id):
             request = loads(step["request"])
             if (step["input_artifact_id"], step["input_hash"]) != (registered.input_ref.artifact_id, registered.input_ref.sha256):
                 raise AdmissionDenied("CONTEXT_MODEL_INPUT_MISMATCH")
@@ -650,9 +645,8 @@ class GenericContextSourceService(ContextSourceService):
         if ((read_run_limits(tx, step["context"]["run_id"]).mode == "loop_only.v1")
                 != (request["contract_version"] == ATTEMPT_CONTRACT_VERSION)):
             raise AdmissionDenied("MODEL_DISPATCH_LIMITS_MISMATCH")
-        row = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
-            (step["model_step_id"], step["context"]["run_id"])).fetchone()
-        attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()
+        row = model_steps_repository.find(tx, step["context"]["run_id"], step["model_step_id"])
+        attempt = model_steps_repository.find_attempt(tx, request["attempt_id"])
         if (row is None or attempt is None or canonical_bytes(loads(attempt["request"])) != canonical_bytes(request)
                 or attempt["local_retirement_ref"] is not None or attempt["status"] not in {"reserved", "requesting"}
                 or row["current_attempt_id"] != attempt["id"]):
@@ -672,8 +666,7 @@ class GenericContextSourceService(ContextSourceService):
         if canonical_bytes(original) != canonical_bytes(step):
             raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
         basis = cast(DecisionBasis, decode_agent_document(row["basis"].encode(), expected_type=DecisionBasis))
-        assembly = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-            (basis.sources.assembly_id, basis.run_id)).fetchone()
+        assembly = context_v2_repository.assembly(tx, basis.sources.assembly_id, basis.run_id)
         if assembly is None:
             raise AdmissionDenied("CONTEXT_ASSEMBLY_NOT_REGISTERED")
         registered = self._registered(tx, assembly)
