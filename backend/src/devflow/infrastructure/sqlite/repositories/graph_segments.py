@@ -142,6 +142,10 @@ def latest_segment_id(tx: SqliteUnitOfWork, run_id: str) -> str | None:
     return None if row is None else str(row["id"])
 
 
+def has_unretired_segments(tx: SqliteUnitOfWork) -> bool:
+    return tx.execute(UNRETIRED_GRAPH_SEGMENTS + " LIMIT 1").fetchone() is not None
+
+
 def execution_identity(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = reader.execute(
         "SELECT r.execution_epoch,r.worker_id,r.graph_thread_id,c.graph_version,c.state_schema_version "

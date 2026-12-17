@@ -309,6 +309,12 @@ def has_unretired_attempts(tx: SqliteUnitOfWork, run_id: str) -> bool:
     )
 
 
+def has_unretired_attempts_anywhere(tx: SqliteUnitOfWork) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM model_attempts WHERE local_retirement_ref IS NULL LIMIT 1"
+    ).fetchone() is not None
+
+
 def initial_usage(tx: SqliteUnitOfWork, attempt_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute(
         "SELECT * FROM model_usage_evidence WHERE attempt_id=? AND evidence_id='initial'", (attempt_id,)

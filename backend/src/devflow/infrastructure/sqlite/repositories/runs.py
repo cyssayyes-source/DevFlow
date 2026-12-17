@@ -95,6 +95,46 @@ def run_state(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     return row
 
 
+def active_runs(tx: SqliteUnitOfWork) -> list[sqlite3.Row]:
+    return tx.execute("SELECT * FROM runs WHERE status NOT IN ('succeeded','failed','cancelled')").fetchall()
+
+
+def active_run_summaries(connection: sqlite3.Connection) -> list[sqlite3.Row]:
+    return connection.execute(
+        "SELECT id,status,pause_status FROM runs "
+        "WHERE status NOT IN ('succeeded','failed','cancelled') ORDER BY id"
+    ).fetchall()
+
+
+def has_active_runs(tx: SqliteUnitOfWork) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM runs WHERE status NOT IN ('succeeded','failed','cancelled') LIMIT 1"
+    ).fetchone() is not None
+
+
+def has_workspace_claim_for_run(tx: SqliteUnitOfWork, run_id: str) -> bool:
+    return tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=?", (run_id,)).fetchone() is not None
+
+
+def mark_recovering(tx: SqliteUnitOfWork, run_id: str) -> None:
+    tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (run_id,))
+
+
+def mark_recovery_required(tx: SqliteUnitOfWork, run_id: str, reason: str) -> None:
+    tx.execute(
+        "UPDATE runs SET status='recovery_required',version=version+1,recovery_reason=? WHERE id=?",
+        (reason, run_id),
+    )
+
+
+def request_cancellation(tx: SqliteUnitOfWork, run_id: str, now: str) -> None:
+    tx.execute(
+        "UPDATE runs SET status='cancelling',cancel_requested_at=coalesce(cancel_requested_at,?),"
+        "finished_at=NULL,version=version+1 WHERE id=?",
+        (now, run_id),
+    )
+
+
 def has_execution_history(tx: SqliteUnitOfWork, run_id: str) -> bool:
     tables = (
         "graph_segments", "model_steps", "model_attempts", "tool_calls", "human_proposals",

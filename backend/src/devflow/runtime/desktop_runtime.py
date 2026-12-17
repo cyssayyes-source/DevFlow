@@ -13,10 +13,10 @@ from uuid import uuid4
 
 from devflow.api.desktop import ActiveRun, DrainFacts, ShutdownEvidence, StartupEvidence
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
+from devflow.infrastructure.sqlite.repositories import backend_lifecycle, graph_segments, model_steps, runs, tools
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
-from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.application.common.errors import StorageError
 from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
@@ -24,9 +24,6 @@ from devflow.application.common.time import utc_timestamp
 
 if TYPE_CHECKING:
     from devflow.runtime.execution_shutdown import ExecutionShutdown
-
-
-_ACTIVE = "status NOT IN ('succeeded','failed','cancelled')"
 
 
 class DesktopLifecycle:
@@ -84,25 +81,25 @@ class DesktopLifecycle:
         now = utc_timestamp(datetime.now(timezone.utc))
         with self.database.transaction() as tx:
             self.lease.require_held()
-            if tx.execute("PRAGMA quick_check").fetchall()[0][0] != "ok" or tx.execute("PRAGMA foreign_key_check").fetchall():
+            if not backend_lifecycle.database_integrity_ok(tx):
                 raise StorageError("Business database integrity check failed")
-            rows = tx.execute(f"SELECT * FROM runs WHERE {_ACTIVE}").fetchall()
+            rows = runs.active_runs(tx)
             for row in rows:
-                claim = tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=?", (row["id"],)).fetchone()
-                if row["status"] == "queued" and claim is None and row["execution_epoch"] == 0:
+                has_claim = runs.has_workspace_claim_for_run(tx, row["id"])
+                if row["status"] == "queued" and not has_claim and row["execution_epoch"] == 0:
                     continue
                 if row["status"] == "queued":
                     raise StorageError("Queued Run has inconsistent execution ownership")
                 if row["status"] != "recovery_required":
                     if row["status"] != "recovering":
-                        tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (row["id"],))
+                        runs.mark_recovering(tx, row["id"])
                         append_run_event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": "recovering"}, now)
-                    tx.execute("UPDATE runs SET status='recovery_required',version=version+1,recovery_reason=? WHERE id=?",
-                               ("RESTART_REQUIRES_EXECUTION_RECONCILIATION", row["id"]))
+                    runs.mark_recovery_required(tx, row["id"], "RESTART_REQUIRES_EXECUTION_RECONCILIATION")
                     append_run_event(tx, row["id"], "run.status_changed", {"from": "recovering", "to": "recovery_required"}, now)
-            tx.execute("INSERT INTO backend_lifecycle_evidence VALUES (?,?,NULL,'startup',?,?)",
-                       ("startup_" + uuid4().hex, self._instance_id,
-                        json.dumps({"health_revision": revision, "examined_runs": [row["id"] for row in rows]}), now))
+            backend_lifecycle.insert_evidence(
+                tx, "startup_" + uuid4().hex, self._instance_id, None, "startup",
+                json.dumps({"health_revision": revision, "examined_runs": [row["id"] for row in rows]}), now,
+            )
             tx.commit()
         with self._lock:
             if not self.health.finish_reconcile(revision):
@@ -140,16 +137,14 @@ class DesktopLifecycle:
         messages = MessageRepository(self.database)
         with self.database.transaction() as tx:
             self.lease.require_held()
-            for row in tx.execute(f"SELECT * FROM runs WHERE {_ACTIVE}").fetchall():
+            for row in runs.active_runs(tx):
                 if never_started_in(tx, row):
                     cancel_never_started_in(tx, row, now=now, messages=messages)
                     continue
                 target = "cancelling"
                 if row["status"] == target and row["cancel_requested_at"] is not None:
                     continue
-                tx.execute("UPDATE runs SET status=?,cancel_requested_at=coalesce(cancel_requested_at,?),"
-                           "finished_at=?,version=version+1 WHERE id=?",
-                           (target, now, None, row["id"]))
+                runs.request_cancellation(tx, row["id"], now)
                 if row["status"] != target:
                     append_run_event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": target}, now)
             tx.commit()
@@ -209,16 +204,19 @@ class DesktopLifecycle:
         evidence_id = "shutdown_" + uuid4().hex
         with self.database.transaction() as tx:
             self.lease.require_held()
-            unresolved = tx.execute(UNRETIRED_GRAPH_SEGMENTS + " LIMIT 1").fetchone()
-            unresolved = unresolved or tx.execute("SELECT 1 FROM model_attempts WHERE local_retirement_ref IS NULL LIMIT 1").fetchone()
-            unresolved = unresolved or tx.execute("SELECT 1 FROM tool_calls WHERE status IN ('planned','started','unknown') LIMIT 1").fetchone()
-            active = tx.execute(f"SELECT 1 FROM runs WHERE {_ACTIVE} LIMIT 1").fetchone()
+            unresolved = (
+                graph_segments.has_unretired_segments(tx)
+                or model_steps.has_unretired_attempts_anywhere(tx)
+                or tools.has_unsettled_calls(tx)
+            )
+            active = runs.has_active_runs(tx)
             facts = DrainFacts(facts.graph_writers_stopped, facts.model_requests_stopped, facts.processes_stopped,
                                facts.reservations_settled and not unresolved and not active,
                                facts.business_flushed, facts.checkpoint_flushed, facts.artifacts_flushed)
-            tx.execute("INSERT INTO backend_lifecycle_evidence VALUES (?,?,?,'shutdown',?,?)",
-                       (evidence_id, self._instance_id, self._shutdown_id, json.dumps(asdict(facts)),
-                        utc_timestamp(datetime.now(timezone.utc))))
+            backend_lifecycle.insert_evidence(
+                tx, evidence_id, self._instance_id, self._shutdown_id, "shutdown",
+                json.dumps(asdict(facts)), utc_timestamp(datetime.now(timezone.utc)),
+            )
             tx.commit()
         with self._lock:
             self._drain, self._evidence = facts, (evidence_id,)
@@ -226,7 +224,7 @@ class DesktopLifecycle:
     def shutdown_evidence(self, request_id: str) -> ShutdownEvidence:
         self.lease.require_held()
         with self.database.snapshot() as connection:
-            rows = connection.execute(f"SELECT id,status,pause_status FROM runs WHERE {_ACTIVE} ORDER BY id").fetchall()
+            rows = runs.active_run_summaries(connection)
         with self._lock:
             return ShutdownEvidence(request_id, tuple(ActiveRun(*row) for row in rows), self._drain, self._evidence)
 

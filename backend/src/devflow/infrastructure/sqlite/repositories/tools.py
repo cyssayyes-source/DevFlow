@@ -78,6 +78,12 @@ def latest_adopted_observation(
     return row
 
 
+def has_unsettled_calls(reader: sqlite3.Connection | SqliteUnitOfWork) -> bool:
+    return reader.execute(
+        "SELECT 1 FROM tool_calls WHERE status IN ('planned','started','unknown') LIMIT 1"
+    ).fetchone() is not None
+
+
 def source_artifact(
     reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str, artifact_id: str
 ) -> sqlite3.Row | None:
