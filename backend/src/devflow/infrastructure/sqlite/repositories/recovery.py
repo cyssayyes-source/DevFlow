@@ -51,6 +51,59 @@ def previous_owner(tx: SqliteUnitOfWork, identity: GraphIdentity, worker_id: str
     return original
 
 
+def failure_cause(tx: sqlite3.Connection | SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT r.*,c.graph_version,c.state_schema_version,c.deadline_at FROM runs r "
+        "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)
+    ).fetchone()
+    return row
+
+
+def failed_completion(tx: sqlite3.Connection | SqliteUnitOfWork, run_id: str, candidate_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT report_ref FROM agent_completion_candidates WHERE id=? AND run_id=?", (candidate_id, run_id)
+    ).fetchone()
+    return row
+
+
+def latest_graph(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (run_id,)
+    ).fetchone()
+    return row
+
+
+def graph_segment(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str, segment_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT id,status,position FROM graph_segments WHERE id=? AND run_id=?", (segment_id, run_id)
+    ).fetchone()
+    return row
+
+
+def failure_receipt(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
+        ("failure:" + run_id, run_id),
+    ).fetchone()
+    return row
+
+
+def artifact_kind(tx: SqliteUnitOfWork, run_id: str, artifact_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT kind FROM artifacts WHERE id=? AND run_id=?", (artifact_id, run_id)
+    ).fetchone()
+    return row
+
+
+def planned_tool_calls(connection: sqlite3.Connection, run_id: str) -> list[sqlite3.Row]:
+    rows: list[sqlite3.Row] = connection.execute(
+        "SELECT c.id FROM tool_calls c LEFT JOIN process_plans p ON p.call_id=c.id "
+        "WHERE c.run_id=? AND c.reservation_id IS NULL AND (c.status='planned' OR "
+        "(p.call_id IS NOT NULL AND c.status IN ('cancelled','denied'))) ORDER BY c.rowid", (run_id,)
+    ).fetchall()
+    return rows
+
+
 def has_history(tx: SqliteUnitOfWork, identity: GraphIdentity) -> bool:
     for table in _HISTORY:
         if tx.execute(f"SELECT 1 FROM {table} WHERE run_id=? LIMIT 1", (identity.run_id,)).fetchone():

@@ -29,6 +29,7 @@ from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPositio
 from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.application.common.errors import StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
+from devflow.infrastructure.sqlite.repositories import recovery
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
@@ -77,14 +78,13 @@ class RunFailureService:
 
     def _run(self, tx: sqlite3.Connection | SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
-        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.deadline_at FROM runs r "
-            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        row = recovery.failure_cause(tx, identity)
         if row is None or (row["graph_thread_id"], row["execution_epoch"], row["worker_id"],
                             row["graph_version"], row["state_schema_version"]) != (
                 identity.graph_thread_id, identity.execution_epoch, self.scheduler.worker_id,
                 identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("EXECUTION_IDENTITY_CONFLICT")
-        return cast(sqlite3.Row, row)
+        return row
 
     def request_failure(self, identity: GraphIdentity) -> dict[str, Any]:
         with self.scheduler.health.lifecycle.operation():
@@ -110,10 +110,8 @@ class RunFailureService:
             raise AdmissionDenied("VALIDATION_FAILURE_BINDING_INVALID")
         with self.database.snapshot() as connection:
             run = self._run(connection, identity)
-            segment = connection.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                (identity.run_id,)).fetchone()
-            candidate = connection.execute("SELECT report_ref FROM agent_completion_candidates WHERE id=? AND run_id=?",
-                (candidate_id, identity.run_id)).fetchone()
+            segment = recovery.latest_graph(connection, identity.run_id)
+            candidate = recovery.failed_completion(connection, identity.run_id, candidate_id)
         if (run["status"] not in {"running", "recovering", "recovery_required"}
                 or run["cancel_requested_at"] is not None
                 or segment is None or segment["id"] != segment_id or segment["status"] != "settled"
@@ -138,8 +136,7 @@ class RunFailureService:
         request = {"identity": asdict(identity), "origin": origin}
         with self.database.transaction() as tx:
             run = self._run(tx, identity)
-            receipt = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                ("failure:" + identity.run_id, identity.run_id)).fetchone()
+            receipt = recovery.failure_receipt(tx, identity.run_id)
             if receipt is not None:
                 prior = self._intent(tx, identity)
                 if prior["origin"]["error_code"] != _VALIDATION_FAILED or prior["origin"]["candidate_id"] != candidate_id:
@@ -148,10 +145,8 @@ class RunFailureService:
             if (run["status"] not in {"running", "recovering", "recovery_required"}
                     or run["cancel_requested_at"] is not None or run["stop_reason"] is not None):
                 raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
-            current_segment = tx.execute("SELECT id,status,position FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                (identity.run_id,)).fetchone()
-            current_candidate = tx.execute("SELECT report_ref FROM agent_completion_candidates WHERE id=? AND run_id=?",
-                (candidate_id, identity.run_id)).fetchone()
+            current_segment = recovery.latest_graph(tx, identity.run_id)
+            current_candidate = recovery.failed_completion(tx, identity.run_id, candidate_id)
             if (current_segment is None or current_segment["id"] != segment_id or current_segment["status"] != "settled"
                     or current_segment["position"] != segment["position"] or current_candidate is None
                     or current_candidate["report_ref"] != candidate["report_ref"]):
@@ -222,8 +217,7 @@ class RunFailureService:
                 limits = read_run_limits(tx, identity.run_id)
                 if limits.deadline is None:
                     raise AdmissionDenied("RUN_DEADLINE_NOT_CONFIGURED")
-                receipt = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                    ("failure:" + identity.run_id, identity.run_id)).fetchone()
+                receipt = recovery.failure_receipt(tx, identity.run_id)
                 if receipt is not None:
                     document = cast(dict[str, Any], loads(receipt[0]))
                     origin = self._deadline_origin(run, document.get("origin"))
@@ -261,8 +255,7 @@ class RunFailureService:
 
     def _intent(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
         run = self._run(tx, identity)
-        row = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                         ("failure:" + identity.run_id, identity.run_id)).fetchone()
+        row = recovery.failure_receipt(tx, identity.run_id)
         if (row is None or run["stop_reason"] not in _CAUSES
                 or run["cancel_requested_at"] is not None):
             raise AdmissionDenied("FAILURE_INTENT_REQUIRED")
@@ -301,8 +294,7 @@ class RunFailureService:
         try:
             artifact_ref = ArtifactRef(**reference)
             record = SqliteArtifactRegistry(self.database).get_artifact(artifact_ref.artifact_id)
-            registered_kind = tx.execute("SELECT kind FROM artifacts WHERE id=? AND run_id=?",
-                (artifact_ref.artifact_id, identity.run_id)).fetchone()
+            registered_kind = recovery.artifact_kind(tx, identity.run_id, artifact_ref.artifact_id)
             if (record is None or record.run_id != identity.run_id or record.reference != artifact_ref
                     or artifact_ref.classification != "restricted_raw" or registered_kind is None
                     or registered_kind["kind"] != "run_validation_failure"):
@@ -315,10 +307,8 @@ class RunFailureService:
                     or document.get("validation_status") != "failed"
                     or document.get("validation", {}).get("assessment", {}).get("current_status") != "failed"):
                 raise ValueError
-            candidate = tx.execute("SELECT report_ref FROM agent_completion_candidates WHERE id=? AND run_id=?",
-                (origin["candidate_id"], identity.run_id)).fetchone()
-            segment = tx.execute("SELECT id,status,position FROM graph_segments WHERE id=? AND run_id=?",
-                (origin["segment_id"], identity.run_id)).fetchone()
+            candidate = recovery.failed_completion(tx, identity.run_id, origin["candidate_id"])
+            segment = recovery.graph_segment(tx, identity.run_id, origin["segment_id"])
             if (candidate is None or candidate["report_ref"] != document.get("report_ref")
                     or segment is None or segment["status"] != "settled"
                     or decode_graph_document(segment["position"].encode(), expected_type=GraphPosition).kind != "completion_candidate"):
@@ -346,8 +336,7 @@ class RunFailureService:
                     or not isinstance(limit, ModelLoopLimit) or limit.identity != identity
                     or canonical_bytes(asdict(limit)) != canonical_bytes(origin["limit"])):
                 raise ValueError("Invalid original loop limit binding")
-            segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                                 (identity.run_id,)).fetchone()
+            segment = recovery.latest_graph(tx, identity.run_id)
             if (segment is None or segment["id"] != origin["segment_id"] or segment["status"] != "settled"
                     or segment["execution_epoch"] != identity.execution_epoch or segment["worker_id"] != self.scheduler.worker_id
                     or segment["position"] != encode_graph_document(position).decode()):
@@ -385,8 +374,7 @@ class RunFailureService:
                             if (run["status"] != "running" or run["cancel_requested_at"] is not None
                                     or run["stop_reason"] is not None):
                                 raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
-                            segment = tx.execute("SELECT id FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                                                 (identity.run_id,)).fetchone()
+                            segment = recovery.latest_graph(tx, identity.run_id)
                             origin = {"error_code": _LOOP_LIMIT, "segment_id": None if segment is None else segment[0],
                                       "position": loads(encode_graph_document(expected)), "limit": asdict(proof.limit)}
                             self._loop_origin(tx, identity, origin)
@@ -455,8 +443,7 @@ class RunFailureService:
                 run = self._run(tx, identity)
                 if read_run_limits(tx, identity.run_id).budget is None:
                     raise AdmissionDenied("RUN_ACTIVE_TIME_NOT_CONFIGURED")
-                receipt = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                    ("failure:" + identity.run_id, identity.run_id)).fetchone()
+                receipt = recovery.failure_receipt(tx, identity.run_id)
                 if receipt is not None:
                     document = cast(dict[str, Any], loads(receipt[0]))
                     origin = self._active_origin(tx, identity, document.get("origin"))
@@ -566,10 +553,7 @@ class RunFailureService:
                 raise AdmissionDenied("FAILURE_DRAIN_UNVERIFIED")
             self.coordinator.confirm_for_termination(identity)
             with self.database.snapshot() as connection:
-                planned = connection.execute("SELECT c.id FROM tool_calls c LEFT JOIN process_plans p ON p.call_id=c.id "
-                    "WHERE c.run_id=? AND c.reservation_id IS NULL AND (c.status='planned' OR "
-                    "(p.call_id IS NOT NULL AND c.status IN ('cancelled','denied'))) ORDER BY c.rowid",
-                    (identity.run_id,)).fetchall()
+                planned = recovery.planned_tool_calls(connection, identity.run_id)
             for call in planned:
                 if remaining() <= 0:
                     raise AdmissionDenied("FAILURE_DRAIN_UNVERIFIED")
