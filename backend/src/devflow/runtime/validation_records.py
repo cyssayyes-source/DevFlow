@@ -15,6 +15,7 @@ from typing import Any, cast
 from uuid import uuid4
 
 from contracts.execution_v2 import execution_from_wire, execution_to_wire
+from devflow.infrastructure.sqlite.repositories import validation
 from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -177,7 +178,7 @@ class ValidationJournal:
             if call_id not in self._requests and len(self._requests) >= 1024:
                 raise AdmissionDenied("VALIDATION_OWNER_CAPACITY")
             with self.database.snapshot() as connection:
-                prior = connection.execute("SELECT document,request_ref FROM validation_requests WHERE call_id=?", (call_id,)).fetchone()
+                prior = validation.request_document(connection, call_id)
             if prior is not None:
                 value = loads(prior[0])
                 if _encoded(value["options"]) != encoded:
@@ -238,7 +239,7 @@ class ValidationJournal:
             raise AdmissionDenied("VALIDATION_REQUEST_MISMATCH")
         raw = _encoded(value)
         sha = EvidenceDocument(raw).sha256
-        prior = tx.execute("SELECT request_hash FROM validation_requests WHERE call_id=?", (request["call_id"],)).fetchone()
+        prior = validation.request_hash(tx, request["call_id"])
         if prior is not None:
             if prior[0] != sha:
                 raise IdempotencyConflict("Validation request changed")
@@ -247,8 +248,7 @@ class ValidationJournal:
         self._source(tx, options["request"]["requirements_ref"], options["identity"]["run_id"])
         previous_id = options["request"]["supersedes_id"]
         if previous_id is not None:
-            previous = tx.execute("SELECT v.document FROM validation_records r JOIN validation_requests v ON v.call_id=r.call_id "
-                                  "WHERE r.id=? AND r.run_id=?", (previous_id, options["identity"]["run_id"])).fetchone()
+            previous = validation.superseded_document(tx, previous_id, options["identity"]["run_id"])
             if (previous is None or loads(previous[0])["options"]["request"]["selection"] != options["request"]["selection"]):
                 raise AdmissionDenied("VALIDATION_RERUN_SCOPE_MISMATCH")
         publication = prepared["publication"]
@@ -256,25 +256,33 @@ class ValidationJournal:
         if record.reference.sha256 != sha or record.reference.size_bytes != len(raw):
             raise AdmissionDenied("VALIDATION_REQUEST_MISMATCH")
         self.registry.register(tx, record, kind="validation_request", created_at=utc_timestamp(self.scheduler.clock()))
-        tx.execute("INSERT INTO validation_requests VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-            request["call_id"], record.run_id, options["identity"]["execution_epoch"],
-            options["request"]["selection"]["scope_id"], record.reference.artifact_id, sha, raw.decode(),
-            options["source_ref"]["artifact_id"], options["request"]["requirements_ref"]["artifact_id"],
-            manifest["spec_digest"], options["request"]["supersedes_id"], self.scheduler.worker_id,
-            utc_timestamp(self.scheduler.clock())))
+        validation.insert_request(
+            tx,
+            call_id=request["call_id"],
+            run_id=record.run_id,
+            execution_epoch=options["identity"]["execution_epoch"],
+            scope_id=options["request"]["selection"]["scope_id"],
+            request_ref=record.reference.artifact_id,
+            request_hash=sha,
+            document=raw.decode(),
+            source_ref=options["source_ref"]["artifact_id"],
+            requirements_ref=options["request"]["requirements_ref"]["artifact_id"],
+            spec_digest=manifest["spec_digest"],
+            supersedes_id=options["request"]["supersedes_id"],
+            worker_id=self.scheduler.worker_id,
+            created_at=utc_timestamp(self.scheduler.clock()),
+        )
 
     @staticmethod
     def _source(tx: SqliteUnitOfWork, reference: WireRef, run_id: str) -> None:
-        row = tx.execute("SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-                         (reference["artifact_id"], run_id)).fetchone()
-        if row is None or tuple(row) != (reference["sha256"], reference["size_bytes"], "restricted_raw"):
+        row = validation.artifact(tx, reference["artifact_id"], run_id)
+        if row is None or (row["content_hash"], row["size"], row["classification"]) != (
+                reference["sha256"], reference["size_bytes"], "restricted_raw"):
             raise AdmissionDenied("VALIDATION_SOURCE_INVALID")
 
     def _original(self, tx: SqliteUnitOfWork, doc: dict[str, Any]) -> sqlite3.Row | None:
         request = doc["request"]
-        row = tx.execute("SELECT v.*,c.request AS call_request,c.status,c.reservation_id,p.spec_digest AS actual_spec "
-            "FROM validation_requests v JOIN tool_calls c ON c.id=v.call_id JOIN process_plans p ON p.call_id=c.id "
-            "WHERE v.call_id=?", (request["call_id"],)).fetchone()
+        row = validation.original_request(tx, request["call_id"])
         if row is None:
             if "validation_request" in doc:
                 raise AdmissionDenied("VALIDATION_REQUEST_REQUIRED")
@@ -283,7 +291,7 @@ class ValidationJournal:
                 or row["spec_digest"] != row["actual_spec"] or row["worker_id"] != self.scheduler.worker_id
                 or row["execution_epoch"] != request["identity"]["execution_epoch"]):
             raise AdmissionDenied("VALIDATION_REQUEST_MISMATCH")
-        return cast(sqlite3.Row, row)
+        return row
 
     def capture_before(self, doc: dict[str, Any], capabilities: ExecutionCapabilities,
                        check_current: Callable[[SqliteUnitOfWork], None], check_stop: Callable[[], None]) -> None:
@@ -384,9 +392,16 @@ class ValidationJournal:
             assert current is not None
             self._reserved(tx, doc, current, check_current)
             self._register(tx, owned)
-            tx.execute("INSERT INTO validation_precaptures VALUES (?,?,?,?,?,?,?)", (call_id, capture.capture_id,
-                owned.request_hash, spec.reservation_id, _encoded(self._references(owned)).decode(),
-                owned.publications["capture"].reference.artifact_id, utc_timestamp(self.scheduler.clock())))
+            validation.insert_precapture(
+                tx,
+                call_id=call_id,
+                capture_id=capture.capture_id,
+                request_hash=owned.request_hash,
+                reservation_id=spec.reservation_id,
+                documents=_encoded(self._references(owned)).decode(),
+                capture_ref=owned.publications["capture"].reference.artifact_id,
+                captured_at=utc_timestamp(self.scheduler.clock()),
+            )
             tx.commit()
         pre_execution[0] = False
 
@@ -394,16 +409,15 @@ class ValidationJournal:
                   check_current: Callable[[SqliteUnitOfWork], None]) -> None:
         check_current(tx)
         request = doc["request"]
-        run = tx.execute("SELECT received_input_seq,applied_input_seq,context_revision FROM runs WHERE id=?", (row["run_id"],)).fetchone()
+        run = validation.input_state(tx, row["run_id"])
         if (row["status"] != "started" or row["reservation_id"] != doc["process_manifest"]["spec"]["reservation_id"]
                 or run is None or tuple(run) != (request["based_input_seq"], request["based_input_seq"], request["context_revision"])
-                or tx.execute("SELECT 1 FROM process_authorizations WHERE call_id=?", (row["call_id"],)).fetchone() is None):
+                or validation.process_authorization(tx, row["call_id"]) is None):
             raise AdmissionDenied("VALIDATION_RESERVATION_MISMATCH")
         self._source(tx, loads(row["document"])["options"]["request"]["requirements_ref"], row["run_id"])
 
     def verify_reservation(self, connection: sqlite3.Connection, reservation: ExecutionReservation) -> bool:
-        row = connection.execute("SELECT v.request_hash,p.request_hash,p.reservation_id FROM validation_requests v "
-            "LEFT JOIN validation_precaptures p ON p.call_id=v.call_id WHERE v.call_id=?", (reservation.call_id,)).fetchone()
+        row = validation.reservation(connection, reservation.call_id)
         if row is None:
             return True
         with self._lock:
@@ -524,16 +538,26 @@ class ValidationJournal:
         self._source(tx, owned.request["options"]["source_ref"], row["run_id"])
         self._source(tx, owned.request["options"]["request"]["requirements_ref"], row["run_id"])
         self._register(tx, owned)
-        current = tx.execute("SELECT received_input_seq,applied_input_seq,context_revision FROM runs WHERE id=?", (row["run_id"],)).fetchone()
+        current = validation.input_state(tx, row["run_id"])
         assert current is not None
         applicability = {"validation_status": "inconclusive", "tool_adopted": adopted,
             "current_received_input_seq": current[0], "current_applied_input_seq": current[1], "current_context_revision": current[2],
             "reason": "VALIDATION_APPLICABILITY_NOT_IMPLEMENTED"}
-        tx.execute("INSERT INTO validation_records VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
-            "validation_" + uuid4().hex, row["call_id"], row["run_id"], owned.request_hash, owned.capture.capture_id,
-            owned.publications["result"].reference.artifact_id, _encoded(owned.result).decode(),
-            _encoded(self._references(owned)).decode(), "inconclusive", _encoded(applicability).decode(),
-            row["supersedes_id"], utc_timestamp(self.scheduler.clock())))
+        validation.insert_record(
+            tx,
+            record_id="validation_" + uuid4().hex,
+            call_id=row["call_id"],
+            run_id=row["run_id"],
+            request_hash=owned.request_hash,
+            capture_id=owned.capture.capture_id,
+            result_ref=owned.publications["result"].reference.artifact_id,
+            observed_result=_encoded(owned.result).decode(),
+            documents=_encoded(self._references(owned)).decode(),
+            validation_status="inconclusive",
+            applicability=_encoded(applicability).decode(),
+            supersedes_id=row["supersedes_id"],
+            completed_at=utc_timestamp(self.scheduler.clock()),
+        )
 
     def settled(self, call_id: str) -> None:
         with self._lock:
@@ -547,7 +571,7 @@ class ValidationJournal:
     def discard_unstarted(self, call_id: str) -> None:
         """Forget only read-only capture state after durable never-started cleanup."""
         with self.database.snapshot() as connection:
-            row = connection.execute("SELECT result FROM tool_calls WHERE id=? AND status IN ('denied','cancelled')", (call_id,)).fetchone()
+            row = validation.unstarted_result(connection, call_id)
         if row is None or loads(row[0]).get("kind") != "not_started":
             raise AdmissionDenied("VALIDATION_NOT_STARTED_UNVERIFIED")
         self.settled(call_id)

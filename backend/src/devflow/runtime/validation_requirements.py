@@ -9,6 +9,7 @@ from pathlib import Path
 import sqlite3
 from typing import Any, Literal
 
+from devflow.infrastructure.sqlite.repositories import validation
 from contracts.validation import loads, validate
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
@@ -116,8 +117,7 @@ class ValidationRequirementsService:
             self.scheduler.lease.require_held()
             with self.database.snapshot() as db:
                 state = self._state(db, identity, selected)
-                row = db.execute("SELECT * FROM artifacts WHERE id=? AND run_id=?",
-                                 (requirements_ref.artifact_id, identity.run_id)).fetchone()
+                row = validation.artifact(db, requirements_ref.artifact_id, identity.run_id)
                 if row is None or ArtifactRef(row["id"], row["content_hash"], row["size"], row["classification"]) != requirements_ref:
                     raise AdmissionDenied("VALIDATION_REQUIREMENTS_INVALID")
             self.store.read_internal(requirements_ref, run_id=identity.run_id)
@@ -166,20 +166,11 @@ class ValidationRequirementsService:
 
     @staticmethod
     def _state(db: sqlite3.Connection, identity: GraphIdentity, selected: dict[str, bytes]) -> dict[str, Any]:
-        run = db.execute("SELECT r.*,c.config_snapshot,c.graph_version,c.state_schema_version FROM runs r "
-            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        run = validation.configured_run(db, identity.run_id)
         if run is None or identity != GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                                                     run["graph_version"], run["state_schema_version"]):
             raise AdmissionDenied("VALIDATION_IDENTITY_CONFLICT")
-        placeholders = ",".join("?" for _ in selected)
-        rows = db.execute("SELECT v.call_id,v.scope_id,v.execution_epoch,v.request_ref,v.request_hash,v.supersedes_id,"
-            "v.source_ref,v.requirements_ref,v.spec_digest,v.worker_id,v.created_at,"
-            "length(CAST(v.document AS BLOB)) AS document_bytes,c.status,c.reservation_id,"
-            "r.id AS validation_id,r.result_ref,r.request_hash AS record_hash,r.supersedes_id AS record_supersedes "
-            "FROM validation_requests v LEFT JOIN tool_calls c ON c.id=v.call_id "
-            "LEFT JOIN validation_records r ON r.call_id=v.call_id "
-            f"WHERE v.run_id=? AND v.scope_id IN ({placeholders}) ORDER BY v.rowid LIMIT 129",
-            (identity.run_id, *selected)).fetchall()
+        rows = validation.history(db, identity.run_id, tuple(selected))
         if len(rows) > 128 or any(row["document_bytes"] > 1024 * 1024 for row in rows) or sum(
                 row["document_bytes"] for row in rows) > 16 * 1024 * 1024:
             raise AdmissionDenied("VALIDATION_HISTORY_LIMIT")
@@ -194,7 +185,7 @@ class ValidationRequirementsService:
         for row in rows:
             with self.database.snapshot() as db:
                 reference = self.applicability._reference(db, identity.run_id, row["request_ref"], "validation_request")
-                stored = db.execute("SELECT document FROM validation_requests WHERE call_id=?", (row["call_id"],)).fetchone()
+                stored = validation.request_document(db, row["call_id"])
             if reference.size_bytes != row["document_bytes"] or reference.sha256 != row["request_hash"]:
                 raise StorageError("VALIDATION_REQUEST_MISMATCH")
             content = self.store.read_internal(reference, run_id=identity.run_id)
