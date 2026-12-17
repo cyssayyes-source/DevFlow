@@ -20,9 +20,7 @@ from typing import Any, TypeVar
 from uuid import uuid4
 
 from devflow.infrastructure.artifacts import LocalArtifactStore
-from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.backups.business import backup_business
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.write_barrier import WriteFreeze
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.dispatch import GraphCoordinator
@@ -140,9 +138,8 @@ class RuntimeCapture:
         self.database, self.health = self.scheduler.database, self.scheduler.health
         if activity.tools._store is not artifacts:
             raise ValueError("Capture requires the original artifact store")
-        if (not isinstance(artifacts.registry, SqliteArtifactRegistry)
-                or artifacts.registry.database is not self.database
-                or not isinstance(artifacts.catalog_registry, SqliteCatalogArtifactRegistry)
+        if (artifacts.registry.database is not self.database
+                or artifacts.catalog_registry is None
                 or artifacts.catalog_registry.database is not self.database):
             raise AdmissionDenied("CAPTURE_ARTIFACT_DATABASE_REQUIRED")
         directory = self.scheduler.lease.directory.resolve()

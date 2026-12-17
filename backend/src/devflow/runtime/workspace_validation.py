@@ -14,7 +14,6 @@ from contracts.validation import loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite.repositories import validation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
@@ -163,8 +162,7 @@ class WorkspaceValidationPolicies:
     def owns_artifacts(self, directory: Path) -> bool:
         """Require the original registration database and leased artifact directory."""
         registry = self.store.registry
-        return (isinstance(registry, SqliteArtifactRegistry)
-                and registry.database is self.database
+        return (registry.database is self.database
                 and self.store.root.resolve() == directory.resolve() / "artifacts")
 
     def _fault(self) -> None:

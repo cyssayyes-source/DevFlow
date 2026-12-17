@@ -21,12 +21,10 @@ from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.agent.role_preparation import StoppedRolePreparationReader
 from devflow.agent.run_graph import compile_controlled_run_graph, compile_run_graph
 from devflow.infrastructure.artifacts import LocalArtifactStore
-from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
 from devflow.application.tool_execution.ports import ExecutionBackendFactory
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.agent_runtime import AgentRuntimeService
@@ -132,9 +130,8 @@ class AgentExecutionOwner:
         if (scheduler.owner is None or scheduler.owner.checkpoints is not saver
                 or scheduler.activity is not None or runs.database is not scheduler.database
                 or runs.health is not scheduler.health or runs._metadata._database is not scheduler.database
-                or not isinstance(store.registry, SqliteArtifactRegistry)
                 or store.registry.database is not scheduler.database
-                or not isinstance(store.catalog_registry, SqliteCatalogArtifactRegistry)
+                or store.catalog_registry is None
                 or store.catalog_registry.database is not scheduler.database
                 or store.root.resolve() != scheduler.lease.directory.resolve() / "artifacts"):
             raise ValueError("Execution owner requires the original stores, registered owner and shared health")

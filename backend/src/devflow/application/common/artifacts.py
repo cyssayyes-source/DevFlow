@@ -76,6 +76,9 @@ class ArtifactRecord:
 
 
 class ArtifactRegistry(Protocol):
+    @property
+    def database(self) -> object: ...
+
     def get_artifact(self, artifact_id: str) -> ArtifactRecord | None:
         """Read committed metadata from the trusted runtime registration store."""
         ...
@@ -117,6 +120,9 @@ class CatalogArtifactPublication(Protocol):
 
 
 class CatalogArtifactRegistry(Protocol):
+    @property
+    def database(self) -> object: ...
+
     def get_catalog_artifact(self, artifact_id: str) -> CatalogArtifactRecord | None: ...
 
 
