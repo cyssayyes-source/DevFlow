@@ -15,6 +15,7 @@ from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.decisions import DecisionBasis, FinalReport
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
+from devflow.infrastructure.sqlite.repositories import agent_ledger, graph_segments, run_cancellation
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
@@ -86,8 +87,7 @@ class RunFinalizer:
         run = self.ledger._identity(tx, identity)
         if run["received_input_seq"] != run["applied_input_seq"]:
             raise AdmissionDenied("COMPLETION_INPUT_PENDING")
-        segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                             (identity.run_id,)).fetchone()
+        segment = graph_segments.latest(tx, identity.run_id)
         if (segment is None or segment["id"] != segment_id or segment["status"] != "settled"
                 or segment["execution_epoch"] != identity.execution_epoch
                 or segment["worker_id"] != self.scheduler.worker_id):
@@ -99,26 +99,12 @@ class RunFinalizer:
                 or not drain.driver_stopped or not drain.writers_stopped
                 or drain.pending_writes != 0 or drain.write_failures != 0):
             raise AdmissionDenied("COMPLETION_DRAIN_UNVERIFIED")
-        for query in (
-            "SELECT 1 FROM graph_segments WHERE run_id=? AND status<>'settled'",
-            "SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
-            "SELECT 1 FROM tool_calls WHERE run_id=? AND status IN ('planned','started','unknown')",
-            "SELECT 1 FROM input_applications WHERE run_id=? AND status NOT IN ('confirmed','abandoned')",
-            "SELECT 1 FROM approvals WHERE run_id=? AND settled=0",
-            "SELECT 1 FROM questions WHERE run_id=? AND settled=0",
-        ):
-            if tx.execute(query + " LIMIT 1", (identity.run_id,)).fetchone():
-                raise AdmissionDenied("COMPLETION_EXECUTION_UNSETTLED")
-        if tx.execute("SELECT 1 FROM process_plans p JOIN tool_calls c ON c.id=p.call_id "
-            "LEFT JOIN process_results r USING(call_id) WHERE p.run_id=? AND c.reservation_id IS NOT NULL "
-            "AND (r.call_id IS NULL OR r.disposed<>1 OR r.outcome='unknown') LIMIT 1", (identity.run_id,)).fetchone():
-            raise AdmissionDenied("COMPLETION_PROCESS_UNSETTLED")
-        if tx.execute("SELECT 1 FROM file_changes f JOIN change_sets s ON s.id=f.change_set_id "
-            "WHERE s.run_id=? AND f.status IN ('planned','started','unknown') LIMIT 1", (identity.run_id,)).fetchone():
-            raise AdmissionDenied("COMPLETION_FILE_UNSETTLED")
-        candidate = tx.execute("SELECT c.*,d.document,d.candidate_hash FROM agent_completion_candidates c "
-            "JOIN agent_decisions d ON d.model_step_id=c.model_step_id WHERE c.id=? AND c.run_id=?",
-            (candidate_id, identity.run_id)).fetchone()
+        blocker = run_cancellation.completion_blocker(tx, identity.run_id)
+        if blocker in {"process_results", "file_changes"}:
+            raise AdmissionDenied("COMPLETION_PROCESS_UNSETTLED" if blocker == "process_results" else "COMPLETION_FILE_UNSETTLED")
+        if blocker is not None:
+            raise AdmissionDenied("COMPLETION_EXECUTION_UNSETTLED")
+        candidate = agent_ledger.completion_candidate(tx, candidate_id, identity.run_id)
         if candidate is None:
             raise AdmissionDenied("COMPLETION_CANDIDATE_REQUIRED")
         decision = decode_agent_document(candidate["document"].encode(), expected_type=FinalReport)
@@ -143,7 +129,7 @@ class RunFinalizer:
         receipt = tx.find_receipt("run_completion:" + identity.run_id, request["candidate_id"], request)
         if receipt is None:
             return None
-        row = tx.execute("SELECT status,result_message_id FROM runs WHERE id=?", (identity.run_id,)).fetchone()
+        row = run_cancellation.terminal_result(tx, identity.run_id)
         response = cast(dict[str, Any], receipt.response_body)
         if row is None or tuple(row) != ("succeeded", response["result_message_id"]):
             raise AdmissionDenied("COMPLETION_RECEIPT_MISMATCH")
@@ -232,9 +218,10 @@ class RunFinalizer:
             self.registry.register(tx, projection, kind="run_result", created_at=now)
             self.registry.register(tx, evidence, kind="run_terminal_evidence", created_at=now)
             self.registry.register(tx, validation_evidence, kind="run_validation_assessment", created_at=now)
-            tx.execute("INSERT INTO run_validation_assessments VALUES (?,?,?,?,?)", (
-                identity.run_id, validation_evidence.reference.artifact_id, observation.status,
-                observation.frozen.policy_sha256 if observation.frozen else None, now))
+            run_cancellation.record_validation_assessment(
+                tx, identity.run_id, validation_evidence.reference.artifact_id, observation.status,
+                observation.frozen.policy_sha256 if observation.frozen else None, now,
+            )
             tx.execute("UPDATE runs SET status='succeeded',finished_at=?,validation_status=?,version=version+1 "
                        "WHERE id=?", (now, observation.status, identity.run_id))
             self.messages.create(tx, {"id": message_id, "session_id": current_run["session_id"], "run_id": identity.run_id,
@@ -244,9 +231,9 @@ class RunFinalizer:
                 "source_attempt_id": None, "source_input_entry_id": None,
                 "based_input_seq": current_run["applied_input_seq"], "context_revision": current_run["context_revision"],
                 "usage_class": "run_result", "superseded_reason": None})
-            tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (message_id, identity.run_id))
-            append_run_event(tx, identity.run_id, "run.status_changed", {"from": current_run["status"], "to": "succeeded"}, now)
-            append_run_event(tx, identity.run_id, "run.finished", {"status": "succeeded", "validation_status": observation.status,
+            run_cancellation.set_terminal_message(tx, message_id, identity.run_id)
+            _event(tx, identity.run_id, "run.status_changed", {"from": current_run["status"], "to": "succeeded"}, now)
+            _event(tx, identity.run_id, "run.finished", {"status": "succeeded", "validation_status": observation.status,
                 "finished_at": now, "result_message_id": message_id}, now)
             removed = tx.execute("DELETE FROM workspace_claims WHERE run_id=? AND workspace_id=?",
                                  (identity.run_id, current_run["workspace_id"])).rowcount
@@ -259,3 +246,5 @@ class RunFinalizer:
         if self.scheduler.protection is not None:
             self.scheduler.protection.prune(current_run["workspace_id"])
         return response
+
+_event = append_run_event

@@ -158,6 +158,13 @@ def history(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> list[
     return rows
 
 
+def latest(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (run_id,)
+    ).fetchone()
+    return row
+
+
 def record_retirement(
     tx: SqliteUnitOfWork,
     segment_id: str,

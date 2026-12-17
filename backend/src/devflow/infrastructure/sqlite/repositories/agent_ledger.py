@@ -129,6 +129,15 @@ def completion(tx: SqliteUnitOfWork, step_id: str) -> sqlite3.Row | None:
     return row
 
 
+def completion_candidate(tx: SqliteUnitOfWork, candidate_id: str, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT c.*,d.document,d.candidate_hash FROM agent_completion_candidates c "
+        "JOIN agent_decisions d ON d.model_step_id=c.model_step_id WHERE c.id=? AND c.run_id=?",
+        (candidate_id, run_id),
+    ).fetchone()
+    return row
+
+
 def insert_completion(
     tx: SqliteUnitOfWork,
     identifier: str,
