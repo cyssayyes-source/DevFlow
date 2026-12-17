@@ -13,6 +13,17 @@ from devflow.application.workspace_protection.ports import (
 )
 
 
+def require_checkpoint_capacity(phase: str, ordinal: int, limit: int) -> None:
+    """Admit new writes only with space for after, terminal and one rollback.
+
+    Already dispatched writes from older versions still need their after and
+    terminal evidence even when there is no longer room for a rollback.
+    """
+    reserve = {"before": 3, "after": 1}.get(phase, 0)
+    if ordinal + reserve >= limit:
+        raise protection_error("PROTECTION_CHECKPOINT_LIMIT")
+
+
 class WorkspaceProtectionRetention:
     def __init__(
         self,

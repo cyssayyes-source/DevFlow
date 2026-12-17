@@ -18,7 +18,7 @@ from devflow.application.workspace_protection.rollback import (
     reverse_file,
     identity_key,
 )
-from devflow.application.workspace_protection.retention import WorkspaceProtectionRetention
+from devflow.application.workspace_protection.retention import WorkspaceProtectionRetention, require_checkpoint_capacity
 from devflow.application.workspace_protection.ports import (
     ProtectionObjectStore,
     ProtectionTransactionFactory,
@@ -129,9 +129,7 @@ class WorkspaceProtectionService:
         previous, ordinal = position.existing_id, position.next_ordinal
         if previous is not None and phase != "rollback":
             return previous
-        reserve = 2 if phase == "before" else 1 if phase == "after" else 0
-        if ordinal + reserve >= self.max_checkpoints:
-            raise protection_error("PROTECTION_CHECKPOINT_LIMIT")
+        require_checkpoint_capacity(phase, ordinal, self.max_checkpoints)
         workspace = self._workspace(row)
         directory = self.objects.directory(row["workspace_id"])
         files, exclusions = self.scanner.scan(workspace, directory)
@@ -201,8 +199,7 @@ class WorkspaceProtectionService:
                 return cast(dict[str, Any], json.loads(previous["result"]))
             if row["finished_at"] is None or row["phase"] == "rollback" or state.busy:
                 raise protection_error("WORKSPACE_BUSY")
-            if state.checkpoint_count >= self.max_checkpoints:
-                raise protection_error("PROTECTION_CHECKPOINT_LIMIT")
+            require_checkpoint_capacity("rollback", state.checkpoint_count, self.max_checkpoints)
             self.repository.start_rollback(
                 tx,
                 workspace_id=workspace_id,
