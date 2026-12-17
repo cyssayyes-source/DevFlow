@@ -11,6 +11,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.active_time import RunActiveTime
 from devflow.infrastructure.sqlite.repositories.events import append_accounting_update
+from devflow.infrastructure.sqlite.repositories import graph_segments, runs
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
@@ -110,9 +111,8 @@ class RunActivityService:
                 if not self.ledger.managed(tx, identity):
                     return
                 self.scheduler.require_ready()
-                run = tx.execute("SELECT * FROM runs WHERE id=?", (identity.run_id,)).fetchone()
-                segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                                     (identity.run_id,)).fetchone()
+                run = runs.run_state(tx, identity.run_id)
+                segment = graph_segments.latest_segment_evidence(tx, identity.run_id)
                 if (run is None or segment is None or segment["status"] != "settled"
                         or segment["position"] != encode_graph_document(position).decode()
                         or run["status"] not in {"waiting_input", "waiting_approval"}):
