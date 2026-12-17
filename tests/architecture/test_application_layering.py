@@ -15,6 +15,10 @@ class ApplicationLayeringTests(unittest.TestCase):
             text = source.read_text(encoding="utf-8")
             self.assertNotIn("devflow.skills.registry", text, source.name)
 
+    def test_tool_cycle_accepts_application_gateway_port(self):
+        source = (SOURCE_ROOT / "runtime" / "tool_cycle.py").read_text(encoding="utf-8")
+        self.assertIn("ToolExecutionGateway", source)
+
     def test_tool_cycle_uses_public_gateway_capabilities(self):
         runtime = SOURCE_ROOT / "runtime"
         violations = []

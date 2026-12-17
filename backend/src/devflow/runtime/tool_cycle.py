@@ -36,8 +36,9 @@ from devflow.infrastructure.sqlite.repositories import processes as process_repo
 from devflow.infrastructure.sqlite.repositories import runs as run_repository
 from devflow.application.common.time import utc_timestamp
 from devflow.application.tool_execution.settle import approval_denial_consumed
+from devflow.application.tool_execution.ports import ToolExecutionGateway
 from devflow.runtime.scheduler import RunScheduler
-from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
+from devflow.runtime.tools import PreparedToolCall
 from devflow.runtime.validation_tool_calls import ValidationToolCalls
 from devflow.tools.validation import canonical_bytes
 
@@ -88,7 +89,7 @@ class ToolCycleService:
     """Trusted composition; stored decisions never grant fresh execution authority."""
 
     def __init__(self, scheduler: RunScheduler, roles: RoleCandidateService,
-                 gateway: ReadOnlyToolGateway, human: HumanWaitService, store: LocalArtifactStore,
+                 gateway: ToolExecutionGateway, human: HumanWaitService, store: LocalArtifactStore,
                  *, verifier: ToolCallVerifier, display: ApprovalDisplayService,
                  patch: PatchJournal | None = None) -> None:
         if verifier.roles is not roles or not gateway.verifies_calls_with(verifier):
@@ -157,9 +158,9 @@ class ToolCycleService:
             prepared = await self.verifier.validation.prepare_async(identity, mapping, source)
             if prepared is not None:
                 return prepared
-        return self.gateway.prepare(identity, mapping.call_id, invocation["tool"], invocation["arguments"],
+        return cast(PreparedToolCall, self.gateway.prepare(identity, mapping.call_id, invocation["tool"], invocation["arguments"],
             based_input_seq=mapping.source.basis.applied_input_seq,
-            context_revision=mapping.source.basis.context_revision, source_ref=source)
+            context_revision=mapping.source.basis.context_revision, source_ref=source))
 
     def _approval(self, identity: GraphIdentity, mapping: ToolCallMapping, prepared: PreparedToolCall) -> WaitRequest:
         with self.database.transaction() as tx:
@@ -169,8 +170,8 @@ class ToolCycleService:
         arguments = self.gateway.plan(prepared)
         doc = self.gateway.document(prepared)
         if doc["request"]["operation"] == "execute_process":
-            return self.gateway.stage_process_approval(self.human, self.display, identity,
-                mapping.call_id, request_id="approve_" + mapping.call_id)
+            return cast(WaitRequest, self.gateway.stage_process_approval(self.human, self.display, identity,
+                mapping.call_id, request_id="approve_" + mapping.call_id))
         if doc["request"]["operation"] != "apply_patch" or self.patch is None:
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
         publication = self.display.prepare(identity.run_id, arguments.reference)
