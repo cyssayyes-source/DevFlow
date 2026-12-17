@@ -23,6 +23,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import agent_context
 from devflow.infrastructure.sqlite.repositories import agent_plans
+from devflow.application.context.plans import require_next_plan, semantic_evidence
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import AcceptanceEvidence, ObservationProgress, PlanSnapshot, PreparedModelStep
@@ -332,9 +333,8 @@ class AgentLedger:
             validate_plan(plan, self._requirements(tx, identity.run_id), current)
             head = agent_plans.plan_head_generation(tx, identity.run_id)
             highest = agent_context.latest_plan_version(tx, identity.run_id)
-            if (highest is None and plan.pointer.version != 1) or (highest is not None and (
-                    plan.pointer.plan_id != highest["plan_id"] or plan.pointer.version != highest["version"] + 1)):
-                raise AdmissionDenied("AGENT_PLAN_VERSION_CONFLICT")
+            previous = None if highest is None else PlanPointer(highest["plan_id"], highest["version"])
+            require_next_plan(plan.pointer, previous)
             if current.plan is not None:
                 self._invalidate_plan(tx, identity.run_id, current.plan, "replanned")
                 head = agent_plans.plan_head_generation(tx, identity.run_id)
@@ -364,14 +364,8 @@ class AgentLedger:
         step = next((item for item in plan.steps if item.step_id == current.step_id), None)
         if step is None:
             raise AdmissionDenied("AGENT_STEP_REQUIRED")
-        if not set(step.depends_on) <= self._accepted(tx, identity, plan, current):
-            raise AdmissionDenied("AGENT_DEPENDENCY_NOT_ACCEPTED")
-        if any(criterion.kind != "semantic" for criterion in step.acceptance):
-            raise AdmissionDenied("AGENT_AUTHORITATIVE_EVIDENCE_UNAVAILABLE")
-        candidate = loads(registered["candidate_document"])
-        if set(candidate["criterion_ids"]) != {item.criterion_id for item in step.acceptance}:
-            raise AdmissionDenied("AGENT_ACCEPTANCE_CRITERIA_MISMATCH")
-        evidence = tuple(AcceptanceEvidence(item.criterion_id, "semantic", "passed", True, decision.acceptance_ref) for item in step.acceptance)
+        accepted = self._accepted(tx, identity, plan, current)
+        evidence = semantic_evidence(step, accepted, registered["candidate_document"], decision.acceptance_ref)
         return plan, evidence
 
     async def acceptance_evidence(self, identity: GraphIdentity, decision: AcceptStep) -> tuple[AcceptanceEvidence, ...]:
