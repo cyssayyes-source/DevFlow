@@ -16,7 +16,10 @@ from typing import Any, TYPE_CHECKING
 from contracts.validation import loads, validate
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents_v2 import decode_context_document, validate_prepared_context
-from devflow.application.context.compaction import contiguous_indices
+from devflow.application.context.compaction import (
+    POLICY_ID, SELECTION_CORRUPT, contiguous_indices, require_matching_selection_receipt,
+    selection_command, selection_response,
+)
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import compaction
 from devflow.application.common.errors import AdmissionDenied
@@ -37,15 +40,7 @@ if TYPE_CHECKING:
     from devflow.runtime.agent_sources import AgentSourceService
 
 
-POLICY_ID = "formal-history-source-selection.v1"
-_FORMAT = "devflow.compaction-source-selection.v1"
-_CORRUPT = "COMPACTION_SELECTION_CORRUPT"
 _MAX_BYTES = 512 * 1024
-
-
-def _command(identity: GraphIdentity, request: ModelRoleRequest, unit_ids: tuple[str, ...]) -> dict[str, Any]:
-    return {"identity": asdict(identity), "request": asdict(request),
-            "unit_ids": list(unit_ids), "policy_id": POLICY_ID}
 
 
 class CompactionSelectionService:
@@ -70,20 +65,20 @@ class CompactionSelectionService:
             raise ValueError("A bounded original role and ordered unit selection are required")
         for identifier in (identity.run_id, request.request_id, request.purpose_ref, *unit_ids):
             validate("common.schema.json", identifier, "Id", version=2)
-        command = _command(identity, request, unit_ids)
+        command = selection_command(identity, request, unit_ids)
         with self.scheduler.health.lifecycle.operation():
             try:
                 return self._select(identity, request, unit_ids, command)
             except AdmissionDenied as error:
                 if error.code in {"CONTEXT_REGISTRATION_CORRUPT", "CONTEXT_MESSAGE_CORRUPT", "CONTEXT_SOURCE_CORRUPT"}:
                     self._fault()
-                    raise StorageError(_CORRUPT) from error
+                    raise StorageError(SELECTION_CORRUPT) from error
                 raise
             except IdempotencyConflict:
                 raise
             except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
                 self._fault()
-                raise StorageError(_CORRUPT) from error
+                raise StorageError(SELECTION_CORRUPT) from error
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
                 self._fault()
                 raise
@@ -100,18 +95,18 @@ class CompactionSelectionService:
         """
         selection = loaded.selection
         units = tuple(unit.unit_id for unit in selection.units)
-        command = _command(selection.identity, selection.requested_role, units)
+        command = selection_command(selection.identity, selection.requested_role, units)
         current, _, _ = self._snapshot(tx, selection.identity, selection.requested_role,
                                       units, command, self.scheduler.clock())
         if current != selection:
             raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
-        body = {"format": _FORMAT, "selection": asdict(selection)}
-        digest = sha256(canonical_bytes(body)).hexdigest()
-        receipt = tx.find_receipt("compaction_selection:" + selection.identity.run_id,
-                                  selection.requested_role.request_id, command)
-        if (digest != loaded.sha256 or receipt is None or receipt.response_status != 201
-                or canonical_bytes(receipt.response_body) != canonical_bytes({"sha256": digest, **body})):
-            raise StorageError(_CORRUPT)
+        digest, response = selection_response(selection)
+        receipt = compaction.SelectionReceipts(
+            tx, selection.identity.run_id, selection.requested_role.request_id, command,
+        ).find()
+        if digest != loaded.sha256 or receipt is None:
+            raise StorageError(SELECTION_CORRUPT)
+        require_matching_selection_receipt(receipt, response)
 
     def _scope(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> sqlite3.Row:
         self.scheduler.require_ready()
@@ -145,7 +140,7 @@ class CompactionSelectionService:
         """
         identity, request = selection.identity, selection.requested_role
         units = tuple(unit.unit_id for unit in selection.units)
-        command = _command(identity, request, units)
+        command = selection_command(identity, request, units)
         run = self.sources._run(tx, identity.run_id)
         self.sources._identity(run, identity)
         current, _, _ = self._source_snapshot(tx, run, identity, request, units, command, now)
@@ -164,7 +159,7 @@ class CompactionSelectionService:
         manifest = decode_context_document("ContextManifest", row["manifest"].encode())
         if (manifest["role"] != request.role or manifest["context"] != loads(row["context"])
                 or row["identity"] != canonical_bytes(asdict(identity)).decode()):
-            raise StorageError(_CORRUPT)
+            raise StorageError(SELECTION_CORRUPT)
         indices = contiguous_indices(manifest["units"], unit_ids)
         units, acquired, total = [], [], 0
         seen = set()
@@ -178,7 +173,7 @@ class CompactionSelectionService:
                 raise AdmissionDenied("COMPACTION_FORMAL_RESULT_REQUIRED")
             source = self.sources._current(tx, run, source_id, now)
             if source not in basis.sources.sources:
-                raise StorageError(_CORRUPT)
+                raise StorageError(SELECTION_CORRUPT)
             fact = self.sources._fact(tx, run, source_id, "formal_result")
             provenance = loads(fact.provenance)
             message, origin = provenance["message"], provenance["formal_result"]
@@ -202,16 +197,12 @@ class CompactionSelectionService:
 
     def _select(self, identity: GraphIdentity, request: ModelRoleRequest, unit_ids: tuple[str, ...],
                 command: dict[str, Any]) -> LoadedCompactionSelection:
-        scope = "compaction_selection:" + identity.run_id
         with self.database.transaction() as tx:
-            prior = tx.find_receipt(scope, request.request_id, command)
+            prior = compaction.SelectionReceipts(tx, identity.run_id, request.request_id, command).find()
             selection, manifest, acquired = self._snapshot(tx, identity, request, unit_ids, command, self.scheduler.clock())
-            body = {"format": _FORMAT, "selection": asdict(selection)}
-            content = canonical_bytes(body)
-            digest = sha256(content).hexdigest()
-            response = {"sha256": digest, **loads(content)}
-            if prior is not None and (prior.response_status != 201 or canonical_bytes(prior.response_body) != canonical_bytes(response)):
-                raise StorageError(_CORRUPT)
+            digest, response = selection_response(selection)
+            if prior is not None:
+                require_matching_selection_receipt(prior, response)
         documents = []
         for reference in (selection.input_ref, selection.manifest_ref, selection.assembly_ref, selection.exposure_ref):
             original = self.sources.artifacts.read_internal(reference, run_id=identity.run_id)
@@ -224,7 +215,7 @@ class CompactionSelectionService:
             ToolExposureSnapshot(exposure_bytes, selection.exposure_ref.sha256), assembly_bytes, selection.assembly_ref.sha256)
         validate_prepared_context(prepared)
         if canonical_bytes(manifest) != manifest_bytes:
-            raise StorageError(_CORRUPT)
+            raise StorageError(SELECTION_CORRUPT)
         bundle = loads(bundle_bytes)
         originals, loaded = [], []
         for unit, source in zip(selection.units, acquired, strict=True):
@@ -245,13 +236,13 @@ class CompactionSelectionService:
                 expected = self.sources.prepare_unit(source, unit_id=unit.unit_id, ordinal=unit.ordinal,
                                                      server_now=self.scheduler.clock())
                 if sha256(canonical_bytes(expected.messages)).hexdigest() != unit.unit_sha256:
-                    raise StorageError(_CORRUPT)
-            known = tx.find_receipt(scope, request.request_id, command)
+                    raise StorageError(SELECTION_CORRUPT)
+            receipts = compaction.SelectionReceipts(tx, identity.run_id, request.request_id, command)
+            known = receipts.find()
             if known is not None:
-                if known.response_status != 201 or canonical_bytes(known.response_body) != canonical_bytes(response):
-                    raise StorageError(_CORRUPT)
+                require_matching_selection_receipt(known, response)
             else:
-                tx.store_receipt(scope, request.request_id, command, 201, response, utc_timestamp(self.scheduler.clock()))
+                receipts.store(response, utc_timestamp(self.scheduler.clock()))
             self.scheduler.require_ready()
             tx.commit()
         return LoadedCompactionSelection(selection, digest, tuple(originals))

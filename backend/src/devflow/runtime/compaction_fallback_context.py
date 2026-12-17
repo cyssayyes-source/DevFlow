@@ -15,7 +15,7 @@ from devflow.runtime.compaction_fallback_records import (
 )
 from devflow.runtime.compaction_ready import _Prepared
 from devflow.runtime.compaction_records import CompactionRecord, require_compaction_record
-from devflow.runtime.compaction_selection import _command
+from devflow.application.context.compaction import selection_command
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, _PreparationPorts, _provider, measure_dispatch
 from devflow.application.common.errors import AdmissionDenied
@@ -69,7 +69,7 @@ class FallbackContextVerifier:
         units = tuple(unit.unit_id for unit in selection.units)
         with self.database.transaction() as tx:
             current, _, acquired = service.selections._source_snapshot(tx, self.sources._run(tx, identity.run_id),
-                identity, request, units, _command(identity, request, units), self.runtime.scheduler.clock())
+                identity, request, units, selection_command(identity, request, units), self.runtime.scheduler.clock())
             if current != selection:
                 raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
         originals = []

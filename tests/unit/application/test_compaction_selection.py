@@ -1,7 +1,10 @@
 from unittest import TestCase
 
-from devflow.application.common.errors import AdmissionDenied
-from devflow.application.context.compaction import contiguous_indices
+from dataclasses import replace
+
+from devflow.application.common.errors import AdmissionDenied, StorageError
+from devflow.application.common.ports import CommandReceipt
+from devflow.application.context.compaction import contiguous_indices, require_matching_selection_receipt
 
 
 class CompactionSelectionPolicyTests(TestCase):
@@ -14,3 +17,15 @@ class CompactionSelectionPolicyTests(TestCase):
         for ids in (("first", "last"), ("middle", "first"), ("unknown",), ()):
             with self.subTest(ids=ids), self.assertRaisesRegex(AdmissionDenied, "COMPACTION_CONTIGUOUS_UNITS_REQUIRED"):
                 contiguous_indices(units, ids)
+
+
+    def test_receipt_requires_same_body_and_created_status(self):
+        response = {"sha256": "digest", "format": "devflow.compaction-source-selection.v1"}
+        receipt = CommandReceipt("scope", "key", "request-hash", 201, response, "now")
+        require_matching_selection_receipt(receipt, response)
+        for tampered in (
+            replace(receipt, response_status=200),
+            replace(receipt, response_body=response | {"sha256": "other"}),
+        ):
+            with self.subTest(tampered=tampered), self.assertRaisesRegex(StorageError, "COMPACTION_SELECTION_CORRUPT"):
+                require_matching_selection_receipt(tampered, response)

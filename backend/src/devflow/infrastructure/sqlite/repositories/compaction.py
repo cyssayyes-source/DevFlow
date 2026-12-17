@@ -1,6 +1,10 @@
 """Business SQLite reads for formal-history compaction."""
 
+from dataclasses import dataclass
 import sqlite3
+from typing import Any
+
+from devflow.application.common.ports import CommandReceipt
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 
@@ -39,3 +43,17 @@ def context_assembly(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> sql
         "SELECT * FROM generic_context_assemblies WHERE run_id=? AND assembly_id=?", (run_id, assembly_id)
     ).fetchone()
     return row
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionReceipts:
+    tx: SqliteUnitOfWork
+    run_id: str
+    request_id: str
+    command: dict[str, Any]
+
+    def find(self) -> CommandReceipt | None:
+        return self.tx.find_receipt("compaction_selection:" + self.run_id, self.request_id, self.command)
+
+    def store(self, response: dict[str, Any], now: str) -> None:
+        self.tx.store_receipt("compaction_selection:" + self.run_id, self.request_id, self.command, 201, response, now)
