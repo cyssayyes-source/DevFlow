@@ -229,7 +229,7 @@ class ToolCycleService:
                 return known
             with self.database.transaction() as tx:
                 mapping = self._mapping(tx, identity, group, call.call_id)
-                row = tx.execute("SELECT status,reservation_id FROM tool_calls WHERE id=?", (call.call_id,)).fetchone()
+                row = tool_repository.tool_call(tx, call.call_id)
                 if row is not None and (row["status"] != "planned" or row["reservation_id"] is not None):
                     return ToolObservation(call.call_id, "unknown", group.group_ref)
                 if self._current(tx, mapping):
@@ -244,8 +244,7 @@ class ToolCycleService:
         if self.gateway._process is None:
             return
         with self.database.snapshot() as db:
-            row = db.execute("SELECT operation,status,reservation_id FROM tool_calls WHERE id=? AND run_id=?",
-                             (call_id, identity.run_id)).fetchone()
+            row = tool_repository.tool_call_for_run(db, call_id, identity.run_id)
         if row is not None and row["operation"] == "execute_process" and row["status"] in {"denied", "cancelled"} and row["reservation_id"] is None:
             self.gateway._process.release_unstarted(identity, call_id)
 
@@ -256,9 +255,9 @@ class ToolCycleService:
     def _close_record(self, identity: GraphIdentity, group: ToolGroup, call_id: str, reason: str) -> None:
         with self.database.transaction() as tx:
             self._mapping(tx, identity, group, call_id)
-            if tx.execute("SELECT 1 FROM tool_group_closures WHERE call_id=?", (call_id,)).fetchone():
+            if tool_repository.group_is_closed(tx, call_id, identity.run_id):
                 return
-            call = tx.execute("SELECT status FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            call = tool_repository.tool_call(tx, call_id)
             if call is not None and call["status"] in {"started", "unknown"}:
                 raise AdmissionDenied("TOOL_CALL_UNSETTLED")
             if call is not None and call["status"] != "planned":
@@ -274,9 +273,9 @@ class ToolCycleService:
             projection_rule_version=1, source_artifact_id=evidence.reference.artifact_id)
         with self.database.transaction() as tx:
             mapping = self._mapping(tx, identity, group, call_id)
-            if tx.execute("SELECT 1 FROM tool_group_closures WHERE call_id=?", (call_id,)).fetchone():
+            if tool_repository.group_is_closed(tx, call_id, identity.run_id):
                 return
-            row = tx.execute("SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            row = tool_repository.tool_call(tx, call_id)
             if row is not None and row["status"] in {"started", "unknown"}:
                 raise AdmissionDenied("TOOL_CALL_UNSETTLED")
             if row is not None and row["status"] != "planned":

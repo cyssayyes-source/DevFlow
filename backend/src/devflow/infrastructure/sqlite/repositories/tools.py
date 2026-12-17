@@ -67,6 +67,15 @@ def tool_call(reader: sqlite3.Connection | SqliteUnitOfWork, call_id: str) -> sq
     return row
 
 
+def tool_call_for_run(
+    reader: sqlite3.Connection | SqliteUnitOfWork, call_id: str, run_id: str,
+) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT * FROM tool_calls WHERE id=? AND run_id=?", (call_id, run_id)
+    ).fetchone()
+    return row
+
+
 def latest_adopted_observation(
     reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str, tool_ref: str,
 ) -> sqlite3.Row | None:
