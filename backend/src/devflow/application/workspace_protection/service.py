@@ -15,6 +15,12 @@ from contracts.execution_v2 import execution_from_wire
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.ports import ArtifactRegistry, InternalArtifactReader
 from devflow.application.workspace_protection.errors import protection_error
+from devflow.application.workspace_protection.rollback import (
+    checkpoint_file_state,
+    classify_unattributed_file,
+    file_state,
+    identity_key,
+)
 from devflow.application.workspace_protection.ports import (
     ProtectionObjectStore,
     ProtectionTransactionFactory,
@@ -31,18 +37,14 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _key(identity: FileIdentity | None) -> str | None:
-    return None if identity is None else f"{identity.volume}:{identity.file_id}"
-
-
 def _state(snapshot: FileSnapshot) -> tuple[str | None, str | None, str | None]:
-    return snapshot.sha256, _key(snapshot.identity), _key(snapshot.parent_identity)
+    return file_state(snapshot)
 
 
 def _wire_state(item: dict[str, Any]) -> tuple[str | None, str | None, str | None]:
     def identity(name: str) -> str | None:
         value = item[name]
-        return _key(FileIdentity(**value)) if value is not None else None
+        return identity_key(FileIdentity(**value)) if value is not None else None
     return item["sha256"], identity("identity"), identity("parent_identity")
 
 
@@ -79,7 +81,7 @@ class WorkspaceProtectionService:
         if cache == root or cache in root.parents or root in cache.parents:
             raise protection_error("PROTECTION_STORE_OVERLAP")
         workspace = self.workspace_factory(root)
-        if _key(workspace.root_identity) != row["root_identity"]:
+        if identity_key(workspace.root_identity) != row["root_identity"]:
             raise protection_error("WORKSPACE_IDENTITY_CHANGED")
         return workspace
 
@@ -312,16 +314,10 @@ class WorkspaceProtectionService:
                     else:
                         before = target_files.get(path_key)
                         after = last_files.get(path_key)
-                        same_checkpoint_state = ((before is None and after is None)
-                            or before is not None and after is not None
-                            and (before["sha256"], before["size"]) == (after["sha256"], after["size"]))
+                        target_state = checkpoint_file_state(before)
+                        latest_state = checkpoint_file_state(after)
                         live = workspace.inspect_file(path).snapshot
-                        matches_latest = ((after is None and not live.exists)
-                            or after is not None and _state(live) == (
-                                after["sha256"], after["file_identity"], after["parent_identity"]))
-                        disposition = ("unchanged" if same_checkpoint_state and matches_latest
-                            else "FILE_PRECONDITION_CHANGED" if same_checkpoint_state
-                            else "UNATTRIBUTED_WORKSPACE_CHANGE")
+                        disposition = classify_unattributed_file(target_state, latest_state, live)
                 except (OSError, ArtifactError, WorkspaceError):
                     disposition = "FILE_OR_EVIDENCE_UNAVAILABLE"
                 if disposition == "restored":
