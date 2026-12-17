@@ -24,6 +24,20 @@ def files(reader: sqlite3.Connection | SqliteUnitOfWork, change_set_id: str) -> 
     ).fetchall()
 
 
+def progress_change(
+    tx: SqliteUnitOfWork, call_id: str, run_id: str,
+) -> tuple[sqlite3.Row | None, list[sqlite3.Row]]:
+    change: sqlite3.Row | None = tx.execute(
+        "SELECT id,status FROM change_sets WHERE call_id=? AND run_id=?", (call_id, run_id)
+    ).fetchone()
+    if change is None:
+        return None, []
+    rows: list[sqlite3.Row] = tx.execute(
+        "SELECT * FROM file_changes WHERE change_set_id=? ORDER BY ordinal", (change["id"],)
+    ).fetchall()
+    return change, rows
+
+
 def file(tx: sqlite3.Connection | SqliteUnitOfWork, file_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute("SELECT * FROM file_changes WHERE id=?", (file_id,)).fetchone()
     return row

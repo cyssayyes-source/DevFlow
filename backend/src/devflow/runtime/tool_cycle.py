@@ -31,6 +31,8 @@ from devflow.runtime.role_candidates import RoleCandidateService, ToolCallMappin
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.infrastructure.sqlite.repositories import role_candidates as role_repository, tools as tool_repository
 from devflow.infrastructure.sqlite.repositories import approvals as approval_repository
+from devflow.infrastructure.sqlite.repositories import patches as patch_repository
+from devflow.infrastructure.sqlite.repositories import processes as process_repository
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
@@ -568,10 +570,9 @@ class ToolCycleService:
 
     def _patch_progress(self, tx: SqliteUnitOfWork, identity: GraphIdentity, call_id: str,
                         data: dict[str, Any], evidence: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-        change = tx.execute("SELECT id,status FROM change_sets WHERE call_id=? AND run_id=?", (call_id, identity.run_id)).fetchone()
+        change, rows = patch_repository.progress_change(tx, call_id, identity.run_id)
         if change is None:
             raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
-        rows = tx.execute("SELECT * FROM file_changes WHERE change_set_id=? ORDER BY ordinal", (change["id"],)).fetchall()
         expected = {"change_set_id": change["id"], "status": change["status"], "files": [
             {key: row[key] for key in ("id", "path", "status", "evidence_ref", "error_code")} for row in rows]}
         if data["data"] != expected or evidence != expected:
@@ -596,8 +597,7 @@ class ToolCycleService:
     @classmethod
     def _process_progress(cls, tx: SqliteUnitOfWork, identity: GraphIdentity, call_id: str,
                           data: dict[str, Any], evidence: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-        row = tx.execute("SELECT p.spec,p.workspace,p.environment_digest,p.spec_digest,r.* FROM process_plans p "
-            "JOIN process_results r USING(call_id) WHERE p.call_id=? AND p.run_id=?", (call_id, identity.run_id)).fetchone()
+        row = process_repository.progress_record(tx, call_id, identity.run_id)
         if row is None or row["observation"] is None:
             raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
         observation, spec, workspace = loads(row["observation"]), loads(row["spec"]), loads(row["workspace"])

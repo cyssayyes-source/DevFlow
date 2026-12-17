@@ -10,6 +10,14 @@ def manifest_hash(tx: SqliteUnitOfWork, call_id: str) -> str | None:
     return None if row is None else str(row["manifest_hash"])
 
 
+def progress_record(tx: SqliteUnitOfWork, call_id: str, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT p.spec,p.workspace,p.environment_digest,p.spec_digest,r.* FROM process_plans p "
+        "JOIN process_results r USING(call_id) WHERE p.call_id=? AND p.run_id=?", (call_id, run_id)
+    ).fetchone()
+    return row
+
+
 def insert_plan(
     tx: SqliteUnitOfWork,
     call_id: str,
