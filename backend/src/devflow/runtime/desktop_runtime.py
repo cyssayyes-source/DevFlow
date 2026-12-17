@@ -64,10 +64,10 @@ class DesktopLifecycle:
         with self._lock, self.health.lifecycle.operation():
             if (not self._initialized or self._execution is not None or self._shutdown_id is not None
                     or execution.database is not self.database or execution.health is not self.health
-                    or execution.lease is not self.lease or execution.owner._handles
-                    or execution.owner._control_tasks or execution.owner._closed):
+                    or execution.lease is not self.lease or execution.owner.has_handles
+                    or execution.owner.has_control_tasks or execution.owner.closed):
                 raise ValueError("Desktop execution must bind the original idle composition once")
-            execution.owner._require_original()
+            execution.owner.require_original()
             self._execution = execution
 
     @property

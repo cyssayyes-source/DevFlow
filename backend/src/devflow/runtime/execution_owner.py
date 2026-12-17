@@ -281,6 +281,25 @@ class AgentExecutionOwner:
         with self.scheduler.database.transaction() as tx:
             self.scheduler.owner.require_current(tx)
 
+    @property
+    def closed(self) -> bool:
+        """Whether this owner has stopped accepting execution work."""
+        return self._closed
+
+    @property
+    def has_handles(self) -> bool:
+        """Whether the owner has retained any Run handles."""
+        return bool(self._handles)
+
+    @property
+    def has_control_tasks(self) -> bool:
+        """Whether control work is currently retained by the owner."""
+        return bool(self._control_tasks)
+
+    def require_original(self) -> None:
+        """Validate that this is the original live execution owner."""
+        self._require_original()
+
     def _profile(self, run_id: str) -> dict[str, Any]:
         profile = self.runs.runtime_profile(run_id)
         profile.require_current_instructions()
