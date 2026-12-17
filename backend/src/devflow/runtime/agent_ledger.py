@@ -16,7 +16,7 @@ from devflow.agent.agent_documents import decode_agent_document, encode_agent_do
 from devflow.agent.decisions import (
     AcceptStep, DecisionBasis, FinalReport, LoopEvent, LoopPolicy,
     LoopState, LoopUpdate, PlanDocument, PlanPointer, PlanProposal, PlanRequirements,
-    QuestionProposal, ReplanDecision, ReplanRequest, RoleDecision, ToolDecision, record_loop_event,
+    QuestionProposal, ReplanDecision, ReplanRequest, RoleDecision, ToolDecision,
     validate_plan, validate_role_decision,
 )
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -24,6 +24,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import agent_context
 from devflow.infrastructure.sqlite.repositories import agent_plans, model_steps, runs
 from devflow.infrastructure.sqlite.repositories import agent_ledger as ledger
+from devflow.application.context.loop import pending_event, require_replay
 from devflow.application.context.plans import require_next_plan, semantic_evidence
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
@@ -552,21 +553,12 @@ class AgentLedger:
 
     async def persist_loop_update(self, identity: GraphIdentity, previous: LoopState, update: LoopUpdate) -> None:
         previous_json, update_json = _encoded(previous), _encoded(update)
-        if not update.state.events:
-            raise AdmissionDenied("AGENT_LOOP_EVENT_REQUIRED")
-        additions = tuple(item for item in update.state.events if item.event_id not in {entry.event_id for entry in previous.events})
-        if len(additions) == 1:
-            event = additions[0]
-        elif not additions and update.replayed and update.state == previous:
+        event = pending_event(previous, update)
+        if event is None:
             with self.database.transaction() as tx:
                 state, policy, _ = self._loop(tx, identity)
-                if state.events[:len(previous.events)] != previous.events:
-                    raise AdmissionDenied("AGENT_LOOP_VERSION_CONFLICT")
-                if not any(record_loop_event(previous, item, policy) == update for item in previous.events):
-                    raise AdmissionDenied("AGENT_LOOP_EVENT_CONFLICT")
+                require_replay(state, previous, update, policy)
             return
-        else:
-            raise AdmissionDenied("AGENT_LOOP_EVENT_REQUIRED")
         progress_scope: AbstractContextManager[None] = nullcontext()
         if event.kind == "observation" and event.event_id.endswith(":observation"):
             group_ref = event.event_id.removesuffix(":observation")
@@ -586,9 +578,6 @@ class AgentLedger:
             if state != previous:
                 raise AdmissionDenied("AGENT_LOOP_VERSION_CONFLICT")
             source = self._loop_source(tx, identity, event)
-            expected = record_loop_event(state, event, policy)
-            if expected != update:
-                raise AdmissionDenied("AGENT_LOOP_EVENT_CONFLICT")
             if not ledger.append_event(
                 tx, identity.run_id, event.event_id, version, _encoded(event), previous_json,
                 update_json, source, utc_timestamp(self.scheduler.clock()), _encoded(update.state),
