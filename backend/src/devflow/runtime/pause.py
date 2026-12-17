@@ -15,7 +15,7 @@ from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
-from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.infrastructure.sqlite.repositories import run_control
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway
@@ -33,8 +33,7 @@ class RunPauseService:
 
     def _run(self, tx: SqliteUnitOfWork, identity: GraphIdentity, generation: int) -> sqlite3.Row:
         self.scheduler.require_ready()
-        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
-            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        row = run_control.execution_run(tx, identity.run_id)
         if row is None or (row["graph_thread_id"], row["execution_epoch"], row["worker_id"],
                             row["graph_version"], row["state_schema_version"]) != (
                 identity.graph_thread_id, identity.execution_epoch, self.scheduler.worker_id,
@@ -46,11 +45,10 @@ class RunPauseService:
                 or row["status"] not in {"running", "waiting_approval", "waiting_input"}
                 or row["cancel_requested_at"] is not None or row["stop_reason"] is not None):
             raise AdmissionDenied("PAUSE_CONFIRMATION_NOT_READY")
-        return cast(sqlite3.Row, row)
+        return row
 
     def _prior(self, tx: SqliteUnitOfWork, run: sqlite3.Row, identity: GraphIdentity) -> dict[str, Any] | None:
-        row = tx.execute("SELECT * FROM pause_confirmations WHERE run_id=? AND pause_generation=?",
-                         (identity.run_id, run["pause_generation"])).fetchone()
+        row = run_control.pause_confirmation(tx, identity.run_id, run["pause_generation"])
         if row is None:
             if run["pause_status"] == "paused":
                 raise AdmissionDenied("PAUSE_EVIDENCE_REQUIRED")
@@ -62,22 +60,17 @@ class RunPauseService:
                 "run_version": row["run_version"], "paused_at": row["confirmed_at"]}
 
     def _evidence(self, tx: SqliteUnitOfWork, identity: GraphIdentity, run: sqlite3.Row) -> dict[str, Any]:
-        if tx.execute("SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?",
-                      (run["workspace_id"], identity.run_id)).fetchone() is None:
+        if not run_control.has_workspace_claim(tx, run["workspace_id"], identity.run_id):
             raise AdmissionDenied("WORKSPACE_CLAIM_REQUIRED")
         facts = {"identity": asdict(identity), "worker_id": self.scheduler.worker_id,
                  "graph": self.coordinator.quiescence_check(tx, identity),
                  "models": self.models.quiescence_check(tx, identity),
                  "tools": self.tools.quiescence_check(tx, identity)}
-        if tx.execute("SELECT 1 FROM file_changes f JOIN change_sets s ON s.id=f.change_set_id "
-                      "WHERE s.run_id=? AND f.status IN ('started','unknown')", (identity.run_id,)).fetchone():
+        if run_control.has_unsettled_files(tx, identity.run_id):
             raise AdmissionDenied("PAUSE_FILE_UNSETTLED")
-        if tx.execute("SELECT 1 FROM process_plans p JOIN tool_calls c ON c.id=p.call_id "
-            "LEFT JOIN process_results r ON r.call_id=p.call_id WHERE p.run_id=? AND c.reservation_id IS NOT NULL "
-            "AND (r.disposed IS NOT 1 OR r.outcome IS NULL OR r.outcome='unknown')", (identity.run_id,)).fetchone():
+        if run_control.has_unsettled_processes(tx, identity.run_id):
             raise AdmissionDenied("PAUSE_PROCESS_UNSETTLED")
-        if tx.execute("SELECT 1 FROM budget_accounts WHERE run_id=? AND (reserved_tokens<>0 OR reserved_seconds<>0)",
-                      (identity.run_id,)).fetchone():
+        if run_control.has_unsettled_budget(tx, identity.run_id):
             raise AdmissionDenied("PAUSE_BUDGET_UNSETTLED")
         if len(canonical_bytes(facts)) > 8 * 1024 * 1024:
             raise AdmissionDenied("PAUSE_EVIDENCE_TOO_LARGE")
@@ -127,13 +120,10 @@ class RunPauseService:
                 activity = self.scheduler.activity_for(tx, identity)
                 if activity is not None:
                     activity.close_pause(tx, identity, evidence)
-                tx.execute("UPDATE runs SET pause_status='paused',paused_at=?,version=version+1 WHERE id=?",
-                           (now, identity.run_id))
-                tx.execute("INSERT INTO pause_confirmations VALUES (?,?,?,?,?,?,?)", (identity.run_id,
-                    expected_pause_generation, identity.execution_epoch, self.scheduler.worker_id, run["version"] + 1,
-                    canonical_bytes(evidence).decode(), now))
-                append_run_event(tx, identity.run_id, "run.paused", {"pause_generation": expected_pause_generation,
-                    "pause_status": "paused", "paused_at": now}, now)
+                run_control.confirm_pause(
+                    tx, identity.run_id, expected_pause_generation, identity.execution_epoch,
+                    self.scheduler.worker_id, run["version"] + 1, canonical_bytes(evidence).decode(), now,
+                )
                 self.scheduler.require_ready()
                 tx.commit()
                 return {"run_id": identity.run_id, "pause_generation": expected_pause_generation, "pause_status": "paused",

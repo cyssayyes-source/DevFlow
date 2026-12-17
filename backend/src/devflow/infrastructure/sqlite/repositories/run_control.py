@@ -42,6 +42,61 @@ def wait_revision(tx: SqliteUnitOfWork, kind: str, resource_id: str) -> sqlite3.
     return row
 
 
+def execution_run(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
+        "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def pause_confirmation(tx: SqliteUnitOfWork, run_id: str, generation: int) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM pause_confirmations WHERE run_id=? AND pause_generation=?", (run_id, generation)
+    ).fetchone()
+    return row
+
+
+def has_workspace_claim(tx: SqliteUnitOfWork, workspace_id: str, run_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?", (workspace_id, run_id)
+    ).fetchone() is not None
+
+
+def has_unsettled_files(tx: SqliteUnitOfWork, run_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM file_changes f JOIN change_sets s ON s.id=f.change_set_id "
+        "WHERE s.run_id=? AND f.status IN ('started','unknown')", (run_id,)
+    ).fetchone() is not None
+
+
+def has_unsettled_processes(tx: SqliteUnitOfWork, run_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM process_plans p JOIN tool_calls c ON c.id=p.call_id "
+        "LEFT JOIN process_results r ON r.call_id=p.call_id WHERE p.run_id=? AND c.reservation_id IS NOT NULL "
+        "AND (r.disposed IS NOT 1 OR r.outcome IS NULL OR r.outcome='unknown')", (run_id,)
+    ).fetchone() is not None
+
+
+def has_unsettled_budget(tx: SqliteUnitOfWork, run_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM budget_accounts WHERE run_id=? AND (reserved_tokens<>0 OR reserved_seconds<>0)",
+        (run_id,),
+    ).fetchone() is not None
+
+
+def confirm_pause(tx: SqliteUnitOfWork, run_id: str, generation: int, execution_epoch: int,
+                  worker_id: str, run_version: int, evidence: str, now: str) -> None:
+    tx.execute("UPDATE runs SET pause_status='paused',paused_at=?,version=version+1 WHERE id=?", (now, run_id))
+    tx.execute(
+        "INSERT INTO pause_confirmations VALUES (?,?,?,?,?,?,?)",
+        (run_id, generation, execution_epoch, worker_id, run_version, evidence, now),
+    )
+    append_run_event(
+        tx, run_id, "run.paused", {"pause_generation": generation, "pause_status": "paused", "paused_at": now}, now
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class SqlitePauseLedger:
     tx: SqliteUnitOfWork
