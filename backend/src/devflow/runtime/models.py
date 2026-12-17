@@ -175,6 +175,11 @@ class ModelGateway:
         """Optional tool verification capability for composition checks."""
         return self._tools
 
+    @property
+    def checkpoint_check(self) -> Callable[[GraphIdentity, PreparedModelStep], Awaitable[None]]:
+        """Graph checkpoint verifier bound to this model gateway."""
+        return self._checkpoint
+
     def shutdown_tasks(self) -> tuple[asyncio.Task[Any], ...]:
         return tuple(self._tasks)
 

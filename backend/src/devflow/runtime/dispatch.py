@@ -195,6 +195,16 @@ class GraphCoordinator:
         """Shared scheduler identity used by trusted composition checks."""
         return self._scheduler
 
+    @property
+    def human(self) -> HumanWaitLedger | None:
+        """Human wait ledger bound to this graph coordinator."""
+        return self._human
+
+    @property
+    def inputs(self) -> InputApplicationLedger | None:
+        """Input ledger bound to this graph coordinator."""
+        return self._inputs
+
     def require_open(self, identity: GraphIdentity) -> None:
         """Require that the original graph owner still accepts this Run."""
         state = self._runs.get(identity)

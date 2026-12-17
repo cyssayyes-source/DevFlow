@@ -68,8 +68,8 @@ class RunDriver:
         if (activity.scheduler is not scheduler or scheduler.activity is not activity
                 or activity.models is not runtime.gateway or activity.tools is not runtime.tools.gateway
                 or runs.database is not scheduler.database or runs.health is not scheduler.health
-                or coordinator._human is not runtime.tools.human or coordinator._inputs is not runtime.inputs
-                or runtime.gateway._checkpoint != coordinator.verify_prepared_step):
+                or coordinator.human is not runtime.tools.human or coordinator.inputs is not runtime.inputs
+                or runtime.gateway.checkpoint_check != coordinator.verify_prepared_step):
             raise ValueError("Run driver requires the exact original services and checkpoint verifier")
         adopted_graph = (identity.graph_version, identity.state_schema_version) in ADOPTED_SUCCESSOR_GRAPHS
         if ((compaction is not None) != adopted_graph or compaction is not None and (
