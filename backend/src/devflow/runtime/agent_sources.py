@@ -40,7 +40,8 @@ from devflow.runtime.role_candidates import RoleCandidateContext
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.application.skills.catalog import SKILL_CATALOG_KIND, encode_catalog, validate_catalog
-from devflow.infrastructure.sqlite.repositories import agent_context, skill_catalogs
+from devflow.infrastructure.sqlite.repositories import agent_context, compaction, model_steps, skill_catalogs
+from devflow.infrastructure.sqlite.repositories.runs import has_claim
 from devflow.application.context.registration import stage_binding
 from devflow.application.context.evidence import MAX_ACCEPTANCES, check_acceptance_evidence, collect_acceptances, collect_evidence
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
@@ -599,26 +600,21 @@ class AgentSourceService(GenericContextSourceService):
             original, manifest, _ = self._assembly_facts(tx, successor.original.original_basis, server_now)
             if manifest["role"] == "actor":
                 self._check_workspace_context(tx, self._run(tx, basis.run_id), original.guard)
-            rows = tx.execute("SELECT * FROM model_steps WHERE run_id=? "
-                "AND json_extract(basis,'$.value.sources.assembly_id')=?",
-                (basis.run_id, basis.sources.assembly_id)).fetchall()
+            rows = model_steps.for_assembly(tx, basis.run_id, basis.sources.assembly_id)
             if len(rows) != 1 or rows[0]["basis"] != _encoded(basis):
                 raise StorageError("COMPACTION_SUCCESSOR_SOURCE_CORRUPT")
             check_successor_step(tx, successor, rows[0])
 
     def _basis_scope(self, tx: SqliteUnitOfWork, basis: DecisionBasis, server_now: datetime) -> None:
-        compaction = tx.execute("SELECT request,identity FROM compaction_model_requests WHERE id=? AND run_id=?",
-                                (basis.sources.assembly_id, basis.run_id)).fetchone()
-        context = tx.execute("SELECT assembly_id FROM compaction_contexts WHERE assembly_id=? AND run_id=?",
-                             (basis.sources.assembly_id, basis.run_id)).fetchone()
-        assembly = tx.execute("SELECT json_extract(manifest,'$.role') FROM generic_context_assemblies "
-                              "WHERE assembly_id=? AND run_id=?", (basis.sources.assembly_id, basis.run_id)).fetchone()
-        if compaction is not None or context is not None or (assembly is not None and assembly[0] == "compactor"):
-            if compaction is None:
+        request_row = compaction.model_request(tx, basis.run_id, basis.sources.assembly_id)
+        has_compaction_context = compaction.has_context(tx, basis.run_id, basis.sources.assembly_id)
+        assembly = agent_context.assembly_role(tx, basis.run_id, basis.sources.assembly_id)
+        if request_row is not None or has_compaction_context or (assembly is not None and assembly[0] == "compactor"):
+            if request_row is None:
                 raise StorageError("COMPACTION_MODEL_REQUEST_CORRUPT")
             try:
-                request = cast(ModelRoleRequest, _decode(compaction[0], ModelRoleRequest))
-                identity = GraphIdentity(**loads(compaction["identity"]))
+                request = cast(ModelRoleRequest, _decode(request_row[0], ModelRoleRequest))
+                identity = GraphIdentity(**loads(request_row["identity"]))
                 record = require_compaction_record(tx, identity, request)
                 if _encoded(record.basis) != _encoded(basis):
                     raise StorageError("COMPACTION_MODEL_REQUEST_CORRUPT")
@@ -646,8 +642,7 @@ class AgentSourceService(GenericContextSourceService):
                 or run["status"] not in ("running", "waiting_input")
                 or run["cancel_requested_at"] is not None or run["stop_reason"] is not None):
             raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
-        if tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                      (basis.run_id, run["workspace_id"])).fetchone() is None:
+        if not has_claim(tx, run["workspace_id"], basis.run_id):
             raise AdmissionDenied("CONTEXT_WORKSPACE_CLAIM_REQUIRED")
         self.replay_source_check(tx, basis, now)
 
@@ -751,10 +746,7 @@ class AgentSourceService(GenericContextSourceService):
         basis = cast(DecisionBasis, _decode(row[0], DecisionBasis))
         successor = None
         if (identity.graph_version, identity.state_schema_version) in ADOPTED_SUCCESSOR_GRAPHS:
-            successor = tx.execute("SELECT s.binding FROM compaction_successors s "
-                "JOIN compaction_adoptions a ON a.successor_id=s.id AND a.run_id=s.run_id "
-                "WHERE s.original_context_id=? AND s.run_id=?",
-                (basis.sources.assembly_id, identity.run_id)).fetchone()
+            successor = compaction.adopted_successor(tx, identity.run_id, basis.sources.assembly_id)
         if successor is not None:
             try:
                 request = ModelRoleRequest(**loads(successor[0])["request"])
@@ -772,7 +764,7 @@ class AgentSourceService(GenericContextSourceService):
         if source.basis.run_id != identity.run_id or source.basis.execution_epoch != identity.execution_epoch:
             raise AdmissionDenied("AGENT_CONTEXT_IDENTITY_MISMATCH")
         snapshot = self._bound(tx, source.basis)
-        step = tx.execute("SELECT role,basis FROM model_steps WHERE id=? AND run_id=?", (source.model_step_id, identity.run_id)).fetchone()
+        step = model_steps.find(tx, identity.run_id, source.model_step_id)
         if step is None or step["role"] != snapshot["role"] or step["basis"] != _encoded(source.basis):
             raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")
         plan = None if snapshot["plan"] is None else cast(PlanDocument, decode_agent_document(canonical_bytes(snapshot["plan"]), expected_type=PlanDocument))
@@ -802,7 +794,7 @@ class AgentSourceService(GenericContextSourceService):
         with self.database.transaction() as tx:
             run = self._run(tx, identity.run_id)
             self._identity(run, identity)
-            row = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?", (step.model_step_id, identity.run_id)).fetchone()
+            row = model_steps.find(tx, identity.run_id, step.model_step_id)
             if row is None or (row["request_id"], row["role"], row["input_artifact_id"], row["input_hash"]) != (
                     step.request_id, step.role, step.input_ref, step.input_sha256):
                 raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")

@@ -57,3 +57,29 @@ class SelectionReceipts:
 
     def store(self, response: dict[str, Any], now: str) -> None:
         self.tx.store_receipt("compaction_selection:" + self.run_id, self.request_id, self.command, 201, response, now)
+
+
+def model_request(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT request,identity FROM compaction_model_requests WHERE id=? AND run_id=?", (request_id, run_id)
+    ).fetchone()
+    return row
+
+
+def has_context(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> bool:
+    return (
+        tx.execute(
+            "SELECT assembly_id FROM compaction_contexts WHERE assembly_id=? AND run_id=?", (assembly_id, run_id)
+        ).fetchone()
+        is not None
+    )
+
+
+def adopted_successor(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> sqlite3.Row | None:
+    successor: sqlite3.Row | None = tx.execute(
+        "SELECT s.binding FROM compaction_successors s "
+        "JOIN compaction_adoptions a ON a.successor_id=s.id AND a.run_id=s.run_id "
+        "WHERE s.original_context_id=? AND s.run_id=?",
+        (assembly_id, run_id),
+    ).fetchone()
+    return successor

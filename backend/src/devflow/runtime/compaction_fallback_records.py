@@ -14,6 +14,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import model_steps, compaction
 from devflow.runtime.compaction_records import (
     CompactionRecord, _agent, _graph, _object, _reference, require_compaction_record,
 )
@@ -174,8 +175,7 @@ def _load_candidate_rejection(tx: SqliteUnitOfWork, identity: GraphIdentity, sum
     _require(isinstance(proof.preparation, PreparedLogicalModel) and proof.outcome is not None)
     assert isinstance(proof.preparation, PreparedLogicalModel)
     assert proof.outcome is not None
-    step = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
-        (proof.preparation.step.model_step_id, identity.run_id)).fetchone()
+    step = model_steps.find(tx, identity.run_id, proof.preparation.step.model_step_id)
     attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND run_id=? AND model_step_id=?",
         (proof.outcome.attempt_id, identity.run_id, proof.preparation.step.model_step_id)).fetchone()
     _require(step is not None and attempt is not None)
@@ -298,8 +298,7 @@ def _check_suppression(tx: SqliteUnitOfWork, selection: CompactionSourceSelectio
                       "SELECT id FROM compaction_failure_fallbacks WHERE run_id=? ORDER BY id",
                       (selection.identity.run_id, selection.identity.run_id, selection.identity.run_id)).fetchall()
     for row in rows:
-        request = tx.execute("SELECT request,identity FROM compaction_model_requests WHERE id=? AND run_id=?",
-                             (row[0], selection.identity.run_id)).fetchone()
+        request = compaction.model_request(tx, selection.identity.run_id, row[0])
         _require(request is not None)
         assert request is not None
         recorded_identity = _graph(GraphIdentity, loads(request["identity"]))

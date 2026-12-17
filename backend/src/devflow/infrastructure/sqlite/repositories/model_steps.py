@@ -1,0 +1,19 @@
+"""Transactional Model Step reads shared by context and compaction."""
+
+import sqlite3
+
+from devflow.infrastructure.sqlite import SqliteUnitOfWork
+
+
+def for_assembly(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> list[sqlite3.Row]:
+    return tx.execute(
+        "SELECT * FROM model_steps WHERE run_id=? AND json_extract(basis,'$.value.sources.assembly_id')=?",
+        (run_id, assembly_id),
+    ).fetchall()
+
+
+def find(tx: SqliteUnitOfWork, run_id: str, step_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM model_steps WHERE id=? AND run_id=?", (step_id, run_id)
+    ).fetchone()
+    return row

@@ -177,3 +177,11 @@ def artifact_kind(tx: SqliteUnitOfWork, run_id: str, source_id: str) -> sqlite3.
         "SELECT kind FROM artifacts WHERE id=? AND run_id=?", (source_id, run_id)
     ).fetchone()
     return row
+
+
+def assembly_role(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> sqlite3.Row | None:
+    assembly: sqlite3.Row | None = tx.execute(
+        "SELECT json_extract(manifest,'$.role') FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
+        (assembly_id, run_id),
+    ).fetchone()
+    return assembly

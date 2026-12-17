@@ -99,7 +99,7 @@ class ApplicationLayeringTests(unittest.TestCase):
 
     def test_migrated_services_delegate_sql_to_repositories(self):
         services = (
-            "cancellation", "compaction_selection", "queued_cancellation", "run_authorization",
+            "agent_sources", "cancellation", "compaction_selection", "queued_cancellation", "run_authorization",
             "run_authorization_service", "run_creation_intents", "scheduler", "termination",
             "unstarted_cancellation", "unstarted_recovery",
         )

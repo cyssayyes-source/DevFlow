@@ -4,6 +4,7 @@ import sqlite3
 
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import model_steps
 from devflow.runtime.compaction_adoption_records import AdoptedSuccessor, CORRUPT, load_adoption_record
 from devflow.runtime.compaction_versions import ADOPTED_SUCCESSOR_GRAPHS
 from devflow.runtime.logical_steps import LogicalModelSteps
@@ -40,8 +41,7 @@ def require_adopted_successor(tx: SqliteUnitOfWork, scheduler: RunScheduler, ide
                 or link.successor.request != request
                 or current_owner and LogicalModelSteps(scheduler).prior(tx, identity, request) != link.preparation):
             raise StorageError(CORRUPT)
-        current = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
-                             (step["id"], identity.run_id)).fetchone()
+        current = model_steps.find(tx, identity.run_id, step["id"])
         if current is None or dict(current) != dict(step):
             raise StorageError(CORRUPT)
         return adopted

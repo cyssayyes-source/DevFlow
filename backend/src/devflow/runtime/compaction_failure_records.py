@@ -19,6 +19,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
+from devflow.infrastructure.sqlite.repositories import model_steps
 from devflow.runtime.compaction_fallback_records import (
     CORRUPT, RegisteredCompactionFallback, fallback_command, original_binding, suppression_binding,
 )
@@ -87,8 +88,7 @@ def _preparation(tx: SqliteUnitOfWork, record: CompactionRecord,
     _require(isinstance(retained, PreparedLogicalModel))
     assert isinstance(retained, PreparedLogicalModel)
     _same(asdict(retained), asdict(proof.preparation))
-    step = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
-        (retained.step.model_step_id, identity.run_id)).fetchone()
+    step = model_steps.find(tx, identity.run_id, retained.step.model_step_id)
     assembly = tx.execute("SELECT manifest FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
         (summary.request_id, identity.run_id)).fetchone()
     _require(step is not None and assembly is not None)
@@ -105,7 +105,7 @@ def _preparation(tx: SqliteUnitOfWork, record: CompactionRecord,
     _require(step["status"] == "failed" and step["current_attempt_id"] is None
         and step["accepted_attempt_id"] is None and step["response_ref"] is None
         and proof.outcome is not None and proof.outcome.model_step_id == step["id"])
-    return cast(sqlite3.Row, step)
+    return step
 
 
 def _attempt_documents(step: sqlite3.Row, attempt: sqlite3.Row, identity: GraphIdentity

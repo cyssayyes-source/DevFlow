@@ -15,6 +15,7 @@ from devflow.agent.dispatch import require_dispatch_position
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.models.documents_v2 import validate_model_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import model_steps
 from devflow.memory.short_term_context import check_history
 from devflow.runtime.compaction_adoption_records import load_adoption_record
 from devflow.runtime.compaction_attempts import require_compaction_dispatch_position
@@ -104,8 +105,7 @@ def _facts(sources: AgentSourceService, scheduler: RunScheduler, tx: SqliteUnitO
                              run["graph_version"], run["state_schema_version"])
     scheduler.require_ready()
     scheduler.authorize_run(tx, identity.run_id)
-    step = tx.execute("SELECT * FROM model_steps WHERE id=? AND run_id=?",
-                      (step_request["model_step_id"], identity.run_id)).fetchone()
+    step = model_steps.find(tx, identity.run_id, step_request["model_step_id"])
     attempt = tx.execute("SELECT * FROM model_attempts WHERE id=?", (request["attempt_id"],)).fetchone()
     if step is None or attempt is None:
         raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")

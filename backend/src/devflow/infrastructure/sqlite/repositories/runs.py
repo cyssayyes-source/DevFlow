@@ -54,9 +54,7 @@ class SqliteSchedulingLedger:
         return read_run_limits(self.tx, run_id).deadline
 
     def claimed(self, workspace_id: str, run_id: str) -> bool:
-        return self.tx.execute(
-            "SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?", (workspace_id, run_id)
-        ).fetchone() is not None
+        return has_claim(self.tx, workspace_id, run_id)
 
     def tracks_activity(self, run_id: str) -> bool:
         return self.tx.execute("SELECT 1 FROM active_time_runs WHERE run_id=?", (run_id,)).fetchone() is not None
@@ -168,3 +166,9 @@ class TerminalLedger:
             (self.run_id,),
         ).fetchone()
         return row
+
+
+def has_claim(tx: SqliteUnitOfWork, workspace_id: str, run_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM workspace_claims WHERE workspace_id=? AND run_id=?", (workspace_id, run_id)
+    ).fetchone() is not None
