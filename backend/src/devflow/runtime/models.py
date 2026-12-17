@@ -821,8 +821,7 @@ class ModelGateway:
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
             self.scheduler.authorize_run(tx, identity.run_id)
-            row = tx.execute("SELECT r.*,c.config_snapshot,c.deadline_at FROM runs r JOIN run_configurations c ON c.run_id=r.id "
-                             "WHERE r.id=?", (identity.run_id,)).fetchone()
+            row = model_steps.current_run(tx, identity.run_id)
             if (row is None or row["status"] != "running" or row["cancel_requested_at"] is not None
                     or row["stop_reason"] is not None or row["execution_epoch"] != identity.execution_epoch
                     or row["worker_id"] != self.scheduler.worker_id):
@@ -833,7 +832,7 @@ class ModelGateway:
             binding = loads(row["config_snapshot"])["provider_binding"]
             if providers.provider_configuration(tx, binding["config_id"], binding["config_version"]) is None:
                 raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
-            step = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["step"]["model_step_id"],)).fetchone()
+            step = model_steps.find_by_id(tx, request["step"]["model_step_id"])
             assert step is not None
             self._step_protocol(step)
             self._attempt_limits(tx, identity, step, require_preparation=True)
@@ -850,9 +849,9 @@ class ModelGateway:
             activity = self.scheduler.activity_for(tx, identity)
             if activity is not None:
                 activity.ledger.require_available(tx, identity)
-            changed = tx.execute("UPDATE model_attempts SET status='requesting',started_at=? WHERE id=? AND status='reserved'",
-                                 (utc_timestamp(self.clock()), request["attempt_id"]))
-            if changed.rowcount != 1:
+            if not model_steps.mark_attempt_sending(
+                tx, request["attempt_id"], utc_timestamp(self.clock())
+            ):
                 raise AdmissionDenied("MODEL_ATTEMPT_ALREADY_DISPATCHED")
             self._require_open(identity)
             tx.commit()

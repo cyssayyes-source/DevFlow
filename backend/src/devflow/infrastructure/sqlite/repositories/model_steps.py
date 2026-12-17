@@ -125,6 +125,14 @@ def budget_account_for_reservation(tx: SqliteUnitOfWork, run_id: str) -> sqlite3
     return row
 
 
+def mark_attempt_sending(tx: SqliteUnitOfWork, attempt_id: str, started_at: str) -> bool:
+    changed = tx.execute(
+        "UPDATE model_attempts SET status='requesting',started_at=? WHERE id=? AND status='reserved'",
+        (started_at, attempt_id),
+    )
+    return changed.rowcount == 1
+
+
 def reserve_attempt(
     tx: SqliteUnitOfWork, *, attempt_id: str, run_id: str, step_id: str, step_version: int,
     attempt_no: int, epoch: int, worker_id: str, request_id: str, request: str,
