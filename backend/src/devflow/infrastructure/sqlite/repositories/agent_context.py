@@ -122,3 +122,58 @@ def insert_snapshot(
             now,
         ),
     )
+
+
+def plan_requirements(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT requirements FROM agent_configurations WHERE run_id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def plan_head(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT p.document FROM agent_plan_heads h LEFT JOIN agent_plans p "
+        "ON p.run_id=h.run_id AND p.plan_id=h.plan_id AND p.version=h.plan_version "
+        "WHERE h.run_id=?",
+        (run_id,),
+    ).fetchone()
+    return row
+
+
+def latest_plan_version(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    previous: sqlite3.Row | None = tx.execute(
+        "SELECT plan_id,version FROM agent_plans WHERE run_id=? ORDER BY version DESC LIMIT 1", (run_id,)
+    ).fetchone()
+    return previous
+
+
+def trigger_message(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    trigger: sqlite3.Row | None = tx.execute(
+        "SELECT trigger_message_id FROM run_inputs WHERE run_id=?", (run_id,)
+    ).fetchone()
+    return trigger
+
+
+def applied_messages(tx: SqliteUnitOfWork, run_id: str, applied_seq: int) -> list[sqlite3.Row]:
+    return tx.execute(
+        "SELECT message_id FROM run_input_entries WHERE run_id=? AND status='applied' "
+        "AND input_seq<=? ORDER BY input_seq",
+        (run_id, applied_seq),
+    ).fetchall()
+
+
+def workspace_artifacts(
+    tx: SqliteUnitOfWork, run_id: str, kinds: tuple[str, str], source_ids: list[str]
+) -> list[sqlite3.Row]:
+    return tx.execute(
+        "SELECT id,kind FROM artifacts WHERE run_id=? AND kind IN (?,?) AND id IN (SELECT value FROM json_each(?))",
+        (run_id, *kinds, canonical_bytes(source_ids).decode()),
+    ).fetchall()
+
+
+def artifact_kind(tx: SqliteUnitOfWork, run_id: str, source_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT kind FROM artifacts WHERE id=? AND run_id=?", (source_id, run_id)
+    ).fetchone()
+    return row

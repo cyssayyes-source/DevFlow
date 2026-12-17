@@ -21,6 +21,7 @@ from devflow.agent.decisions import (
 )
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import agent_context
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import AcceptanceEvidence, ObservationProgress, PlanSnapshot, PreparedModelStep
@@ -162,7 +163,7 @@ class AgentLedger:
 
     @staticmethod
     def _requirements(tx: SqliteUnitOfWork, run_id: str) -> PlanRequirements:
-        row = tx.execute("SELECT requirements FROM agent_configurations WHERE run_id=?", (run_id,)).fetchone()
+        row = agent_context.plan_requirements(tx, run_id)
         if row is None:
             raise AdmissionDenied("AGENT_CONFIGURATION_REQUIRED")
         return cast(PlanRequirements, _decode(row[0], PlanRequirements))
@@ -337,7 +338,7 @@ class AgentLedger:
             self._decision(tx, identity, decision, current)
             validate_plan(plan, self._requirements(tx, identity.run_id), current)
             head = tx.execute("SELECT generation FROM agent_plan_heads WHERE run_id=?", (identity.run_id,)).fetchone()
-            highest = tx.execute("SELECT plan_id,version FROM agent_plans WHERE run_id=? ORDER BY version DESC LIMIT 1", (identity.run_id,)).fetchone()
+            highest = agent_context.latest_plan_version(tx, identity.run_id)
             if (highest is None and plan.pointer.version != 1) or (highest is not None and (
                     plan.pointer.plan_id != highest["plan_id"] or plan.pointer.version != highest["version"] + 1)):
                 raise AdmissionDenied("AGENT_PLAN_VERSION_CONFLICT")

@@ -224,9 +224,9 @@ class AgentSourceService(GenericContextSourceService):
         return self.acquire(identity.run_id, record.reference.artifact_id, kind="artifact", server_now=server_now)
 
     def _check_workspace_context(self, tx: SqliteUnitOfWork, run: sqlite3.Row, guard: SourceGuard) -> None:
-        refs = tx.execute("SELECT id,kind FROM artifacts WHERE run_id=? AND kind IN (?,?) AND id IN (SELECT value FROM json_each(?))",
-                          (run["id"], *workspace_context.ARTIFACT_KINDS,
-                           canonical_bytes([source.source_id for source in guard.sources]).decode())).fetchall()
+        refs = agent_context.workspace_artifacts(
+            tx, run["id"], workspace_context.ARTIFACT_KINDS, [source.source_id for source in guard.sources],
+        )
         for row in refs:
             ref = self._reference(tx, row["id"], run["id"], "restricted_raw")
             content = self.artifacts.read_internal(ref, run_id=run["id"])
@@ -243,15 +243,13 @@ class AgentSourceService(GenericContextSourceService):
 
     @staticmethod
     def _requirements(tx: SqliteUnitOfWork, run_id: str) -> PlanRequirements:
-        row = tx.execute("SELECT requirements FROM agent_configurations WHERE run_id=?", (run_id,)).fetchone()
+        row = agent_context.plan_requirements(tx, run_id)
         if row is None:
             raise AdmissionDenied("AGENT_CONFIGURATION_REQUIRED")
         return cast(PlanRequirements, _decode(row[0], PlanRequirements))
 
     def _plan(self, tx: SqliteUnitOfWork, run_id: str) -> PlanDocument | None:
-        row = tx.execute("SELECT p.document FROM agent_plan_heads h LEFT JOIN agent_plans p "
-            "ON p.run_id=h.run_id AND p.plan_id=h.plan_id AND p.version=h.plan_version "
-            "WHERE h.run_id=?", (run_id,)).fetchone()
+        row = agent_context.plan_head(tx, run_id)
         return None if row is None or row[0] is None else cast(PlanDocument, _decode(row[0], PlanDocument))
 
     def _effective_plan(self, tx: SqliteUnitOfWork, run_id: str, now: datetime, *,
@@ -322,8 +320,7 @@ class AgentSourceService(GenericContextSourceService):
                 "step_acceptances": self._step_acceptances(tx, plan, evidence, now,
                                                           excluding_assembly=excluding_assembly),
             }
-        previous = tx.execute("SELECT plan_id,version FROM agent_plans WHERE run_id=? ORDER BY version DESC LIMIT 1",
-                              (identity.run_id,)).fetchone()
+        previous = agent_context.latest_plan_version(tx, identity.run_id)
         next_plan = PlanPointer("plan_" + sha256(identity.run_id.encode()).hexdigest()[:32], 1) if previous is None else PlanPointer(previous[0], previous[1] + 1)
         return {"format": state_format, "identity": asdict(identity), "request_id": request_id,
             "role": role, "step_id": step_id, "based_input_seq": run["applied_input_seq"],
@@ -390,9 +387,8 @@ class AgentSourceService(GenericContextSourceService):
             context = {"run_id": identity.run_id, "workspace_id": run["workspace_id"],
                 "execution_epoch": identity.execution_epoch, "based_input_seq": run["applied_input_seq"],
                 "context_revision": run["context_revision"]}
-            trigger = tx.execute("SELECT trigger_message_id FROM run_inputs WHERE run_id=?", (identity.run_id,)).fetchone()
-            inputs = tx.execute("SELECT message_id FROM run_input_entries WHERE run_id=? AND status='applied' "
-                "AND input_seq<=? ORDER BY input_seq", (identity.run_id, run["applied_input_seq"])).fetchall()
+            trigger = agent_context.trigger_message(tx, identity.run_id)
+            inputs = agent_context.applied_messages(tx, identity.run_id, run["applied_input_seq"])
             exposure = self._exposure(tx, run, spec["tool_exposure_ref"])
             if exposure["role"] != "planner":
                 raise AdmissionDenied("AGENT_CONTROL_DISPATCH_MISMATCH")
@@ -432,7 +428,7 @@ class AgentSourceService(GenericContextSourceService):
     def _fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, kind: str, *,
               selection: _HistorySelection | None = None,
               server_now: datetime | None = None) -> _Fact:
-        row = tx.execute("SELECT kind FROM artifacts WHERE id=? AND run_id=?", (source_id, run["id"])).fetchone() if kind == "artifact" else None
+        row = agent_context.artifact_kind(tx, run["id"], source_id) if kind == "artifact" else None
         if row is not None and row[0] in workspace_context.ARTIFACT_KINDS:
             reference = self._reference(tx, source_id, run["id"], "restricted_raw")
             return _Fact(1, reference.sha256, canonical_bytes({"kind": kind, "artifact_kind": row[0],
