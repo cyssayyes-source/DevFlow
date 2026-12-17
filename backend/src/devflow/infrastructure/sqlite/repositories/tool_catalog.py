@@ -1,0 +1,24 @@
+"""Shared tool catalog queries for Run preflight and dispatch."""
+
+import sqlite3
+from typing import cast
+
+from devflow.infrastructure.sqlite import SqliteUnitOfWork
+
+
+def catalog_artifact(tx: sqlite3.Connection | SqliteUnitOfWork, artifact_id: str) -> sqlite3.Row | None:
+    return cast(sqlite3.Row | None, tx.execute("SELECT * FROM catalog_artifacts WHERE id=?", (artifact_id,)).fetchone())
+
+
+def tool_definition(
+    tx: sqlite3.Connection | SqliteUnitOfWork, tool_id: str, version: int, owner_id: str
+) -> sqlite3.Row | None:
+    return cast(
+        sqlite3.Row | None,
+        tx.execute(
+            "SELECT d.tool_ref,d.definition,a.status,a.revision FROM tool_definitions d "
+            "JOIN tool_availability a USING(tool_id,version,owner_id) "
+            "WHERE d.tool_id=? AND d.version=? AND d.owner_id=?",
+            (tool_id, version, owner_id),
+        ).fetchone(),
+    )

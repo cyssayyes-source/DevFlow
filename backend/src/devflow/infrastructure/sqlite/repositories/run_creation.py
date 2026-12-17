@@ -7,7 +7,7 @@ from typing import Any, cast
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.common.errors import StorageError
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.repositories import run_intents
+from devflow.infrastructure.sqlite.repositories import providers, run_intents, tool_catalog
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
 from devflow.infrastructure.sqlite.repositories.runs import creation_intent
@@ -124,15 +124,7 @@ class SqlitePreflightReader:
         return None if row is None else str(row["owner_id"])
 
     def provider(self, config_id: str, version: int) -> sqlite3.Row | None:
-        return cast(
-            sqlite3.Row | None,
-            self.reader.execute(
-                """SELECT p.* FROM provider_configurations AS p
-               JOIN provider_configuration_heads AS h USING(config_id,config_version)
-               WHERE p.config_id=? AND p.config_version=? AND h.revoked_at IS NULL""",
-                (config_id, version),
-            ).fetchone(),
-        )
+        return providers.provider_configuration(self.reader, config_id, version)
 
     def catalog(self, artifact_id: str, owner_id: str) -> sqlite3.Row | None:
         return cast(
@@ -143,12 +135,4 @@ class SqlitePreflightReader:
         )
 
     def tool(self, tool_id: str, version: int, owner_id: str) -> sqlite3.Row | None:
-        return cast(
-            sqlite3.Row | None,
-            self.reader.execute(
-                """SELECT d.tool_ref,d.definition,a.status,a.revision FROM tool_definitions AS d
-               JOIN tool_availability AS a USING(tool_id,version,owner_id)
-               WHERE d.tool_id=? AND d.version=? AND d.owner_id=?""",
-                (tool_id, version, owner_id),
-            ).fetchone(),
-        )
+        return tool_catalog.tool_definition(self.reader, tool_id, version, owner_id)

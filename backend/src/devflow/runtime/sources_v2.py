@@ -24,6 +24,7 @@ from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION as A
 from devflow.infrastructure.models.tool_projection import FixedToolProjection
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories.graph_segments import unsettled_segments
+from devflow.infrastructure.sqlite.repositories import providers, tool_catalog
 from devflow.infrastructure.sqlite.repositories import context_v2 as context_v2_repository
 from devflow.infrastructure.sqlite.repositories import model_steps as model_steps_repository
 from devflow.application.context.compaction import require_reserved_segment
@@ -130,7 +131,7 @@ class GenericContextSourceService(ContextSourceService):
 
     @staticmethod
     def _catalog_ref(tx: SqliteUnitOfWork, config: dict[str, Any], reference: dict[str, Any]) -> None:
-        row = context_v2_repository.catalog_artifact(tx, reference["artifact_id"])
+        row = tool_catalog.catalog_artifact(tx, reference["artifact_id"])
         if row is None or (row["owner_id"], row["content_hash"], row["size"], row["classification"]) != (
                 config["catalog_owner_id"], reference["sha256"], reference["size_bytes"], "restricted_raw"):
             raise AdmissionDenied("CONTEXT_CATALOG_ARTIFACT_MISMATCH")
@@ -143,7 +144,7 @@ class GenericContextSourceService(ContextSourceService):
         for entry in exposure["entries"]:
             tool = entry["tool"]
             configured = next((item for item in config["tools"] if item["tool"] == tool), None)
-            row = context_v2_repository.tool_definition(
+            row = tool_catalog.tool_definition(
                 tx, tool["tool_id"], tool["version"], config["catalog_owner_id"]
             )
             if (configured is None or row is None or loads(row["tool_ref"]) != tool or row["status"] != "enabled"
@@ -300,7 +301,7 @@ class GenericContextSourceService(ContextSourceService):
                 and read_run_limits(tx, run["id"]).mode != "loop_only.v1"):
             raise AdmissionDenied("MODEL_DISPATCH_LIMITS_MISMATCH")
         binding = value["provider_binding"]
-        provider = context_v2_repository.provider_configuration(tx, binding["config_id"], binding["config_version"])
+        provider = providers.provider_configuration(tx, binding["config_id"], binding["config_version"])
         if provider is None or any(provider[key] != value for key, value in binding.items()):
             raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
         if exposure_ref is not None and exposure_ref != value["tool_exposure_ref"]:

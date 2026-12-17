@@ -53,6 +53,7 @@ from devflow.application.runs.limits import RunLimits
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.model_telemetry import publish_model_evidence
 from devflow.integrations.telemetry.ports import TelemetrySink
+from devflow.infrastructure.sqlite.repositories import providers
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
@@ -384,9 +385,7 @@ class ModelGateway:
             raise AdmissionDenied("RUN_WAIT_NOT_CONSUMED")
         read_run_limits(tx, identity.run_id).require_time(self.clock())
         binding = config["provider_binding"]
-        provider = tx.execute("SELECT p.* FROM provider_configurations p JOIN provider_configuration_heads h "
-                              "USING(config_id,config_version) WHERE p.config_id=? AND p.config_version=? "
-                              "AND h.revoked_at IS NULL", (binding["config_id"], binding["config_version"])).fetchone()
+        provider = providers.provider_configuration(tx, binding["config_id"], binding["config_version"])
         if provider is None or any(provider[key] != value for key, value in binding.items()):
             raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
         if current_context:
@@ -857,8 +856,7 @@ class ModelGateway:
                                   (identity.run_id, row["workspace_id"])).fetchone() is None):
                 raise AdmissionDenied("MODEL_SEND_FENCED")
             binding = loads(row["config_snapshot"])["provider_binding"]
-            if tx.execute("SELECT 1 FROM provider_configuration_heads WHERE config_id=? AND config_version=? "
-                          "AND revoked_at IS NULL", (binding["config_id"], binding["config_version"])).fetchone() is None:
+            if providers.provider_configuration(tx, binding["config_id"], binding["config_version"]) is None:
                 raise AdmissionDenied("PROVIDER_BINDING_REVOKED")
             step = tx.execute("SELECT * FROM model_steps WHERE id=?", (request["step"]["model_step_id"],)).fetchone()
             assert step is not None

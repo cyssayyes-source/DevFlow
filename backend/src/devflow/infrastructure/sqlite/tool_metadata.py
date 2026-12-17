@@ -11,6 +11,7 @@ from typing import Literal, cast
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories.tool_catalog import catalog_artifact
 from devflow.application.common.artifacts import CatalogArtifactPublication, validate_artifact_id
 from devflow.application.common.errors import StorageError
 from devflow.tools.types import ArtifactRef, ToolAvailability, ToolDefinition, ToolRef
@@ -131,7 +132,7 @@ class SqliteToolMetadata:
             validate("tools.schema.json", reference, "ArtifactRef")
             if transaction.execute("SELECT 1 FROM artifacts WHERE id=?", (reference["artifact_id"],)).fetchone() is not None:
                 raise StorageError("Catalog artifact identity is already registered as Run evidence")
-            row = transaction.execute("SELECT * FROM catalog_artifacts WHERE id=?", (reference["artifact_id"],)).fetchone()
+            row = catalog_artifact(transaction, reference["artifact_id"])
             if row is not None:
                 if row["owner_id"] != self._owner_id or _reference(row) != reference:
                     raise StorageError("Catalog artifact identity conflicts with its registration")
@@ -151,7 +152,7 @@ class SqliteToolMetadata:
 
     def _require_transaction_artifact(self, transaction: SqliteUnitOfWork, reference: ArtifactRef) -> None:
         self._require_committed_artifact(reference)
-        row = transaction.execute("SELECT * FROM catalog_artifacts WHERE id=?", (reference["artifact_id"],)).fetchone()
+        row = catalog_artifact(transaction, reference["artifact_id"])
         if row is None or row["owner_id"] != self._owner_id or _reference(row) != reference:
             raise StorageError("Catalog artifact changed within the management transaction")
 
