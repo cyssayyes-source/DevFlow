@@ -5,13 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-
-class ArtifactRegistry(Protocol):
-    def get_artifact(self, artifact_id: str) -> Any | None: ...
-
-
-class InternalArtifactReader(Protocol):
-    def read_internal(self, reference: Any, *, run_id: str) -> bytes: ...
+from devflow.application.common.artifacts import (
+    ArtifactRegistry,
+    InternalArtifactReader,
+)
 
 
 @dataclass(frozen=True)
