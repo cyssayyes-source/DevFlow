@@ -13,12 +13,13 @@ def intermediate_status(origin: str, outcome: Literal["cancelled", "failed"]) ->
 
 
 def result_message(
-    *, message_id: str, session_id: str, run_id: str, projection_id: str,
+    *, message_id: str, session_id: str, run_id: str, projection_id: str | None,
     summary: str, now: str, applied_input_seq: int, context_revision: int,
 ) -> dict[str, Any]:
     return {
         "id": message_id, "session_id": session_id, "run_id": run_id,
-        "role": "assistant", "status": "final", "version": 1, "content_ref": projection_id,
+        "role": "assistant", "status": "final", "version": 1,
+        **({"content_ref": projection_id} if projection_id is not None else {"content": summary}),
         "content_hash": hashlib.sha256(summary.encode()).hexdigest(), "content_offset": len(summary),
         "created_at": now, "source_model_step_id": None, "source_attempt_id": None,
         "source_input_entry_id": None, "based_input_seq": applied_input_seq,
