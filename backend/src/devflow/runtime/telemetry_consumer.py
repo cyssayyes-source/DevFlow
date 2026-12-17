@@ -12,6 +12,7 @@ from threading import Event, Lock, Thread
 import time
 
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite.repositories import telemetry as telemetry_repository
 from devflow.integrations.telemetry.ports import NoopTelemetry, TelemetryEvent, TelemetryLifecycle, TelemetryStats
 from devflow.runtime.telemetry import (
     encode_event, observation_id, project_control, project_graph_segment,
@@ -139,39 +140,20 @@ class CommittedTelemetryConsumer:
             return False
 
     def _events(self, connection: sqlite3.Connection, run_id: str,
-                control_cursor: int) -> Iterator[TelemetryEvent]:
-        run = connection.execute(
-            "SELECT id,version,status,execution_epoch,created_at,started_at,finished_at,"
-            "coalesce((SELECT occurred_at FROM run_events WHERE run_id=r.id AND run_version=r.version "
-            "ORDER BY seq LIMIT 1),finished_at,started_at,created_at) AS occurred_at "
-            "FROM runs r WHERE id=?", (run_id,)).fetchone()
+                control_cursor: int, *, sample: telemetry_repository.RunSample | None = None
+                ) -> Iterator[TelemetryEvent]:
+        snapshot = sample or telemetry_repository.sample(connection, run_id, control_cursor, self._limit)
+        run = snapshot.run
         if run is None:
             return
         yield project_run(dict(run), occurred_at=run["occurred_at"])
-        for row in connection.execute(
-            "SELECT id,run_id,execution_epoch,status,error_code,reserved_at,finished_at "
-            "FROM graph_segments WHERE run_id=? AND status<>'reserved' ORDER BY rowid DESC LIMIT ?",
-            (run_id, self._limit)):
+        for row in snapshot.graph_segments:
             yield project_graph_segment(dict(row), revision=3 if row["status"] == "settled" else 2,
                                         occurred_at=row["finished_at"])
-        for row in connection.execute(
-            "SELECT c.id,c.run_id,c.execution_epoch,c.status,c.adopted,c.created_at,c.started_at,c.finished_at,"
-            "coalesce(json_extract(c.result,'$.error_code'),json_extract(c.result,'$.reason_code')) "
-            "AS error_code,m.model_step_id,m.attempt_id "
-            "FROM tool_calls c LEFT JOIN role_tool_mappings m ON m.call_id=c.id AND m.run_id=c.run_id "
-            "WHERE c.run_id=? AND c.finished_at IS NOT NULL ORDER BY c.rowid DESC LIMIT ?",
-            (run_id, self._limit)):
+        for row in snapshot.tool_calls:
             yield project_tool_call(dict(row), revision=1, occurred_at=row["finished_at"],
                 error_code=row["error_code"], model_step_id=row["model_step_id"], attempt_id=row["attempt_id"])
-        for table in ("approvals", "questions"):
-            decided = ("decided_at" if table == "approvals" else
-                       "(SELECT received_at FROM run_input_entries WHERE id=answer_input_id)")
-            rows = connection.execute(
-                f"SELECT id,run_id,execution_epoch,status,version,created_at,settled,unentered_recorded,"
-                f"wait_position IS NOT NULL AS entered,{decided} AS decided_at,"
-                "(SELECT finished_at FROM graph_segments WHERE id=confirmed_segment_id) AS confirmed_at,"
-                + ("call_id " if table == "approvals" else "NULL AS call_id ")
-                + f"FROM {table} WHERE run_id=? ORDER BY rowid DESC LIMIT ?", (run_id, self._limit))
+        for rows in snapshot.waits:
             for row in rows:
                 phase = ("consumed" if row["settled"] and row["entered"] else
                          "not_entered" if row["unentered_recorded"] else
@@ -180,22 +162,14 @@ class CommittedTelemetryConsumer:
                 yield project_wait(dict(row), revision=revision, phase=phase,
                                    occurred_at=(row["confirmed_at"] if row["settled"] else row["decided_at"])
                                    or row["confirmed_at"] or row["created_at"])
-        for row in connection.execute(
-            "SELECT seq,type,occurred_at,json_extract(payload,'$.pause_generation') AS generation,"
-            "json_extract(payload,'$.to') AS target FROM run_events WHERE run_id=? AND seq>? "
-            "AND type IN ('run.pause_requested','run.paused','run.continued','run.status_changed') "
-            "ORDER BY seq LIMIT ?", (run_id, control_cursor, self._limit)):
+        for row in snapshot.controls:
             if row["type"] == "run.status_changed" and row["target"] != "cancelling":
                 continue
             if row["generation"] is not None:
-                origin = connection.execute(
-                    "SELECT occurred_at FROM run_events WHERE run_id=? "
-                    "AND type IN ('run.pause_requested','run.paused','run.continued') "
-                    "AND json_extract(payload,'$.pause_generation')=? ORDER BY seq LIMIT 1",
-                    (run_id, row["generation"])).fetchone()[0]
+                origin = row["origin_at"]
                 entity = "pause_" + sha256(f"{run_id}:{row['generation']}".encode()).hexdigest()[:32]
             else:
-                origin = row["occurred_at"]
+                origin = row["origin_at"]
                 entity = "cancel_" + sha256(f"{run_id}:{row['seq']}".encode()).hexdigest()[:32]
             phase = {"run.pause_requested": "requested", "run.paused": "paused",
                      "run.continued": "continued", "run.status_changed": "cancel_requested"}[row["type"]]
@@ -219,8 +193,9 @@ class CommittedTelemetryConsumer:
                     with reader.snapshot() as connection:
                         deadline = min(time.monotonic() + 0.05, self._close_deadline or float("inf"))
                         connection.set_progress_handler(lambda: int(time.monotonic() >= deadline), 1000)
-                        events = tuple(self._events(connection, run_id, cursor))
-                        state = connection.execute("SELECT status,last_event_seq FROM runs WHERE id=?", (run_id,)).fetchone()
+                        sample = telemetry_repository.sample(connection, run_id, cursor, self._limit)
+                        events = tuple(self._events(connection, run_id, cursor, sample=sample))
+                        state = sample.state
                     # No transaction or cursor is retained while offering.
                     for event in events:
                         self.offer(event)
