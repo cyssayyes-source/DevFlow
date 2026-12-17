@@ -37,6 +37,53 @@ def retirement_facts(tx: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> 
     return rows
 
 
+def current_run(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT r.*,c.config_snapshot,c.budget_limits,c.deadline_at FROM runs r "
+        "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (run_id,)
+    ).fetchone()
+    return row
+
+
+def has_workspace_claim(tx: SqliteUnitOfWork, run_id: str, workspace_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?", (run_id, workspace_id)
+    ).fetchone() is not None
+
+
+def successor_registered(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> bool:
+    return tx.execute(
+        "SELECT 1 FROM compaction_successors WHERE run_id=? AND id=?", (run_id, request_id)
+    ).fetchone() is not None
+
+
+def role_input_basis(tx: SqliteUnitOfWork, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT based_input_seq,context_revision FROM agent_role_requests WHERE id=?", (request_id,)
+    ).fetchone()
+    return row
+
+
+def request_step(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM model_steps WHERE run_id=? AND request_id=?", (run_id, request_id)
+    ).fetchone()
+    return row
+
+
+def insert_step(
+    tx: SqliteUnitOfWork, *, step_id: str, run_id: str, request_id: str, role: str, schema: str,
+    request: str, request_hash: str, basis: str, input_ref: str, input_hash: str, input_bound: int,
+    counter_version: int, now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO model_steps(id,run_id,request_id,role,expected_output_schema,request,request_hash,"
+        "basis,input_artifact_id,input_hash,input_bound,counter_version,status,created_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'prepared',?)",
+        (step_id,run_id,request_id,role,schema,request,request_hash,basis,input_ref,input_hash,input_bound,counter_version,now),
+    )
+
+
 def find_attempt(tx: SqliteUnitOfWork, attempt_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute("SELECT * FROM model_attempts WHERE id=?", (attempt_id,)).fetchone()
     return row

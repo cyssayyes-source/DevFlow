@@ -347,8 +347,7 @@ class ModelGateway:
                  successor_preparation: SuccessorStepPreparation | None = None) -> sqlite3.Row:
         self._step_protocol(step)
         self.scheduler.lease.require_held()
-        row = tx.execute("SELECT r.*,c.config_snapshot,c.budget_limits,c.deadline_at FROM runs r "
-                         "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        row = model_steps.current_run(tx, identity.run_id)
         if row is None:
             raise AdmissionDenied("RUN_CONFIGURATION_UNAVAILABLE")
         config = loads(row["config_snapshot"])
@@ -369,8 +368,7 @@ class ModelGateway:
             if health.status != "healthy":
                 raise AdmissionDenied("BACKEND_NOT_READY")
             self.scheduler.authorize_run(tx, identity.run_id)
-        if tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                      (identity.run_id, row["workspace_id"])).fetchone() is None:
+        if not model_steps.has_workspace_claim(tx, identity.run_id, row["workspace_id"]):
             raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
         if (row["status"] != "running" or row["cancel_requested_at"] is not None
                 or row["stop_reason"] is not None):
@@ -396,7 +394,7 @@ class ModelGateway:
         activity = self.scheduler.activity_for(tx, identity)
         if activity is not None:
             activity.ledger.require_available(tx, identity)
-        return cast(sqlite3.Row, row)
+        return row
 
     def _check_tools(self, tx: SqliteUnitOfWork, request: dict[str, Any], config: dict[str, Any]) -> None:
         if self.protocol is not ModelProtocol.FROZEN_V2 or request["tools"]:
@@ -496,8 +494,7 @@ class ModelGateway:
                             or fallback_preparation.record.result.request.original_request != logical_request):
                         raise AdmissionDenied("COMPACTION_FALLBACK_PREPARATION_MISMATCH")
                     fallback_preparation.check(tx, identity, request, basis, input_token_bound, counter_version)
-                registered_successor = tx.execute("SELECT 1 FROM compaction_successors WHERE run_id=? AND id=?",
-                    (identity.run_id, logical_request.request_id)).fetchone() is not None
+                registered_successor = model_steps.successor_registered(tx, identity.run_id, logical_request.request_id)
                 if registered_successor and successor_preparation is None:
                     raise AdmissionDenied("COMPACTION_SUCCESSOR_PREPARATION_REQUIRED")
                 if successor_preparation is not None:
@@ -520,8 +517,7 @@ class ModelGateway:
                 self.scheduler.require_ready()
                 (preparation_check or self.scheduler.admit)(tx, identity)
                 if not compactor and successor_preparation is None:
-                    original = tx.execute("SELECT based_input_seq,context_revision FROM agent_role_requests WHERE id=?",
-                                          (request_id,)).fetchone()
+                    original = model_steps.role_input_basis(tx, request_id)
                     if original is None or tuple(original) != (basis.applied_input_seq, basis.context_revision):
                         raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
                 if compactor:
@@ -534,8 +530,7 @@ class ModelGateway:
                         self._sources(tx, basis, self.clock())
                     tx.commit()
                     return limited
-            existing = tx.execute("SELECT * FROM model_steps WHERE run_id=? AND request_id=?",
-                                  (identity.run_id, request_id)).fetchone()
+            existing = model_steps.request_step(tx, identity.run_id, request_id)
             if existing is not None:
                 self._step_protocol(existing)
                 if existing["request_hash"] != fingerprint:
