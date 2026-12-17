@@ -366,7 +366,7 @@ class AgentRuntimeService:
         if row["id"] != request.request_id or row["role"] != request.role:
             raise AdmissionDenied("AGENT_ROLE_MODEL_MISMATCH")
         spec.check_step(loads(row["request"]))
-        return self.gateway._prepared(row)
+        return self.gateway.prepared(row)
 
     def _acquired(self, identity: GraphIdentity, request: sqlite3.Row, instruction: ArtifactRef,
                   now: datetime, *,
@@ -498,7 +498,7 @@ class AgentRuntimeService:
                         self.scheduler.admit(tx, identity)
                         retained = True
                 worker = self.scheduler.health.lifecycle.spawn(prepare)
-                self.gateway._track(worker, identity)
+                self.gateway.track(worker, identity)
                 cancelled: asyncio.CancelledError | None = None
                 # Keep the graph and model owners busy until the actual worker
                 # closes its transactions, even if the caller is cancelled again.

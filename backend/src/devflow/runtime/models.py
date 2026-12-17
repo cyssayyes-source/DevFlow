@@ -253,6 +253,11 @@ class ModelGateway:
 
         task.add_done_callback(done)
 
+    def track(self, task: asyncio.Task[Any], identity: GraphIdentity,
+              cancel: asyncio.Event | None = None) -> None:
+        """Retain a model preparation task under its execution identity."""
+        self._track(task, identity, cancel)
+
     def _require_open(self, identity: GraphIdentity) -> None:
         with self._ownership_lock:
             if self._closed or identity in self._stopped:
@@ -373,6 +378,11 @@ class ModelGateway:
     def _prepared(row: sqlite3.Row) -> PreparedModelStep:
         return PreparedModelStep(row["request_id"], row["id"], cast(Role, row["role"]),
                                  row["input_artifact_id"], row["input_hash"])
+
+    @staticmethod
+    def prepared(row: sqlite3.Row) -> PreparedModelStep:
+        """Build the immutable prepared-step reference from a persisted row."""
+        return ModelGateway._prepared(row)
 
     def _current(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
                  starting: bool, current_context: bool = True,
