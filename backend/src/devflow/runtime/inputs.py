@@ -17,6 +17,7 @@ from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.decisions import QuestionProposal
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
+from devflow.infrastructure.sqlite.repositories import input_applications as input_repository, run_control
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
@@ -24,7 +25,7 @@ from devflow.runtime.human import HumanWaitService, _graph, _json
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import WaitEntry, WaitRequest
 from devflow.agent.state.ports import AppliedInputs, GraphIdentity, GraphPosition, InputBatch, WaitBinding
-from devflow.application.common.errors import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.application.runs.projections import run_projection
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
@@ -70,49 +71,44 @@ class InputService:
         content = canonical_bytes(payload)
         if len(content) > 65536:
             raise AdmissionDenied('INPUT_TOO_LARGE')
-        backlog = tx.execute("SELECT count(*),coalesce(sum(payload_bytes),0) FROM run_input_entries "
-                             "WHERE run_id=? AND status='received'", (run['id'],)).fetchone()
-        if backlog[0] >= self.max_pending or backlog[1] + len(content) > self.max_pending_bytes:
+        pending_count, pending_bytes = input_repository.backlog(tx, run['id'])
+        if pending_count >= self.max_pending or pending_bytes + len(content) > self.max_pending_bytes:
             raise AdmissionDenied('INPUT_BACKLOG_FULL')
         input_id, message_id = 'input_' + uuid4().hex, 'message_' + uuid4().hex
         seq, now = run['received_input_seq'] + 1, utc_timestamp(self.scheduler.clock())
         kind = 'guidance' if question is None else 'answer'
         text = payload['text'] if question is None else content.decode('utf-8')
         text_hash = hashlib.sha256(text.encode('utf-8')).hexdigest()
-        tx.execute('INSERT INTO run_input_entries (id,run_id,input_seq,kind,message_id,received_at,payload,'
-                   'payload_hash,payload_bytes,message_text,message_hash,based_input_seq,context_revision,'
-                   'question_id,question_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                   (input_id, run['id'], seq, kind, message_id, now, content.decode('utf-8'),
-                    hashlib.sha256(content).hexdigest(), len(content), text, text_hash,
-                    run['applied_input_seq'], run['context_revision'],
-                    None if question is None else question['id'], None if question is None else question['revision']))
+        input_repository.insert_received(
+            tx, input_id=input_id, run_id=run['id'], seq=seq, kind=kind, message_id=message_id,
+            now=now, payload=content.decode('utf-8'), payload_hash=hashlib.sha256(content).hexdigest(),
+            payload_bytes=len(content), text=text, text_hash=text_hash, applied_seq=run['applied_input_seq'],
+            context_revision=run['context_revision'], question_id=None if question is None else question['id'],
+            question_revision=None if question is None else question['revision'],
+        )
         self.messages.create(tx, {'id': message_id, 'session_id': run['session_id'], 'run_id': run['id'],
             'role': 'user', 'status': 'final', 'version': 1, 'content': text, 'content_hash': text_hash,
             'content_offset': len(text), 'created_at': now, 'source_model_step_id': None,
             'source_attempt_id': None, 'source_input_entry_id': input_id, 'based_input_seq': run['applied_input_seq'],
             'context_revision': run['context_revision'], 'usage_class': 'process', 'superseded_reason': None})
-        tx.execute('UPDATE runs SET received_input_seq=?,version=version+1 WHERE id=?', (seq, run['id']))
-        tx.execute("INSERT INTO tool_call_input_invalidations (call_id,input_id,reason,recorded_at) "
-                   "SELECT c.id,?,'superseded_by_input',? FROM tool_calls c WHERE c.run_id=? "
-                   "AND c.status='planned' AND c.reservation_id IS NULL AND c.based_input_seq<? "
-                   "AND NOT EXISTS (SELECT 1 FROM tool_call_input_invalidations i WHERE i.call_id=c.id)",
-                   (input_id, now, run['id'], seq))
-        invalidated = tx.execute('SELECT i.call_id,c.operation FROM tool_call_input_invalidations i '
-                                 'JOIN tool_calls c ON c.id=i.call_id WHERE i.input_id=?', (input_id,)).fetchall()
+        input_repository.advance_received(tx, run['id'], seq)
+        invalidated = input_repository.invalidate_unstarted_calls(tx, run['id'], input_id, now, seq)
         from devflow.runtime.patches import retire_patch_plan
 
         for call in invalidated:
             result = {'kind': 'input_superseded', 'call_id': call['call_id'], 'input_id': input_id,
                       'reason_code': 'superseded_by_input'}
-            tx.execute("UPDATE tool_calls SET status='cancelled',result=?,finished_at=? WHERE id=? "
-                       "AND status='planned' AND reservation_id IS NULL", (_json(result), now, call['call_id']))
+            input_repository.cancel_unstarted_call(tx, call['call_id'], _json(result), now)
             if call['operation'] == 'apply_patch':
                 retire_patch_plan(tx, call['call_id'], now=now)
         # input.received makes consumers refresh the committed cancelled-call
         # projection; no adapter output or artifact is fabricated for this fact.
         append_run_event(tx, run['id'], 'input.received', {'input_id': input_id, 'input_seq': seq,
                                                'kind': kind, 'status': 'received'}, now)
-        return _input(tx.execute('SELECT * FROM run_input_entries WHERE id=?', (input_id,)).fetchone())
+        receipt = input_repository.input_by_id(tx, input_id)
+        if receipt is None:
+            raise StorageError('INPUT_RECEIPT_MISSING')
+        return _input(receipt)
 
     def guidance(self, run_id: str, request: dict[str, Any], *, idempotency_key: str) -> dict[str, Any]:
         with self.scheduler.health.lifecycle.operation():
@@ -134,10 +130,10 @@ class InputService:
             if run['blocking_approval_id'] is not None or run['blocking_question_id'] is not None:
                 identity = GraphIdentity(run_id, run['graph_thread_id'], run['execution_epoch'],
                                          run['graph_version'], run['state_schema_version'])
-                for kind, column, table in (('approval', 'blocking_approval_id', 'approvals'),
-                                            ('question', 'blocking_question_id', 'questions')):
+                for kind, column in (('approval', 'blocking_approval_id'),
+                                     ('question', 'blocking_question_id')):
                     if run[column] is not None:
-                        wait = tx.execute(f'SELECT revision FROM {table} WHERE id=?', (run[column],)).fetchone()
+                        wait = run_control.wait_revision(tx, kind, run[column])
                         if wait is None:
                             raise AdmissionDenied('WAIT_BINDING_CONFLICT')
                         binding = WaitBinding(cast(Literal['approval', 'question'], kind), run[column], wait['revision'])
@@ -156,8 +152,7 @@ class InputService:
             raise ValueError('Invalid input page bounds')
         with self.database.transaction() as tx:
             run = self._run(tx, run_id)
-            rows = tx.execute('SELECT * FROM run_input_entries WHERE run_id=? AND input_seq>? '
-                              'ORDER BY input_seq LIMIT ?', (run_id, after_input_seq, limit + 1)).fetchall()
+            rows = input_repository.page(tx, run_id, after_input_seq, limit + 1)
             items = [_input(row) for row in rows[:limit]]
             result = {'items': items, 'next_after_input_seq': items[-1]['input_seq'] if len(rows) > limit else None,
                       **{key: run[key] for key in ('received_input_seq', 'applied_input_seq', 'context_revision')}}
@@ -177,21 +172,19 @@ class InputService:
             raise AdmissionDenied('INPUT_WAIT_CONSUMPTION_REQUIRED')
         if expected.kind != 'boundary' or expected.next_nodes != ('input_sync',):
             raise AdmissionDenied('INPUT_SYNC_BOUNDARY_REQUIRED')
-        if tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? AND status IN ('reserved','unknown')",
-                      (identity.run_id,)).fetchone():
+        if input_repository.has_unsettled_graph(tx, identity.run_id):
             raise AdmissionDenied('GRAPH_SEGMENT_UNSETTLED')
         return run
 
     def prepare_application(self, identity: GraphIdentity, expected: GraphPosition) -> InputBatch | None:
         with self.database.transaction() as tx:
             run = self._can_apply(tx, identity, expected)
-            prior = tx.execute("SELECT * FROM input_applications WHERE run_id=? AND status='prepared'", (identity.run_id,)).fetchone()
+            prior = input_repository.prepared(tx, identity.run_id)
             if prior is not None:
                 if prior['execution_epoch'] != identity.execution_epoch or prior['origin'] != _graph(expected):
                     raise AdmissionDenied('INPUT_BATCH_CONFLICT')
                 return self._batch(prior)
-            rows = tx.execute("SELECT * FROM run_input_entries WHERE run_id=? AND input_seq>? AND status='received' "
-                              'ORDER BY input_seq', (identity.run_id, run['applied_input_seq'])).fetchall()
+            rows = input_repository.received_after(tx, identity.run_id, run['applied_input_seq'])
             if not rows:
                 if run['received_input_seq'] != run['applied_input_seq']:
                     raise AdmissionDenied('INPUT_PREFIX_UNVERIFIED')
@@ -207,7 +200,7 @@ class InputService:
                            hashlib.sha256(canonical_bytes(list(ids))).hexdigest(), record.reference.artifact_id)
         with self.database.transaction() as tx:
             run = self._can_apply(tx, identity, expected)
-            prior = tx.execute("SELECT * FROM input_applications WHERE run_id=? AND status='prepared'", (identity.run_id,)).fetchone()
+            prior = input_repository.prepared(tx, identity.run_id)
             if prior is not None:
                 if prior['execution_epoch'] != identity.execution_epoch or prior['origin'] != _graph(expected):
                     raise AdmissionDenied('INPUT_BATCH_CONFLICT')
@@ -216,12 +209,13 @@ class InputService:
                 raise AdmissionDenied('INPUT_WATERMARK_CONFLICT')
             now = utc_timestamp(self.scheduler.clock())
             self.registry.register(tx, record, kind='input_application', created_at=now)
-            tx.execute('INSERT INTO input_applications (id,run_id,execution_epoch,expected_applied_input_seq,'
-                       'from_seq,to_seq,previous_context_revision,context_revision,input_ids,input_ids_hash,inputs_ref,'
-                       "origin,batch,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'prepared',?)",
-                       (batch.batch_id, identity.run_id, batch.execution_epoch, expected_seq, batch.from_seq, to_seq,
-                        previous_revision, batch.context_revision, _json(list(ids)), batch.input_ids_hash,
-                        batch.inputs_ref, _graph(expected), _graph(batch), now))
+            input_repository.insert_application(
+                tx, batch_id=batch.batch_id, run_id=identity.run_id, epoch=batch.execution_epoch,
+                expected_seq=expected_seq, from_seq=batch.from_seq, to_seq=to_seq,
+                previous_revision=previous_revision, revision=batch.context_revision,
+                input_ids=_json(list(ids)), input_ids_hash=batch.input_ids_hash, inputs_ref=batch.inputs_ref,
+                origin=_graph(expected), batch=_graph(batch), now=now,
+            )
             tx.commit()
             return batch
 
@@ -229,8 +223,7 @@ class InputService:
                             expected: GraphPosition, segment_id: str) -> None:
         with tx._operation():
             run = self._can_apply(tx, identity, expected)
-            row = tx.execute('SELECT * FROM input_applications WHERE id=? AND run_id=?',
-                             (batch.batch_id, identity.run_id)).fetchone()
+            row = input_repository.application_by_id(tx, identity.run_id, batch.batch_id)
             if row is None or self._batch(row) != batch or row['status'] != 'prepared' or row['origin'] != _graph(expected):
                 raise AdmissionDenied('INPUT_BATCH_CONFLICT')
             if row['dispatch_segment_id'] is not None:
@@ -238,15 +231,14 @@ class InputService:
             if (run['execution_epoch'], run['applied_input_seq'], run['context_revision']) != (
                     batch.execution_epoch, batch.expected_applied_input_seq, batch.previous_context_revision):
                 raise AdmissionDenied('INPUT_WATERMARK_CONFLICT')
-            tx.execute('UPDATE input_applications SET dispatch_segment_id=? WHERE id=?', (segment_id, batch.batch_id))
+            input_repository.set_dispatch_segment(tx, batch.batch_id, segment_id)
 
     def confirm_application(self, identity: GraphIdentity, applied: AppliedInputs, segment_id: str) -> None:
         encode_graph_document(applied)
         with self.database.transaction() as tx:
             run = self.human._run(tx, identity)
             batch = applied.batch
-            row = tx.execute('SELECT * FROM input_applications WHERE id=? AND run_id=?',
-                             (batch.batch_id, identity.run_id)).fetchone()
+            row = input_repository.application_by_id(tx, identity.run_id, batch.batch_id)
             if row is None or self._batch(row) != batch or batch.execution_epoch != identity.execution_epoch:
                 raise AdmissionDenied('INPUT_BATCH_CONFLICT')
             if row['status'] == 'confirmed':
@@ -265,17 +257,13 @@ class InputService:
             if (run['applied_input_seq'], run['context_revision']) != (
                     batch.expected_applied_input_seq, batch.previous_context_revision):
                 raise AdmissionDenied('INPUT_WATERMARK_CONFLICT')
-            rows = tx.execute('SELECT * FROM run_input_entries WHERE run_id=? AND input_seq BETWEEN ? AND ? ORDER BY input_seq',
-                              (identity.run_id, batch.from_seq, batch.to_seq)).fetchall()
+            rows = input_repository.application_inputs(tx, identity.run_id, batch.from_seq, batch.to_seq)
             if tuple(row['id'] for row in rows) != batch.input_ids or any(row['status'] != 'received' for row in rows):
                 raise AdmissionDenied('INPUT_PREFIX_UNVERIFIED')
             now = utc_timestamp(self.scheduler.clock())
-            tx.execute("UPDATE input_applications SET status='confirmed',evidence=?,confirmed_at=? WHERE id=?",
-                       (_graph(applied), now, batch.batch_id))
-            tx.execute("UPDATE run_input_entries SET status='applied' WHERE run_id=? AND input_seq BETWEEN ? AND ?",
-                       (identity.run_id, batch.from_seq, batch.to_seq))
-            tx.execute('UPDATE runs SET applied_input_seq=?,context_revision=?,version=version+1 WHERE id=?',
-                       (batch.to_seq, batch.context_revision, identity.run_id))
+            input_repository.confirm_application(tx, batch.batch_id, _graph(applied), now)
+            input_repository.mark_applied(tx, identity.run_id, batch.from_seq, batch.to_seq)
+            input_repository.advance_applied(tx, identity.run_id, batch.to_seq, batch.context_revision)
             append_run_event(tx, identity.run_id, 'input.applied', {'batch_id': batch.batch_id, 'from_seq': batch.from_seq,
                 'to_seq': batch.to_seq, 'previous_context_revision': batch.previous_context_revision,
                 'context_revision': batch.context_revision, 'status': 'applied'}, now)
@@ -284,8 +272,7 @@ class InputService:
     def check_advance(self, tx: SqliteUnitOfWork, identity: GraphIdentity, expected: GraphPosition) -> None:
         self.human._run(tx, identity)
         self.human._parked(tx, identity, expected)
-        if tx.execute("SELECT 1 FROM input_applications WHERE run_id=? AND status='prepared'",
-                      (identity.run_id,)).fetchone():
+        if input_repository.has_prepared(tx, identity.run_id):
             raise AdmissionDenied('INPUT_CONFIRMATION_REQUIRED')
 
     async def require_confirmed_inputs(self, identity: GraphIdentity, cursor: dict[str, int],
@@ -306,8 +293,7 @@ class InputService:
                     encoded = _graph(supplied)
                 except (TypeError, ValueError):
                     raise AdmissionDenied('INPUT_WATERMARK_UNCONFIRMED') from None
-                row = tx.execute("SELECT batch FROM input_applications WHERE id=? AND run_id=? AND status='confirmed'",
-                                 (batch.get('batch_id'), identity.run_id)).fetchone()
+                row = input_repository.confirmed_batch(tx, identity.run_id, supplied.batch_id)
                 if (row is None or row['batch'] != encoded
                         or (supplied.execution_epoch, supplied.to_seq, supplied.context_revision) != (
                             identity.execution_epoch, run['applied_input_seq'], run['context_revision'])):
