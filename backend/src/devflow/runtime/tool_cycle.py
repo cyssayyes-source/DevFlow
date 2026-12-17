@@ -419,19 +419,16 @@ class ToolCycleService:
         """Read bounded immutable bodies before the caller opens its counting UoW."""
         references: dict[str, dict[str, Any]] = {}
         with self.database.transaction() as tx:
-            row = tx.execute("SELECT document FROM role_tool_groups WHERE group_ref=? AND run_id=?",
-                             (group_ref, identity.run_id)).fetchone()
-            if row is None:
+            document = role_repository.group_document(tx, identity.run_id, group_ref)
+            if document is None:
                 raise AdmissionDenied("ROLE_REGISTERED_GROUP_REQUIRED")
-            group = ToolGroup(group_ref, tuple(call["call_id"] for call in loads(row["document"])["calls"]))
+            group = ToolGroup(group_ref, tuple(call["call_id"] for call in loads(document)["calls"]))
             content = loads(self._group_document(tx, identity, group))
             for call in content["calls"]:
                 value = call["value"]
                 ids = [value["evidence_ref"]] if value["kind"] == "not_executed" else [
                     value["result"][name]["artifact_id"] for name in ("data_ref", "evidence_ref") if name in value["result"]]
-                files = tx.execute("SELECT f.evidence_ref FROM file_changes f JOIN change_sets c ON c.id=f.change_set_id "
-                    "WHERE c.call_id=? AND f.evidence_ref IS NOT NULL", (call["call_id"],)).fetchall()
-                ids.extend(item[0] for item in files)
+                ids.extend(patch_repository.progress_evidence_refs(tx, call["call_id"]))
                 for reference_id in ids:
                     artifact_record = tool_repository.artifact_record(tx, identity.run_id, reference_id)
                     if artifact_record is None:

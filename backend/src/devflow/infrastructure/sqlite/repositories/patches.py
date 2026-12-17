@@ -38,6 +38,14 @@ def progress_change(
     return change, rows
 
 
+def progress_evidence_refs(reader: sqlite3.Connection | SqliteUnitOfWork, call_id: str) -> list[str]:
+    rows = reader.execute(
+        "SELECT f.evidence_ref FROM file_changes f JOIN change_sets c ON c.id=f.change_set_id "
+        "WHERE c.call_id=? AND f.evidence_ref IS NOT NULL", (call_id,),
+    ).fetchall()
+    return [str(row[0]) for row in rows]
+
+
 def file(tx: sqlite3.Connection | SqliteUnitOfWork, file_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute("SELECT * FROM file_changes WHERE id=?", (file_id,)).fetchone()
     return row

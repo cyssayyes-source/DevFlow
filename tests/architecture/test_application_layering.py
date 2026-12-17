@@ -108,6 +108,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             "models", "activity", "owners", "local_index_management", "desktop_runtime", "execution_shutdown", "capture",
             "generation", "workspace_context", "native_catalog", "finalization", "desktop_controls", "desktop_profiles",
             "cancellation_dispositions", "telemetry_consumer", "pause", "inputs", "model_telemetry", "human",
+            "tool_cycle",
         )
         sources = [runtime / f"{name}.py" for name in services]
         sources.extend(sorted(runtime.glob("compaction_*.py")))
@@ -120,6 +121,7 @@ class ApplicationLayeringTests(unittest.TestCase):
                 and not (
                     (source.stem == "tools" and ast.unparse(node.func) in {"executor.execute", "self._process.execute"})
                     or (source.stem == "processes" and ast.unparse(node.func) == "self.process.execute")
+                    or (source.stem == "tool_cycle" and ast.unparse(node.func) == "self.gateway.execute")
                 )
             ]
             with self.subTest(service=source.stem):
