@@ -1,9 +1,14 @@
 """Transactional reads for Agent context evidence."""
 
+from dataclasses import asdict
 import sqlite3
 
 from devflow.agent.decisions import PlanDocument
+from devflow.application.common.artifacts import ArtifactRef
+from devflow.application.runs.ports import GraphIdentity
+from devflow.context.ports import Role
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.tools.validation import canonical_bytes
 
 
 def role_candidates(tx: SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
@@ -65,3 +70,55 @@ def latest_binding(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
         "SELECT basis FROM agent_context_bindings WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (run_id,)
     ).fetchone()
     return row
+
+
+def bound_snapshot_for_request(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT s.document,s.source_ref,b.assembly_id FROM agent_context_snapshots s "
+        "LEFT JOIN agent_context_bindings b ON b.source_ref=s.source_ref "
+        "WHERE s.run_id=? AND s.request_id=?",
+        (run_id, request_id),
+    ).fetchone()
+    return row
+
+
+def snapshot_for_request(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT source_ref,document FROM agent_context_snapshots WHERE run_id=? AND request_id=?", (run_id, request_id)
+    ).fetchone()
+    return row
+
+
+def unit_artifact(tx: SqliteUnitOfWork, run_id: str, source_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT a.kind,s.document,c.artifact_id AS skill_catalog_ref FROM artifacts a "
+        "LEFT JOIN agent_context_snapshots s ON s.source_ref=a.id AND s.run_id=a.run_id "
+        "LEFT JOIN run_skill_catalogs c ON c.artifact_id=a.id AND c.run_id=a.run_id "
+        "WHERE a.id=? AND a.run_id=?",
+        (source_id, run_id),
+    ).fetchone()
+    return row
+
+
+def insert_snapshot(
+    tx: SqliteUnitOfWork,
+    identity: GraphIdentity,
+    request_id: str,
+    role: Role,
+    content: bytes,
+    artifact: ArtifactRef,
+    now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO agent_context_snapshots VALUES (?,?,?,?,?,?,?,?)",
+        (
+            artifact.artifact_id,
+            identity.run_id,
+            request_id,
+            canonical_bytes(asdict(identity)).decode(),
+            role,
+            content.decode(),
+            artifact.sha256,
+            now,
+        ),
+    )

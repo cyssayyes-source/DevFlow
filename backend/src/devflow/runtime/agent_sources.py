@@ -341,10 +341,7 @@ class AgentSourceService(GenericContextSourceService):
         validate("common.schema.json", request_id, "Id", version=2)
         now = self.scheduler.clock()
         with self.database.transaction() as tx:
-            prior = tx.execute("SELECT s.document,s.source_ref,b.assembly_id FROM agent_context_snapshots s "
-                               "LEFT JOIN agent_context_bindings b ON b.source_ref=s.source_ref "
-                               "WHERE s.run_id=? AND s.request_id=?",
-                               (identity.run_id, request_id)).fetchone()
+            prior = agent_context.bound_snapshot_for_request(tx, identity.run_id, request_id)
             state_format = FORMAT if prior is None else loads(prior["document"])["format"]
             if state_format not in {_LEGACY_FORMAT, FORMAT}:
                 raise AdmissionDenied("AGENT_CONTEXT_SNAPSHOT_MISMATCH")
@@ -364,14 +361,11 @@ class AgentSourceService(GenericContextSourceService):
                 if self._state(tx, identity, request_id, role, step_id, self.scheduler.clock(),
                                preparation_check=preparation_check) != document:
                     raise AdmissionDenied("AGENT_CONTEXT_CHANGED")
-                prior = tx.execute("SELECT source_ref,document FROM agent_context_snapshots WHERE run_id=? AND request_id=?",
-                                   (identity.run_id, request_id)).fetchone()
+                prior = agent_context.snapshot_for_request(tx, identity.run_id, request_id)
                 if prior is None:
                     self.registry.register(tx, record, kind=_KIND, created_at=utc_timestamp(now))
                     reference = record.reference.artifact_id
-                    tx.execute("INSERT INTO agent_context_snapshots VALUES (?,?,?,?,?,?,?,?)", (
-                        reference, identity.run_id, request_id, canonical_bytes(asdict(identity)).decode(), role,
-                        content.decode(), record.reference.sha256, utc_timestamp(now)))
+                    agent_context.insert_snapshot(tx, identity, request_id, role, content, record.reference, utc_timestamp(now))
                 elif prior["document"].encode() != content:
                     raise IdempotencyConflict("Role context request already has another basis")
                 else:
@@ -502,11 +496,7 @@ class AgentSourceService(GenericContextSourceService):
                         or tuple(messages) != expected_memory.messages):
                     raise AdmissionDenied("CONTEXT_SOURCE_PROVENANCE_MISMATCH")
                 continue
-            row = tx.execute("SELECT a.kind,s.document,c.artifact_id AS skill_catalog_ref FROM artifacts a "
-                             "LEFT JOIN agent_context_snapshots s ON s.source_ref=a.id AND s.run_id=a.run_id "
-                             "LEFT JOIN run_skill_catalogs c ON c.artifact_id=a.id AND c.run_id=a.run_id "
-                             "WHERE a.id=? AND a.run_id=?",
-                             (source_id, run["id"])).fetchone()
+            row = agent_context.unit_artifact(tx, run["id"], source_id)
             if row is not None and row["kind"] == SKILL_CATALOG_KIND and row["skill_catalog_ref"] is not None:
                 if len(unit["source_ids"]) != 1 or unit["mandatory"]:
                     raise AdmissionDenied("CONTEXT_SOURCE_PROVENANCE_MISMATCH")
