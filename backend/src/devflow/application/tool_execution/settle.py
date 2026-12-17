@@ -113,3 +113,8 @@ def patch_status(
     if statuses == {"applied"}:
         return "applied"
     return "partial" if "applied" in statuses else "failed"
+
+
+def approval_denial_consumed(status: str, settled: bool | int) -> bool:
+    """A denial is terminal only after its graph consumption is recorded."""
+    return status == "denied" and settled == 1

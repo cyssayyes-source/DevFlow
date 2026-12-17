@@ -7,10 +7,17 @@ from devflow.application.common.errors import AdmissionDenied, IdempotencyConfli
 from devflow.application.tool_execution.dispatch import dispatch_call
 from devflow.application.tool_execution.prepare import ToolPreflight
 from devflow.application.tool_execution.reserve import ReservationLedger, reserve
-from devflow.application.tool_execution.settle import CallReceipt, replay
+from devflow.application.tool_execution.settle import CallReceipt, approval_denial_consumed, replay
 
 
 class ToolLifecycleTests(unittest.TestCase):
+    def test_denial_requires_exact_consumed_approval_state(self):
+        self.assertTrue(approval_denial_consumed("denied", 1))
+        self.assertTrue(approval_denial_consumed("denied", True))
+        for status, settled in (("denied", 0), ("approved", 1), ("withdrawn", 1), ("expired", 1)):
+            with self.subTest(status=status, settled=settled):
+                self.assertFalse(approval_denial_consumed(status, settled))
+
     def test_preflight_cannot_cross_gateways(self):
         issuer = ToolPreflight()
         sealed = issuer.seal(b"{}")

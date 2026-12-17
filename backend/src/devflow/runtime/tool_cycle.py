@@ -35,6 +35,7 @@ from devflow.infrastructure.sqlite.repositories import patches as patch_reposito
 from devflow.infrastructure.sqlite.repositories import processes as process_repository
 from devflow.infrastructure.sqlite.repositories import runs as run_repository
 from devflow.application.common.time import utc_timestamp
+from devflow.application.tool_execution.settle import approval_denial_consumed
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import PreparedToolCall, ReadOnlyToolGateway
 from devflow.runtime.validation_tool_calls import ValidationToolCalls
@@ -201,7 +202,7 @@ class ToolCycleService:
         if approval is not None:
             if approval["status"] in {"withdrawn", "expired"}:
                 return ToolCallState(call_id, "stale", group.group_ref)
-            if approval["status"] == "denied" and approval["settled"] == 1:
+            if approval_denial_consumed(approval["status"], approval["settled"]):
                 return ToolCallState(call_id, "denied", group.group_ref)
             if tuple(approval) == ("approved", "approve", 1):
                 return ToolCallState(call_id, "execute", group.group_ref)
@@ -285,7 +286,7 @@ class ToolCycleService:
                 return
             if reason == "denied":
                 approval = approval_repository.latest_decision(tx, identity.run_id, call_id)
-                if approval is None or tuple(approval) != ("denied", 1):
+                if approval is None or not approval_denial_consumed(approval["status"], approval["settled"]):
                     raise AdmissionDenied("TOOL_DENIAL_NOT_CONSUMED")
             else:
                 if self._current(tx, mapping):
