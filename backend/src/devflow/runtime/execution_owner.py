@@ -9,7 +9,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass, replace
 import math
 import sqlite3
-from typing import Any, TYPE_CHECKING, TypeVar
+from typing import Any, TYPE_CHECKING, TypeVar, cast
 
 import httpx
 
@@ -47,7 +47,7 @@ from devflow.runtime.local_index_bindings import LocalIndexBuildJob
 from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.patches import NativePatchBinding, PatchJournal
 from devflow.application.common.errors import AdmissionDenied
-from devflow.application.common.artifacts import ArtifactRecord
+from devflow.application.common.artifacts import ArtifactRecord, ArtifactRegistrar
 from devflow.application.common.credentials import ProviderBinding
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
@@ -540,7 +540,7 @@ class AgentExecutionOwner:
                     self.scheduler.lease.require_held()
                     assert self.scheduler.owner is not None
                     self.scheduler.owner.require_current(tx)
-                    SqliteArtifactRegistry(self.scheduler.database).register(tx, record, kind="model",
+                    cast(ArtifactRegistrar, self.store.registry).register(tx, record, kind="model",
                         created_at=utc_timestamp(self.scheduler.clock()))
                     tx.commit()
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
