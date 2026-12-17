@@ -1189,8 +1189,9 @@ class ModelGateway:
             step = self._read_step(tx, prepared)
             self._attempt_limits(tx, identity, step, require_preparation=True)
             self._current(tx, identity, step, starting=True)
-            attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND model_step_id=?",
-                                 (outcome.attempt_id, prepared.model_step_id)).fetchone()
+            attempt = model_steps.attempt_for_step(
+                tx, identity.run_id, prepared.model_step_id, outcome.attempt_id
+            )
             return bool(outcome.kind == "retry_wait" and step["status"] == "retry_wait"
                         and step["current_attempt_id"] is None and step["accepted_attempt_id"] is None
                         and attempt is not None and attempt["local_retirement_ref"] is not None
@@ -1201,7 +1202,7 @@ class ModelGateway:
     def decision_source(self, identity: GraphIdentity, outcome: ModelOutcome) -> tuple[Role, str, DecisionSource]:
         """A-held source for B's role parser, only for a current adopted response."""
         with self.database.transaction() as tx:
-            row = tx.execute("SELECT * FROM model_steps WHERE id=?", (outcome.model_step_id,)).fetchone()
+            row = model_steps.find_by_id(tx, outcome.model_step_id)
             if row is None or row["status"] != "completed" or outcome.kind != "accepted" or (row["accepted_attempt_id"], row["response_ref"]) != (
                 outcome.attempt_id, outcome.response_ref,
             ):
