@@ -124,3 +124,54 @@ def summary_request(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlit
 
 def has_context_id(tx: SqliteUnitOfWork, assembly_id: str) -> bool:
     return tx.execute("SELECT 1 FROM compaction_contexts WHERE assembly_id=?", (assembly_id,)).fetchone() is not None
+
+
+def context_for_task(tx: SqliteUnitOfWork, run_id: str, task_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM compaction_contexts WHERE run_id=? AND task_request_id=?", (run_id, task_id)
+    ).fetchone()
+    return row
+
+
+def assembly_by_id(tx: SqliteUnitOfWork, assembly_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM generic_context_assemblies WHERE assembly_id=?", (assembly_id,)
+    ).fetchone()
+    return row
+
+
+def insert_context(
+    tx: SqliteUnitOfWork,
+    *,
+    assembly_id: str,
+    run_id: str,
+    task_request_id: str,
+    task_context_id: str,
+    instruction_ref: str,
+    binding: str,
+    binding_hash: str,
+    now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO compaction_contexts VALUES(?,?,?,?,?,?,?,?)",
+        (assembly_id, run_id, task_request_id, task_context_id, instruction_ref, binding, binding_hash, now),
+    )
+
+
+def insert_request(
+    tx: SqliteUnitOfWork,
+    *,
+    request_id: str,
+    run_id: str,
+    task_id: str,
+    identity: str,
+    origin: str,
+    request: str,
+    binding: str,
+    binding_hash: str,
+    now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO compaction_model_requests VALUES(?,?,?,?,?,?,?,?,?)",
+        (request_id, run_id, task_id, identity, origin, request, binding, binding_hash, now),
+    )

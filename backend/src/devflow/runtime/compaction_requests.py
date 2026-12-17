@@ -8,6 +8,7 @@ from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import compaction
 from devflow.runtime.compaction_context import CompactionContextService, RegisteredCompactionContext
 from devflow.runtime.compaction_fallback_records import require_summary_not_suppressed
 from devflow.agent.ports import ModelRoleRequest
@@ -52,10 +53,8 @@ class CompactionModelRequests:
                   material: PreparedCompactionSelection, registered: RegisteredCompactionContext) -> CompactionRequest:
         identity, original = facts.position.identity, facts.request
         assembly_id = registered.context.guard.assembly_id
-        context = tx.execute("SELECT * FROM compaction_contexts WHERE assembly_id=? AND run_id=?",
-                             (assembly_id, identity.run_id)).fetchone()
-        role = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
-                          (original.request_id, identity.run_id)).fetchone()
+        context = compaction.summary_context(tx, identity.run_id, assembly_id)
+        role = compaction.role_request(tx, identity.run_id, original.request_id)
         if (context is None or role is None or facts.origin.identity != identity
                 or material.original.identity != identity or material.original.requested_role != original
                 or role["origin"] != encode_graph_document(facts.origin).decode()
@@ -85,14 +84,18 @@ class CompactionModelRequests:
         }
         encoded_binding = canonical_bytes(binding)
         digest = sha256(encoded_binding).hexdigest()
-        values = (assembly_id, identity.run_id, original.request_id, canonical_bytes(asdict(identity)).decode(),
-                  encode_graph_document(facts.position).decode(), encoded_request, encoded_binding.decode(), digest)
-        prior = tx.execute("SELECT * FROM compaction_model_requests WHERE run_id=? AND task_request_id=?",
-                           (identity.run_id, original.request_id)).fetchone()
+        identity_json = canonical_bytes(asdict(identity)).decode()
+        origin_json = encode_graph_document(facts.position).decode()
+        values = (assembly_id, identity.run_id, original.request_id, identity_json,
+                  origin_json, encoded_request, encoded_binding.decode(), digest)
+        prior = compaction.summary_for_task(tx, identity.run_id, original.request_id)
         if prior is None:
             require_summary_not_suppressed(tx, material.original)
-            tx.execute("INSERT INTO compaction_model_requests VALUES(?,?,?,?,?,?,?,?,?)",
-                       (*values, utc_timestamp(self.contexts.scheduler.clock())))
+            compaction.insert_request(
+                tx, request_id=assembly_id, run_id=identity.run_id, task_id=original.request_id,
+                identity=identity_json, origin=origin_json, request=encoded_request, binding=encoded_binding.decode(),
+                binding_hash=digest, now=utc_timestamp(self.contexts.scheduler.clock()),
+            )
         elif tuple(prior)[:-1] != values:
             raise StorageError(_CORRUPT)
         return CompactionRequest(identity, original, summary, registered.context.input_ref,

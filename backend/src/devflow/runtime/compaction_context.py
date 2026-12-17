@@ -15,6 +15,7 @@ from devflow.context.builder_v2 import GenericContextBuilder
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.documents_v2 import validate_prepared_context
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import compaction
 from devflow.runtime.agent_runtime import AgentRuntimeService, _Meter
 from devflow.runtime.compaction_preparation import CompactionPreparationService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
@@ -125,9 +126,12 @@ class CompactionContextService:
                     registered = self.sources._store_context(tx, identity, checked, self.scheduler.clock())
                     binding = self._binding(material, registered, dispatch, instruction_ref)
                     encoded = canonical_bytes(binding)
-                    tx.execute("INSERT INTO compaction_contexts VALUES(?,?,?,?,?,?,?,?)", (
-                        assembly_id, identity.run_id, request.request_id, material.original.basis.sources.assembly_id,
-                        instruction_ref.artifact_id, encoded.decode(), sha256(encoded).hexdigest(), utc_timestamp(self.scheduler.clock())))
+                    compaction.insert_context(
+                        tx, assembly_id=assembly_id, run_id=identity.run_id, task_request_id=request.request_id,
+                        task_context_id=material.original.basis.sources.assembly_id,
+                        instruction_ref=instruction_ref.artifact_id, binding=encoded.decode(),
+                        binding_hash=sha256(encoded).hexdigest(), now=utc_timestamp(self.scheduler.clock()),
+                    )
                     existing = RegisteredCompactionContext(registered, replace(material.original.basis, sources=registered.guard),
                                                           dispatch, sha256(encoded).hexdigest())
                 self.scheduler.require_ready()
@@ -144,9 +148,10 @@ class CompactionContextService:
     def _current(self, tx: SqliteUnitOfWork, material: PreparedCompactionSelection) -> tuple[FrozenModelDispatchSpec, int]:
         self.preparation.check_material(tx, material)
         _, spec, _, count = self.preparation._original(tx, material.original.identity, material.original.requested_role)
-        row = tx.execute("SELECT dispatch_spec FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-            (material.original.basis.sources.assembly_id, material.original.identity.run_id)).fetchone()
-        if row is None or row[0].encode() != spec.content:
+        row = compaction.context_assembly(
+            tx, material.original.identity.run_id, material.original.basis.sources.assembly_id,
+        )
+        if row is None or row["dispatch_spec"].encode() != spec.content:
             raise StorageError("COMPACTION_CONTEXT_CORRUPT")
         maximum = read_run_limits(tx, material.original.identity.run_id).max_loops
         if maximum is not None and count >= maximum:
@@ -221,10 +226,8 @@ class CompactionContextService:
     def _existing(self, tx: SqliteUnitOfWork, material: PreparedCompactionSelection, prepared: PreparedContext,
                   dispatch: FrozenModelDispatchSpec, instruction: ArtifactRef) -> RegisteredCompactionContext | None:
         identity, request = material.original.identity, material.original.requested_role
-        row = tx.execute("SELECT * FROM compaction_contexts WHERE run_id=? AND task_request_id=?",
-                         (identity.run_id, request.request_id)).fetchone()
-        assembly = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=?",
-                              (prepared.source_guard.assembly_id,)).fetchone()
+        row = compaction.context_for_task(tx, identity.run_id, request.request_id)
+        assembly = compaction.assembly_by_id(tx, prepared.source_guard.assembly_id)
         if row is None and assembly is None:
             return None
         if row is None or assembly is None:
