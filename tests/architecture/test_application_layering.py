@@ -99,19 +99,7 @@ class ApplicationLayeringTests(unittest.TestCase):
 
     def test_migrated_services_delegate_sql_to_repositories(self):
         runtime = SOURCE_ROOT / "runtime"
-        services = (
-            "approval_arguments", "approval_display", "dispatch", "workspace_validation", "tools", "processes", "patches",
-            "role_candidates", "validation_records", "validation_requirements", "validation_applicability",
-            "agent_runtime", "agent_ledger", "agent_sources", "replay_sources", "sources", "sources_v2", "cancellation", "queued_cancellation", "run_authorization",
-            "run_authorization_service", "run_creation_intents", "scheduler", "termination", "failure",
-            "unstarted_cancellation", "unstarted_recovery", "logical_steps", "run_credentials", "model_retry", "run_driver", "active_time",
-            "models", "activity", "owners", "local_index_management", "desktop_runtime", "execution_shutdown", "capture",
-            "generation", "workspace_context", "native_catalog", "finalization", "desktop_controls", "desktop_profiles",
-            "cancellation_dispositions", "telemetry_consumer", "pause", "inputs", "model_telemetry", "human",
-            "tool_cycle",
-        )
-        sources = [runtime / f"{name}.py" for name in services]
-        sources.extend(sorted(runtime.glob("compaction_*.py")))
+        sources = sorted(runtime.rglob("*.py"))
         for source in sources:
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
             direct_sql = [
