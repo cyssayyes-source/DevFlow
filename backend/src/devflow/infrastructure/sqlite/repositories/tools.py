@@ -67,6 +67,17 @@ def tool_call(reader: sqlite3.Connection | SqliteUnitOfWork, call_id: str) -> sq
     return row
 
 
+def latest_adopted_observation(
+    reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str, tool_ref: str,
+) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT * FROM tool_calls WHERE run_id=? AND tool_ref=? AND operation='observe' "
+        "AND status='succeeded' AND adopted=1 ORDER BY finished_at DESC,id DESC LIMIT 1",
+        (run_id, tool_ref),
+    ).fetchone()
+    return row
+
+
 def source_artifact(
     reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str, artifact_id: str
 ) -> sqlite3.Row | None:

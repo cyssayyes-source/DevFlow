@@ -26,6 +26,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
+from devflow.infrastructure.sqlite.repositories import tools as tool_repository
 from devflow.tools.types import ToolRef
 from devflow.workspaces.models import WorkspaceError
 from devflow.tools.executor import ExecutionControl
@@ -264,9 +265,7 @@ class LocalIndexReceiptReader:
                authorize: Callable[[], None]) -> LocalIndexRecord | None:
         authorize()
         with self._database.snapshot() as reader:
-            row = reader.execute("SELECT * FROM tool_calls WHERE run_id=? AND tool_ref=? "
-                "AND operation='observe' AND status='succeeded' AND adopted=1 ORDER BY finished_at DESC,id DESC LIMIT 1",
-                (identity.run_id, self._tool.decode())).fetchone()
+            row = tool_repository.latest_adopted_observation(reader, identity.run_id, self._tool.decode())
         if row is None:
             return None
         try:
