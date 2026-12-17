@@ -104,6 +104,10 @@ class WorkspaceProtectionRepository(Protocol):
 
     def list_checkpoints(self, workspace_id: str, run_id: str | None, limit: int) -> tuple[Any, list[Any]]: ...
 
+    def cleanup_context(
+        self, transaction: ProtectionTransaction, workspace_id: str, operation_id: str,
+    ) -> tuple[str | None, Any]: ...
+
     def begin_cleanup(
         self, transaction: ProtectionTransaction, *, workspace_id: str, operation_id: str,
         retain_tasks: int,

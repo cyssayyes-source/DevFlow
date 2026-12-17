@@ -94,6 +94,17 @@ and `0008_graph_dispatch.sql`; later migrations add domain-specific facts.
 
 ## Workspace protection
 
+The authenticated checkpoint list accepts a single optional `run_id` query.
+`POST /api/v2/workspaces/{workspace_id}/checkpoints/cleanup` applies the configured
+retention policy. Supply `{"root_identity":"<registered identity>"}` and an
+`Idempotency-Key`. A busy workspace returns 409. Reusing a completed key returns
+the recorded outcome without pruning again. Use a fresh key to retry a failed operation.
+
+Migration `0057_workspace_cleanup.sql` records the cleanup in `protection_cleanups`
+and queues retired Git checkpoint IDs in `protection_pending_refs` in the same
+transaction that retires the tasks. Only successful cleanup clears that workspace's
+queue. Snapshot collection uses the remaining references within that workspace.
+
 `protection_repositories` stores one root identity and format version per
 registered workspace. `protection_tasks` binds a Run to that repository.
 Checkpoint ordinals are bounded to 0 through 99. Non-rollback checkpoints are

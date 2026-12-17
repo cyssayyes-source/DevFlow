@@ -148,6 +148,18 @@ class SqliteWorkspaceProtectionRepository:
         return workspace, [{**dict(task), "checkpoints": checkpoint_rows[task["run_id"]]} for task in tasks]
 
     @staticmethod
+    def cleanup_context(
+        transaction: ProtectionTransaction, workspace_id: str, operation_id: str,
+    ) -> tuple[str | None, Any]:
+        workspace = transaction.execute(
+            "SELECT root_identity FROM workspaces WHERE id=?", (workspace_id,),
+        ).fetchone()
+        previous = transaction.execute(
+            "SELECT workspace_id,status,error_code FROM protection_cleanups WHERE operation_id=?", (operation_id,),
+        ).fetchone()
+        return (workspace[0] if workspace else None), previous
+
+    @staticmethod
     def begin_cleanup(
         transaction: ProtectionTransaction,
         *,

@@ -44,8 +44,26 @@ class WorkspaceProtectionRetention:
 
     def prune(self, workspace_id: str) -> None:
         """Retire completed task history only while holding its maintenance claim."""
-        operation = "cleanup_" + uuid4().hex
+        self._prune(workspace_id, "cleanup_" + uuid4().hex, None)
+
+    def cleanup(self, workspace_id: str, root_identity: str, operation: str) -> dict[str, str]:
+        self._prune(workspace_id, operation, root_identity)
+        return {"workspace_id": workspace_id, "operation_id": operation, "status": "completed"}
+
+    def _prune(self, workspace_id: str, operation: str, root_identity: str | None) -> None:
         with self.transactions.transaction() as tx:
+            if root_identity is not None:
+                registered, previous = self.repository.cleanup_context(tx, workspace_id, operation)
+                if registered is None:
+                    raise protection_error("WORKSPACE_NOT_FOUND")
+                if registered != root_identity:
+                    raise protection_error("WORKSPACE_IDENTITY_CHANGED")
+                if previous is not None:
+                    if previous["workspace_id"] != workspace_id:
+                        raise protection_error("PROTECTION_OPERATION_CONFLICT")
+                    if previous["status"] == "completed":
+                        return
+                    raise protection_error(previous["error_code"] or "WORKSPACE_BUSY")
             cleanup = self.repository.begin_cleanup(
                 tx,
                 workspace_id=workspace_id,
@@ -53,6 +71,8 @@ class WorkspaceProtectionRetention:
                 retain_tasks=self.retain_tasks,
             )
             if cleanup is None:
+                if root_identity is not None:
+                    raise protection_error("WORKSPACE_BUSY")
                 return
             tx.commit()
         failure: str | None = "PROTECTION_CLEANUP_FAILED"

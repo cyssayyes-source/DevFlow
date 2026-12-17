@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any
@@ -14,6 +15,7 @@ from devflow.application.workspace_protection.service import WorkspaceProtection
 
 
 _LIST = re.compile(r"/api/v2/workspaces/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/checkpoints\Z")
+_CLEANUP = re.compile(r"/api/v2/workspaces/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/checkpoints/cleanup\Z")
 _ROLLBACK = re.compile(
     r"/api/v2/workspaces/([A-Za-z0-9][A-Za-z0-9_-]{0,127})/checkpoints/"
     r"(checkpoint_[0-9a-f]{32})/rollback\Z")
@@ -48,7 +50,7 @@ class WorkspaceProtectionApi:
         self.session.authenticate(authorization)
         if not self.session.readiness(authorization)["admission_open"]:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
-        if query or last_event_id is not None:
+        if last_event_id is not None:
             raise DesktopProtocolError("INVALID_REQUEST")
         match = _LIST.fullmatch(path)
         if match and method == "GET":
@@ -65,7 +67,10 @@ class WorkspaceProtectionApi:
                     run_id = None
                 return 200, json.dumps(self.protection.list_checkpoints(match[1], run_id),
                                        separators=(",", ":")).encode()
-        match = _ROLLBACK.fullmatch(path)
+        if query:
+            raise DesktopProtocolError("INVALID_REQUEST")
+        cleanup = _CLEANUP.fullmatch(path)
+        match = cleanup or _ROLLBACK.fullmatch(path)
         if match is None:
             raise DesktopProtocolError("NOT_FOUND")
         if method != "POST":
@@ -76,10 +81,16 @@ class WorkspaceProtectionApi:
             request: Any = loads(body.decode("utf-8", errors="strict"))
         except (UnicodeError, ValueError):
             raise DesktopProtocolError("INVALID_REQUEST") from None
-        if (type(request) is not dict or set(request) != {"run_id", "root_identity"}
-                or type(request["run_id"]) is not str or type(request["root_identity"]) is not str):
+        fields = {"root_identity"} if cleanup else {"run_id", "root_identity"}
+        if (type(request) is not dict or set(request) != fields
+                or any(type(request[key]) is not str or not request[key] for key in fields)):
             raise DesktopProtocolError("INVALID_REQUEST")
         with self.session.health.lifecycle.operation():
-            result = await __import__("asyncio").to_thread(self.protection.rollback, match[1], request["run_id"],
-                match[2], request["root_identity"], idempotency_key)
+            if cleanup:
+                result: dict[str, Any] = await asyncio.to_thread(
+                    self.protection.retention.cleanup, match[1], request["root_identity"], idempotency_key,
+                )
+            else:
+                result = await asyncio.to_thread(self.protection.rollback, match[1], request["run_id"],
+                    match[2], request["root_identity"], idempotency_key)
         return 200, json.dumps(result, separators=(",", ":")).encode()

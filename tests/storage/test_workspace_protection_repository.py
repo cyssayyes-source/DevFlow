@@ -129,6 +129,26 @@ class WorkspaceProtectionRepositoryTests(unittest.TestCase):
                 "SELECT 1 FROM protection_maintenance WHERE operation_id='cleanup_test'"
             ).fetchone())
 
+    def test_manual_cleanup_checks_identity_claim_and_duplicate_operation(self):
+        objects = Mock()
+        retention = WorkspaceProtectionRetention(self.database, objects, Mock(), self.repository, retain_tasks=10)
+        with self.assertRaises(WorkspaceError) as error:
+            retention.cleanup("workspace", "other", "operation")
+        self.assertEqual(error.exception.code, "WORKSPACE_IDENTITY_CHANGED")
+        with self.database.transaction() as tx:
+            tx.execute("INSERT INTO protection_maintenance VALUES ('workspace','busy','rollback')")
+            tx.commit()
+        with self.assertRaises(WorkspaceError) as error:
+            retention.cleanup("workspace", "volume:1", "operation")
+        self.assertEqual(error.exception.code, "WORKSPACE_BUSY")
+        objects.directory.assert_not_called()
+        with self.database.transaction() as tx:
+            tx.execute("DELETE FROM protection_maintenance WHERE operation_id='busy'")
+            tx.commit()
+        result = retention.cleanup("workspace", "volume:1", "operation")
+        self.assertEqual(retention.cleanup("workspace", "volume:1", "operation"), result)
+        objects.prune_unreferenced.assert_called_once()
+
     def test_cleanup_failure_releases_claim_and_retries_retired_git_refs(self):
         checkpoint = "checkpoint_" + "3" * 32
         with self.database.transaction() as tx:
