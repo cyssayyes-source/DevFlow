@@ -14,7 +14,6 @@ from devflow.infrastructure.sqlite.repositories.runs import TerminalLedger
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation_dispositions import apply_dispositions, snapshot_dispositions
 from devflow.runtime.dispatch import GraphCoordinator
@@ -62,7 +61,7 @@ async def commit_terminal(scheduler: RunScheduler, store: LocalArtifactStore, *,
         raise ValueError("Graph retirement requires its actual coordinator")
     if scheduler.protection is not None:
         await asyncio.to_thread(scheduler.protection.terminal, identity.run_id)
-    database, registry = scheduler.database, SqliteArtifactRegistry(scheduler.database)
+    database, registry = scheduler.database, store.registry
     reason: Literal["RUN_CANCELLED", "RUN_FAILED"] = "RUN_CANCELLED" if outcome == "cancelled" else "RUN_FAILED"
     prefix = "CANCELLATION" if outcome == "cancelled" else "FAILURE"
     evidence = await asyncio.to_thread(store.publish_raw, identity.run_id, canonical_bytes(evidence_document))

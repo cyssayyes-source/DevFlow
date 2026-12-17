@@ -17,7 +17,6 @@ from devflow.agent.logical_model import preparation
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
@@ -60,6 +59,7 @@ class RunFailureService:
                 or not isinstance(projection_policy, ApprovalRedactionPolicy)):
             raise ValueError("Failure settlement requires the actual shared execution owners")
         self.scheduler, self.store, self.database = scheduler, store, scheduler.database
+        self.registry = store.registry
         self.coordinator, self.models, self.tools = coordinator, models, tools
         self.validation = validation or WorkspaceValidationPolicies(scheduler, store)
         if self.validation.scheduler is not scheduler or self.validation.store is not store:
@@ -152,7 +152,7 @@ class RunFailureService:
                     or current_candidate["report_ref"] != candidate["report_ref"]):
                 raise AdmissionDenied("VALIDATION_FAILURE_BASIS_CHANGED")
             self.validation.recheck_completion(tx, observation, require_passed=False)
-            SqliteArtifactRegistry(self.database).register(tx, publication, kind="run_validation_failure",
+            self.registry.register(tx, publication, kind="run_validation_failure",
                 created_at=utc_timestamp(self.scheduler.clock()))
             now = utc_timestamp(self.scheduler.clock())
             recovery.record_failure_intent(tx, identity.run_id, _VALIDATION_FAILED)
@@ -290,7 +290,7 @@ class RunFailureService:
             raise AdmissionDenied("VALIDATION_FAILURE_CAUSE_UNVERIFIED")
         try:
             artifact_ref = ArtifactRef(**reference)
-            record = SqliteArtifactRegistry(self.database).get_artifact(artifact_ref.artifact_id)
+            record = self.registry.get_artifact(artifact_ref.artifact_id)
             registered_kind = recovery.artifact_kind(tx, identity.run_id, artifact_ref.artifact_id)
             if (record is None or record.run_id != identity.run_id or record.reference != artifact_ref
                     or artifact_ref.classification != "restricted_raw" or registered_kind is None
