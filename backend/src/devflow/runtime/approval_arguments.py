@@ -10,6 +10,7 @@ from contracts.tools import validate_tool_arguments
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import approvals, runs, tool_catalog
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
@@ -35,9 +36,8 @@ class ApprovalArguments:
                 worker_id: str, call_id: str, arguments_ref: ArtifactRef, arguments: Any,
                 review: dict[str, Any], based_input_seq: int, context_revision: int) -> ApprovalArguments:
         with database.snapshot() as connection:
-            configuration = connection.execute("SELECT config_snapshot FROM run_configurations WHERE run_id=?",
-                                               (identity.run_id,)).fetchone()
-            call = connection.execute("SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            configuration = runs.configuration(connection, identity.run_id)
+            call = approvals.tool_call(connection, call_id)
         if configuration is None:
             raise AdmissionDenied("EXECUTION_IDENTITY_CONFLICT")
         config = loads(configuration["config_snapshot"])
@@ -97,7 +97,7 @@ class ApprovalArguments:
     def recheck(self, tx: SqliteUnitOfWork, run: sqlite3.Row) -> None:
         if canonical_bytes(loads(run["config_snapshot"])) != self.config:
             raise AdmissionDenied("POLICY_CHANGED")
-        call = tx.execute("SELECT * FROM tool_calls WHERE id=?", (self.call_id,)).fetchone()
+        call = approvals.tool_call(tx, self.call_id)
         if self.call is None:
             if call is not None:
                 raise AdmissionDenied("APPROVAL_CALL_MISMATCH")
@@ -108,16 +108,14 @@ class ApprovalArguments:
         config = loads(self.config)
         tool = loads(call["tool_ref"])
         entry = next((item for item in config["tools"] if item["tool"] == tool), None)
-        available = tx.execute("SELECT d.tool_ref,d.definition,a.status,a.revision FROM tool_definitions d "
-            "JOIN tool_availability a USING(tool_id,version,owner_id) WHERE d.tool_id=? AND d.version=? AND d.owner_id=?",
-            (tool["tool_id"], tool["version"], config["catalog_owner_id"])).fetchone()
+        available = tool_catalog.tool_definition(tx, tool["tool_id"], tool["version"], config["catalog_owner_id"])
         if (entry is None or available is None or loads(available["tool_ref"]) != tool
                 or canonical_bytes(loads(available["definition"])) != self.definition
                 or available["status"] != "enabled" or available["revision"] != entry["availability_revision"]):
             raise AdmissionDenied("TOOL_AVAILABILITY_CHANGED")
         request = loads(call["request"])
         source = request["source_ref"]
-        committed = tx.execute("SELECT content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-            (source["artifact_id"], run["id"])).fetchone()
-        if committed is None or tuple(committed) != (source["sha256"], source["size_bytes"], source["classification"]):
+        committed = approvals.source_artifact(tx, run["id"], source["artifact_id"])
+        if committed is None or (committed["content_hash"], committed["size"], committed["classification"]) != (
+                source["sha256"], source["size_bytes"], source["classification"]):
             raise AdmissionDenied("TOOL_SOURCE_INVALID")

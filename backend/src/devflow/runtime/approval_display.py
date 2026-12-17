@@ -12,6 +12,7 @@ from typing import Any, Literal
 from contracts.approval_display_v1 import MAX_NODES, approval_display_to_json
 from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import approvals
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded,
@@ -105,7 +106,7 @@ class ApprovalDisplayService:
         if record is None or record.run_id != run_id or record.reference != arguments_ref:
             raise ArtifactAccessDenied("No matching approval source is registered")
         with self.database.snapshot() as connection:
-            row = connection.execute("SELECT kind FROM artifacts WHERE id=?", (arguments_ref.artifact_id,)).fetchone()
+            row = approvals.source_artifact(connection, run_id, arguments_ref.artifact_id)
         if row is None or row["kind"] != "tool_arguments":
             raise ArtifactAccessDenied("Approval source must be registered tool arguments")
         content = self.reader.read_internal(arguments_ref, run_id=run_id)
@@ -173,10 +174,9 @@ class ApprovalDisplayService:
                     or not hmac.compare_digest(prepared._proof,
                         self._proof(prepared.run_id, prepared.arguments_ref, prepared._display, prepared.projection))):
                 raise ArtifactIntegrityError("Approval publication proof is invalid")
-            source = tx.execute("SELECT run_id,content_hash,size,classification,kind FROM artifacts WHERE id=?",
-                                (prepared.arguments_ref.artifact_id,)).fetchone()
             reference = prepared.arguments_ref
-            if source is None or tuple(source) != (prepared.run_id, reference.sha256, reference.size_bytes, "restricted_raw", "tool_arguments"):
+            source = approvals.source_artifact(tx, prepared.run_id, reference.artifact_id)
+            if source is None or tuple(source) != (reference.sha256, reference.size_bytes, "restricted_raw", "tool_arguments"):
                 raise ArtifactAccessDenied("Approval source registration is unavailable")
             if prepared.projection is not None:
                 self.registry.register(tx, prepared.projection, kind="approval_arguments_display", created_at=created_at)
