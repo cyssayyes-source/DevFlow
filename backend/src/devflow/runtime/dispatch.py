@@ -14,6 +14,7 @@ from typing import Any, Protocol, TypeVar, cast, runtime_checkable
 from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.context.builder import ContextError, canonical_bytes
+from devflow.infrastructure.sqlite.repositories import compaction, graph_segments, model_steps, validation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
@@ -240,10 +241,7 @@ class GraphCoordinator:
 
     def _owner_identity(self, connection: sqlite3.Connection, identity: GraphIdentity) -> None:
         self._scheduler.require_ready()
-        current = connection.execute(
-            "SELECT r.execution_epoch,r.worker_id,r.graph_thread_id,c.graph_version,c.state_schema_version "
-            "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,),
-        ).fetchone()
+        current = graph_segments.execution_identity(connection, identity.run_id)
         if current is None or tuple(current) != (
                 identity.execution_epoch, self._scheduler.worker_id, identity.graph_thread_id,
                 identity.graph_version, identity.state_schema_version):
@@ -270,8 +268,7 @@ class GraphCoordinator:
         self._bound_reader(owned)
         with self._scheduler.database.snapshot() as connection:
             self._owner_identity(connection, identity)
-            row = connection.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                                     (identity.run_id,)).fetchone()
+            row = graph_segments.latest_segment_evidence(connection, identity.run_id)
             reservation = segment.reservation
             if row is None or (row["id"], row["status"], row["execution_epoch"], row["worker_id"],
                                row["request_hash"], row["operation"]) != (
@@ -505,8 +502,7 @@ class GraphCoordinator:
             self._owner_identity(connection, expected.identity)
             self._retirement_facts(connection, expected.identity, quiescent=not state.closed,
                                    reader=asyncio.current_task())
-            row = connection.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                                     (expected.identity.run_id,)).fetchone()
+            row = graph_segments.latest_segment_evidence(connection, expected.identity.run_id)
             if (row is None or row["id"] != owned.segment.reservation.segment_id
                     or row["status"] != "settled" or row["position"] != encode_graph_document(expected).decode()
                     or row["drain"] != encode_graph_document(owned.proof).decode()):
@@ -591,8 +587,7 @@ class GraphCoordinator:
                 self._scheduler.require_ready()
                 self._scheduler.admit(tx, identity)
                 retirement = self._retirement_facts(tx, identity, quiescent=True, reader=reader)
-                row = tx.execute("SELECT id,position,drain FROM graph_segments WHERE run_id=? "
-                    "ORDER BY rowid DESC LIMIT 1", (identity.run_id,)).fetchone()
+                row = graph_segments.latest_segment_evidence(tx, identity.run_id)
                 if (row is None or row["id"] != segment_id
                         or row["position"] != encode_graph_document(expected).decode()
                         or row["drain"] != encode_graph_document(owned.proof).decode()
@@ -668,8 +663,7 @@ class GraphCoordinator:
         with self._scheduler.database.transaction() as tx:
             self._scheduler.require_ready()
             self._scheduler.admit(tx, identity)
-            segment = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1",
-                                 (identity.run_id,)).fetchone()
+            segment = graph_segments.latest_segment_evidence(tx, identity.run_id)
             command = {"expected": loads(encode_graph_document(facts.origin))}
             if (segment is None or segment["id"] != owned.segment.reservation.segment_id
                     or segment["operation"] != "advance" or segment["status"] != "settled"
@@ -678,8 +672,7 @@ class GraphCoordinator:
                                                                  "request": command})
                     or segment["position"] != encode_graph_document(expected).decode()):
                 raise AdmissionDenied("GRAPH_ROLE_PREPARATION_CHANGED")
-            role = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
-                              (facts.request.request_id, identity.run_id)).fetchone()
+            role = compaction.role_request(tx, identity.run_id, facts.request.request_id)
             if role is None or (
                     role["identity"], role["origin"], role["role"], role["purpose_ref"],
                     role["plan_step_id"], role["based_input_seq"], role["context_revision"]) != (
@@ -687,12 +680,10 @@ class GraphCoordinator:
                     facts.request.role, facts.trigger_ref, facts.step_id, facts.applied_input_seq, facts.context_revision
                     ) or facts.request.purpose_ref != facts.trigger_ref:
                 raise AdmissionDenied("GRAPH_ROLE_REQUEST_MISMATCH")
-            run = tx.execute("SELECT received_input_seq,applied_input_seq,context_revision FROM runs WHERE id=?",
-                             (identity.run_id,)).fetchone()
+            run = validation.input_state(tx, identity.run_id)
             if run is None or tuple(run) != (facts.applied_input_seq, facts.applied_input_seq, facts.context_revision):
                 raise AdmissionDenied("GRAPH_ROLE_CONTEXT_CHANGED")
-            if tx.execute("SELECT 1 FROM model_steps WHERE run_id=? AND request_id=?",
-                          (identity.run_id, facts.request.request_id)).fetchone():
+            if model_steps.has_request(tx, identity.run_id, facts.request.request_id):
                 raise AdmissionDenied("GRAPH_ROLE_MODEL_ALREADY_PREPARED")
         return owned, facts
 
@@ -884,7 +875,7 @@ class GraphCoordinator:
                 reservation = owned.reservation
                 if owned.failure_code != "CONTEXT_LIMIT_EXCEEDED" or owned.driver_key is None:
                     continue
-                row = tx.execute("SELECT * FROM graph_segments WHERE id=?", (reservation.segment_id,)).fetchone()
+                row = graph_segments.read_segment_evidence(tx, reservation.segment_id)
                 if row is not None and row["status"] == "unknown" and (
                     row["run_id"], row["execution_epoch"], row["worker_id"], row["request_hash"], row["operation"]
                 ) == (identity.run_id, identity.execution_epoch, self._scheduler.worker_id,
@@ -908,16 +899,13 @@ class GraphCoordinator:
                             or not self._verified(owned.proof, identity) for owned in state.drivers.values()):
             raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
         self._scheduler.lease.require_held()
-        current = tx.execute(
-            "SELECT r.execution_epoch,r.worker_id,r.graph_thread_id,c.graph_version,c.state_schema_version "
-            "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,),
-        ).fetchone()
+        current = graph_segments.execution_identity(tx, identity.run_id)
         if current is None or tuple(current) != (
             identity.execution_epoch, self._scheduler.worker_id, identity.graph_thread_id,
             identity.graph_version, identity.state_schema_version,
         ):
             raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
-        rows = tx.execute("SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid", (identity.run_id,)).fetchall()
+        rows = graph_segments.history(tx, identity.run_id)
         if len(rows) != len(state.segments):
             raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
         facts = []
@@ -985,11 +973,11 @@ class GraphCoordinator:
         for segment in facts["segments"]:
             if segment.get("status") != "unknown":
                 continue
-            tx.execute("INSERT INTO graph_terminal_retirements "
-                "(segment_id,run_id,execution_epoch,worker_id,request_hash,evidence_ref,result_message_id,proof,recorded_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?)", (segment["segment_id"], identity.run_id, identity.execution_epoch,
-                facts["worker_id"], segment["request_hash"], evidence_ref, result_message_id,
-                json.dumps(segment, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False), now))
+            graph_segments.record_retirement(
+                tx, segment["segment_id"], identity.run_id, identity.execution_epoch, facts["worker_id"],
+                segment["request_hash"], evidence_ref, result_message_id,
+                json.dumps(segment, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False), now,
+            )
 
     def _retain_cleanup(self, task: asyncio.Task[Any]) -> None:
         self._cleanup.add(task)

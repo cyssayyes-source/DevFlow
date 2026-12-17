@@ -100,6 +100,7 @@ class ApplicationLayeringTests(unittest.TestCase):
     def test_migrated_services_delegate_sql_to_repositories(self):
         runtime = SOURCE_ROOT / "runtime"
         services = (
+            "approval_arguments", "approval_display", "dispatch",
             "role_candidates", "validation_records", "validation_requirements",
             "agent_ledger", "agent_sources", "replay_sources", "sources", "sources_v2", "cancellation", "queued_cancellation", "run_authorization",
             "run_authorization_service", "run_creation_intents", "scheduler", "termination",

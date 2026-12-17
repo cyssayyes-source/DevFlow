@@ -289,6 +289,8 @@ files = [
     "backend/src/devflow/runtime/native_agent_catalog.py",
     "backend/src/devflow/runtime/native_patch_catalog.py",
     "backend/src/devflow/runtime/approval_display.py",
+    "backend/src/devflow/runtime/approval_arguments.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/approvals.py",
     "backend/src/devflow/runtime/agent_ledger.py",
     "backend/src/devflow/runtime/role_candidates.py",
     "backend/src/devflow/runtime/processes.py",

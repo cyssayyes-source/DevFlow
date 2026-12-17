@@ -124,13 +124,13 @@ def unsettled_segments(tx: SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-def read_segment_evidence(tx: SqliteUnitOfWork, segment_id: str) -> sqlite3.Row | None:
+def read_segment_evidence(tx: sqlite3.Connection | SqliteUnitOfWork, segment_id: str) -> sqlite3.Row | None:
     """Read the persisted request and result required to verify historical evidence."""
     row: sqlite3.Row | None = tx.execute("SELECT * FROM graph_segments WHERE id=?", (segment_id,)).fetchone()
     return row
 
 
-def latest_segment_evidence(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+def latest_segment_evidence(tx: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute(
         "SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (run_id,)
     ).fetchone()
@@ -140,3 +140,39 @@ def latest_segment_evidence(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | 
 def latest_segment_id(tx: SqliteUnitOfWork, run_id: str) -> str | None:
     row = tx.execute("SELECT id FROM graph_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (run_id,)).fetchone()
     return None if row is None else str(row["id"])
+
+
+def execution_identity(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = reader.execute(
+        "SELECT r.execution_epoch,r.worker_id,r.graph_thread_id,c.graph_version,c.state_schema_version "
+        "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
+        (run_id,),
+    ).fetchone()
+    return row
+
+
+def history(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> list[sqlite3.Row]:
+    rows: list[sqlite3.Row] = reader.execute(
+        "SELECT * FROM graph_segments WHERE run_id=? ORDER BY rowid", (run_id,)
+    ).fetchall()
+    return rows
+
+
+def record_retirement(
+    tx: SqliteUnitOfWork,
+    segment_id: str,
+    run_id: str,
+    execution_epoch: int,
+    worker_id: str,
+    request_hash: str,
+    evidence_ref: str,
+    result_message_id: str,
+    proof: str,
+    now: str,
+) -> None:
+    tx.execute(
+        "INSERT INTO graph_terminal_retirements "
+        "(segment_id,run_id,execution_epoch,worker_id,request_hash,evidence_ref,result_message_id,proof,recorded_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        (segment_id, run_id, execution_epoch, worker_id, request_hash, evidence_ref, result_message_id, proof, now),
+    )
