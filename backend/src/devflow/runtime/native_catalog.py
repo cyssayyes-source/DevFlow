@@ -13,6 +13,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import CatalogArtifactManagement
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
+from devflow.infrastructure.sqlite.repositories import tool_catalog
 from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
 from devflow.application.common.errors import StorageError
 from devflow.tools.types import ArtifactRef, SchemaRef, ToolCatalogSnapshot, ToolDefinition, ToolRef
@@ -114,14 +115,12 @@ class _NativeCatalogArtifacts:
     def _publish(self, value: Any, created_at: str) -> ArtifactRef:
         content = canonical_bytes(value)
         sha256 = hashlib.sha256(content).hexdigest()
-        query = ("SELECT * FROM catalog_artifacts WHERE owner_id=? AND content_hash=? AND size=? "
-                 "AND classification='restricted_raw' ORDER BY id LIMIT 1")
-        parameters = (self._owner_id, sha256, len(content))
-        row = self._database.read_one(query, parameters)
+        with self._database.snapshot() as reader:
+            row = tool_catalog.artifact_by_content(reader, self._owner_id, sha256, len(content))
         if row is None:
             prepared = self._management.prepare(content)
             with self._database.transaction() as transaction:
-                row = transaction.execute(query, parameters).fetchone()
+                row = tool_catalog.artifact_by_content(transaction, self._owner_id, sha256, len(content))
                 reference = (self._management.register(transaction, prepared, created_at=created_at)
                              if row is None else self._reference(row))
                 transaction.commit()

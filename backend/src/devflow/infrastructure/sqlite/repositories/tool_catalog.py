@@ -10,6 +10,19 @@ def catalog_artifact(tx: sqlite3.Connection | SqliteUnitOfWork, artifact_id: str
     return cast(sqlite3.Row | None, tx.execute("SELECT * FROM catalog_artifacts WHERE id=?", (artifact_id,)).fetchone())
 
 
+def artifact_by_content(
+    tx: sqlite3.Connection | SqliteUnitOfWork, owner_id: str, content_hash: str, size: int,
+) -> sqlite3.Row | None:
+    return cast(
+        sqlite3.Row | None,
+        tx.execute(
+            "SELECT * FROM catalog_artifacts WHERE owner_id=? AND content_hash=? AND size=? "
+            "AND classification='restricted_raw' ORDER BY id LIMIT 1",
+            (owner_id, content_hash, size),
+        ).fetchone(),
+    )
+
+
 def tool_definition(
     tx: sqlite3.Connection | SqliteUnitOfWork, tool_id: str, version: int, owner_id: str
 ) -> sqlite3.Row | None:
