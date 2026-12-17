@@ -28,7 +28,7 @@ from devflow.runtime.activity import RunActivityService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.execution_shutdown import ExecutionShutdown
-from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
+from devflow.infrastructure.sqlite.repositories import capture as capture_repository
 from devflow.runtime.lifecycle_gate import LifecycleHold
 from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
@@ -221,19 +221,14 @@ class RuntimeCapture:
                 raise AdmissionDenied("CAPTURE_WATCHER_BINDING_REQUIRED")
             watchers[owner.identity.run_id] = owner
         with self.database.snapshot() as connection:
-            if (connection.execute("SELECT 1 FROM tool_calls WHERE status IN ('started','unknown') "
-                    "OR reservation_id IS NOT NULL AND status='planned' LIMIT 1").fetchone()
-                    or connection.execute("SELECT 1 FROM model_attempts a LEFT JOIN model_retirements r "
-                        "ON r.id=a.local_retirement_ref WHERE a.status IN ('reserved','requesting') "
-                        "OR r.attempt_id IS NULL OR r.attempt_id!=a.id OR r.execution_epoch!=a.execution_epoch "
-                        "OR r.worker_id!=a.worker_id OR r.request_task_done!=1 OR r.provider_closed!=1 LIMIT 1").fetchone()
-                    or connection.execute("SELECT 1 FROM (" + UNRETIRED_GRAPH_SEGMENTS + ") LIMIT 1").fetchone()):
+            if (capture_repository.has_unsettled_tools(connection)
+                    or capture_repository.has_unsettled_models(connection)
+                    or capture_repository.has_unretired_segments(connection)):
                 raise AdmissionDenied("CAPTURE_UNSETTLED_HISTORY")
-            rows = connection.execute("SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
-                "LEFT JOIN run_configurations c ON c.run_id=r.id ORDER BY r.id LIMIT 1025").fetchall()
+            rows = capture_repository.runs(connection, 1025)
             if len(rows) > 1024:
                 raise AdmissionDenied("CAPTURE_RUN_LIMIT")
-            claimed = {row[0] for row in connection.execute("SELECT run_id FROM workspace_claims")}
+            claimed = capture_repository.claimed_run_ids(connection)
             required = set()
             for row in rows:
                 if row["status"] in _TERMINAL:
@@ -241,8 +236,7 @@ class RuntimeCapture:
                         raise AdmissionDenied("CAPTURE_TERMINAL_CLAIM")
                     continue
                 if row["execution_epoch"] == 0 and row["status"] == "queued" and row["id"] not in claimed:
-                    if any(connection.execute(f"SELECT 1 FROM {table} WHERE run_id=? LIMIT 1", (row["id"],)).fetchone()
-                           for table in ("graph_segments", "model_attempts", "tool_calls", "active_time_intervals")):
+                    if capture_repository.has_history(connection, row["id"]):
                         raise AdmissionDenied("CAPTURE_UNOWNED_HISTORY")
                     continue
                 owner = watchers.get(row["id"])
