@@ -26,7 +26,6 @@ from devflow.infrastructure.sqlite.repositories import agent_plans, model_steps,
 from devflow.infrastructure.sqlite.repositories import agent_ledger as ledger
 from devflow.application.context.loop import pending_event, require_replay
 from devflow.application.context.plans import require_next_plan, semantic_evidence
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import AcceptanceEvidence, ObservationProgress, PlanSnapshot, PreparedModelStep
 from devflow.context.ports import Role
@@ -78,7 +77,7 @@ class AgentLedger:
             raise TypeError("Question comparison verifier must be callable")
         self.scheduler, self.store = scheduler, store
         self.database = scheduler.database
-        self.artifacts = SqliteArtifactRegistry(self.database)
+        self.artifacts = store.registry
         self._current, self._sources, self._decisions = current_basis, source_check, decision_check
         self._acceptances = acceptance_check
         self._tool_progress = tool_progress_check
