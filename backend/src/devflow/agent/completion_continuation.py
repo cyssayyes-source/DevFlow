@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict
 from importlib.metadata import version
 import json
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import UUID, uuid5
 
 from langgraph.checkpoint.base import CheckpointTuple
@@ -78,7 +78,7 @@ async def _root(driver: DurableGraphAdapter, snapshot: StateSnapshot) -> Checkpo
             or snapshot.tasks[0].name != snapshot.next[0] or snapshot.tasks[0].state is not None
             or snapshot.tasks[0].error is not None or snapshot.tasks[0].interrupts):
         raise GraphConflict("Continuation requires its exact serial root checkpoint")
-    return record
+    return cast(CheckpointTuple, record)
 
 
 async def _parent(driver: DurableGraphAdapter, record: CheckpointTuple) -> tuple[StateSnapshot, CheckpointTuple]:

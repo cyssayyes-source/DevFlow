@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict
 from importlib.metadata import version
 import json
-from typing import Any
+from typing import Any, cast
 
 from langgraph.checkpoint.base import CheckpointTuple
 from langchain_core.runnables import RunnableConfig
@@ -104,7 +104,7 @@ async def _record(driver: DurableGraphAdapter, snapshot: StateSnapshot, *, compl
               if not key.startswith("branch:")}
     if _plain(values) != _plain(snapshot.values):
         raise GraphConflict("Consumed interrupt snapshot differs from stored state")
-    return record
+    return cast(CheckpointTuple, record)
 
 
 def _transition(before: CheckpointTuple, after: CheckpointTuple) -> None:

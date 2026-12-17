@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import hashlib
-from typing import Any
+from typing import Any, cast
 
 from langgraph.graph import START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from devflow.agent.decisions import (
     AcceptStep, ContinueStep, DecisionError, FinalReport,
@@ -632,7 +633,7 @@ def _compile_run_graph(
     graph.add_edge("completion_boundary", "completion_gate")
     graph.add_edge("completion_gate", "input_sync")
     return graph.compile(
-        checkpointer=saver, name="RunGraph",
+        checkpointer=cast(BaseCheckpointSaver[Any], saver), name="RunGraph",
         interrupt_before=["input_sync", "prepare_role", "dispatch_decision", "completion_gate"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["compaction_route", "compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []) + (["successor_limit"] if successor_runtime is not None else []) + (["fallback_limit"] if fallback_runtime is not None else []),
         # The limit self-loop is an inert boundary even under accidental advance.
         interrupt_after=["initialize", "dispatch_decision", "record_observation", "control_boundary", "completion_boundary"] + (["loop_limit_gate"] if logical_runtime is not None else []) + (["prepare_role"] if stop_after_role else []) + (["compaction_ready", "compaction_result", "compaction_limit"] if compaction_runtime is not None else []) + (["successor_limit"] if successor_runtime is not None else []) + (["fallback_limit"] if fallback_runtime is not None else []),

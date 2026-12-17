@@ -13,7 +13,6 @@ from devflow.tools.native_types import NativeObservation
 from devflow.tools.readonly import ReadOnlyLimits
 from devflow.tools.validation import canonical_bytes
 from devflow.skills.loader import SkillLoadError
-from devflow.skills.loader import LocalSkillLoader
 
 
 class SkillToolObservation:
@@ -47,7 +46,7 @@ class SkillToolObservation:
             if descriptor is None:
                 raise WorkspaceError("SKILL_NOT_FOUND", "Skill is not in this Run's frozen catalog.")
             workspace_id = self._workspace_id()
-            def current_source(source_id: str) -> LocalSkillLoader | None:
+            def current_source(source_id: str) -> Any | None:
                 return self.sources.skill_sources.loader_for(source_id, workspace_id=workspace_id)
             try:
                 if "resource_path" not in arguments:

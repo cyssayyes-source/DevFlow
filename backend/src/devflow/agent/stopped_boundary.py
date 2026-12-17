@@ -1,7 +1,7 @@
 """Inspect actual checkpoint ancestry without invoking a graph node."""
 
 from dataclasses import asdict
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from langgraph.checkpoint.base import CheckpointTuple
 from langgraph.types import Interrupt, StateSnapshot
@@ -38,7 +38,7 @@ async def _stored(driver: DurableGraphAdapter, snapshot: StateSnapshot, *, compl
         if (consumed is None or not isinstance(snapshot.tasks[0].state, StateSnapshot)
                 or snapshot.interrupts != (consumed,) or snapshot.tasks[0].interrupts != (consumed,)):
             raise GraphConflict("Boundary interrupt lacks its original consumption proof")
-    return stored
+    return cast(CheckpointTuple, stored)
 
 
 async def _unstarted_child(driver: DurableGraphAdapter, snapshot: StateSnapshot,

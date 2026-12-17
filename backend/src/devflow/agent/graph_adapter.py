@@ -13,7 +13,7 @@ import json
 import math
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal, TypeVar, cast
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
@@ -72,7 +72,7 @@ class DurableGraphAdapter:
     def __init__(self, graph: CompiledStateGraph[Any, Any, Any, Any], saver: CheckpointSaver, identity: GraphIdentity, *, recursion_limit: int = 64) -> None:
         if type(recursion_limit) is not int or recursion_limit < 1:
             raise ValueError("Invalid recursion limit")
-        if graph.checkpointer is not saver:
+        if cast(Any, graph.checkpointer) is not saver:
             raise ValueError("Graph must use the tracked checkpoint store")
         resolved_retry = "model_retry_resolution" in graph.channels
         controlled = "controlled_run_protocol" in graph.channels
@@ -126,7 +126,7 @@ class DurableGraphAdapter:
     def checkpoint_store_binding(self) -> CheckpointStoreBinding:
         """Read the original store identity without inspecting checkpoint payloads."""
         saver = self._original_saver
-        if (self.saver is not saver or self.graph.checkpointer is not saver
+        if (self.saver is not saver or cast(Any, self.graph.checkpointer) is not saver
                 or CheckpointStoreBinding(saver.store_path, saver.store_instance_id) != self._store_binding):
             raise GraphConflict("Graph checkpoint store binding changed")
         saver.require_open()
