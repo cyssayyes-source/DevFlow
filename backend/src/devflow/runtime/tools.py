@@ -138,6 +138,10 @@ class ReadOnlyToolGateway:
     def document(self, prepared: PreparedToolCall) -> dict[str, Any]:
         return self._preflight.open(prepared)
 
+    def _document(self, prepared: PreparedToolCall) -> dict[str, Any]:
+        """Compatibility alias for existing trusted runtime integrations."""
+        return self.document(prepared)
+
     def observation_binding(self, tool: ToolRef) -> ObservationBinding | None:
         """Expose only the immutable observation metadata needed by the tool cycle."""
         if self._observations is None or not self._observations.accepts(tool):
