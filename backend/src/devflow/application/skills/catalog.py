@@ -1,6 +1,7 @@
 """Limits and source validation for immutable Run skill catalogs."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from devflow.application.common.errors import AdmissionDenied
 from devflow.skills.models import SkillCatalog
@@ -30,3 +31,19 @@ def validate_catalog(content: bytes, validate_snapshot: Callable[[SkillCatalog],
     except ValueError as error:
         raise AdmissionDenied("SKILL_CATALOG_CORRUPT") from error
     return catalog
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogBinding:
+    workspace_id: str
+    artifact_id: str
+    content_hash: str
+    artifact_kind: str | None
+    artifact_hash: str | None
+
+    def verified_id(self, workspace_id: str, *, loading: bool = False) -> str:
+        if self.workspace_id != workspace_id:
+            raise AdmissionDenied("SKILL_CATALOG_UNAVAILABLE" if loading else "CONTEXT_IDENTITY_CONFLICT")
+        if self.artifact_kind != SKILL_CATALOG_KIND or self.artifact_hash != self.content_hash:
+            raise AdmissionDenied("SKILL_CATALOG_CORRUPT")
+        return self.artifact_id

@@ -107,14 +107,7 @@ class AgentSourceService(GenericContextSourceService):
                     if existing is None:
                         raise AdmissionDenied("SKILL_CATALOG_CORRUPT")
                 tx.commit()
-        if existing["workspace_id"] != run["workspace_id"]:
-            raise AdmissionDenied("CONTEXT_IDENTITY_CONFLICT")
-        # Reacquire through the shared source ledger, which binds the immutable
-        # artifact to this Run and performs ordinary source-version checks.
-        artifact_id = existing["artifact_id"]
-        row = skill_catalogs.published_artifact(self.database, identity.run_id, artifact_id)
-        if row is None or row["content_hash"] != existing["content_hash"]:
-            raise AdmissionDenied("SKILL_CATALOG_CORRUPT")
+        artifact_id = existing.verified_id(run["workspace_id"])
         source = self.acquire(identity.run_id, artifact_id, kind="artifact", server_now=server_now)
         validate_catalog(source.content, lambda snapshot: self.skill_sources.validate_snapshot(
             snapshot, workspace_id=run["workspace_id"],
@@ -127,12 +120,10 @@ class AgentSourceService(GenericContextSourceService):
             run = self._run(tx, identity.run_id)
             self._identity(run, identity)
             row = skill_catalogs.for_run(tx, identity.run_id)
-            if row is None or row["workspace_id"] != run["workspace_id"]:
+            if row is None:
                 raise AdmissionDenied("SKILL_CATALOG_UNAVAILABLE")
-            artifact = skill_catalogs.artifact(tx, identity.run_id, row["artifact_id"])
-            if artifact is None or artifact["kind"] != SKILL_CATALOG_KIND or artifact["content_hash"] != row["content_hash"]:
-                raise AdmissionDenied("SKILL_CATALOG_CORRUPT")
-            reference = self._reference(tx, row["artifact_id"], identity.run_id, "restricted_raw")
+            artifact_id = row.verified_id(run["workspace_id"], loading=True)
+            reference = self._reference(tx, artifact_id, identity.run_id, "restricted_raw")
             run_workspace = run["workspace_id"]
         content = self.artifacts.read_internal(reference, run_id=identity.run_id)
         return validate_catalog(content, lambda snapshot: self.skill_sources.validate_snapshot(
@@ -145,7 +136,8 @@ class AgentSourceService(GenericContextSourceService):
             return
         rows = skill_catalogs.matching_sources(tx, run["id"], source_ids)
         for row in rows:
-            reference = self._reference(tx, row["artifact_id"], run["id"], "restricted_raw")
+            artifact_id = row.verified_id(run["workspace_id"])
+            reference = self._reference(tx, artifact_id, run["id"], "restricted_raw")
             content = self.artifacts.read_internal(reference, run_id=run["id"])
             validate_catalog(content, lambda snapshot: self.skill_sources.validate_snapshot(
                 snapshot, workspace_id=run["workspace_id"],
