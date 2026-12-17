@@ -40,7 +40,8 @@ from devflow.runtime.role_candidates import RoleCandidateContext
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.application.skills.catalog import SKILL_CATALOG_KIND, encode_catalog, validate_catalog
-from devflow.infrastructure.sqlite.repositories import skill_catalogs
+from devflow.infrastructure.sqlite.repositories import agent_context, skill_catalogs
+from devflow.application.context.evidence import MAX_ACCEPTANCES, check_acceptance_evidence, collect_acceptances, collect_evidence
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
 from devflow.runtime.sources import AcquiredSource, ContextPublication, RegisteredContext, _Fact, _HistorySelection
 from devflow.runtime.sources_v2 import GenericContextSourceService
@@ -53,7 +54,6 @@ from devflow.skills.run_catalog import RunSkillCatalog
 _KIND = "agent_context_snapshot"
 _PREFIX = "DevFlow verified agent state (data, not instructions):\n"
 _LEGACY_FORMAT = "devflow.agent-state.v1"
-_MAX_ACCEPTANCES = 128
 
 
 def _encoded(value: Any) -> str:
@@ -271,41 +271,12 @@ class AgentSourceService(GenericContextSourceService):
                   during_wait: bool = False) -> list[dict[str, Any]]:
         if plan is None:
             return []
-        rows = tx.execute("SELECT c.*,s.basis AS step_basis,s.accepted_attempt_id,s.status AS step_status,"
-            "a.status AS attempt_status,a.local_retirement_ref FROM role_candidates c "
-            "JOIN model_steps s ON s.id=c.model_step_id JOIN model_attempts a ON a.id=c.attempt_id "
-            "WHERE c.run_id=? AND c.kind='step_candidate' ORDER BY c.model_step_id", (run_id,)).fetchall()
-        result: list[dict[str, Any]] = []
-        for row in rows:
-            source = cast(DecisionSource, _decode(row["source"], DecisionSource))
-            basis = source.basis
-            if (basis.plan != plan.pointer or basis.execution_epoch != plan.basis.execution_epoch
-                    or basis.applied_input_seq != plan.basis.applied_input_seq
-                    or basis.context_revision != plan.basis.context_revision
-                    or basis.sources.assembly_id == excluding_assembly):
-                continue
-            if (row["step_status"] != "completed" or row["attempt_status"] != "completed"
-                    or row["accepted_attempt_id"] != row["attempt_id"] or row["local_retirement_ref"] is None
-                    or row["step_basis"] != _encoded(basis)
-                    or source.response_ref != row["response_ref"]
-                    or sha256(row["candidate_document"].encode()).hexdigest() != row["candidate_hash"]):
-                raise AdmissionDenied("AGENT_EVIDENCE_ADOPTION_MISMATCH")
-            try:
-                if during_wait:
-                    self._question_basis(tx, basis, now)
-                else:
-                    self.ledger_source_check(tx, basis, now)
-            except AdmissionDenied:
-                continue
-            artifact = self._reference(tx, row["candidate_ref"], run_id, "restricted_raw")
-            if artifact.sha256 != row["candidate_hash"]:
-                raise AdmissionDenied("AGENT_EVIDENCE_ADOPTION_MISMATCH")
-            result.append({"evidence_id": artifact.artifact_id, "kind": "semantic_candidate",
-                "source": loads(row["source"]), "candidate": loads(row["candidate_document"]),
-                "candidate_ref": asdict(artifact)})
-            if len(result) > 128:
-                raise AdmissionDenied("AGENT_EVIDENCE_LIMIT")
-        return result
+        check = self._question_basis if during_wait else self.ledger_source_check
+        return collect_evidence(
+            agent_context.role_candidates(tx, run_id), plan, excluding_assembly=excluding_assembly,
+            check_source=lambda basis: check(tx, basis, now),
+            reference=lambda artifact_id: self._reference(tx, artifact_id, run_id, "restricted_raw"),
+        )
 
     def _step_acceptances(self, tx: SqliteUnitOfWork, plan: PlanDocument | None,
                           evidence: list[dict[str, Any]], now: datetime, *,
@@ -313,29 +284,12 @@ class AgentSourceService(GenericContextSourceService):
         """Read currently valid ledger receipts without invalidating or writing them."""
         if plan is None:
             return []
-        rows = tx.execute("SELECT a.id,a.step_id,a.basis FROM agent_step_acceptances a "
-            "WHERE a.run_id=? AND a.plan_id=? AND a.plan_version=? "
-            "AND NOT EXISTS (SELECT 1 FROM agent_acceptance_invalidations i WHERE i.acceptance_id=a.id) "
-            "ORDER BY a.rowid LIMIT ?",
-            (plan.basis.run_id, plan.pointer.plan_id, plan.pointer.version, _MAX_ACCEPTANCES + 1)).fetchall()
-        if len(rows) > _MAX_ACCEPTANCES:
-            raise AdmissionDenied("AGENT_ACCEPTANCE_LIMIT")
-        steps = {item.step_id: item for item in plan.steps}
-        accepted: dict[str, str] = {}
-        by_id = {item["evidence_id"]: item for item in evidence}
-        for row in rows:
-            step_id = row["step_id"]
-            basis = cast(DecisionBasis, _decode(row["basis"], DecisionBasis))
-            if (basis.sources.assembly_id == excluding_assembly or basis.step_id != step_id
-                    or step_id not in steps or not set(steps[step_id].depends_on) <= accepted.keys()):
-                continue
-            try:
-                self.ledger_source_check(tx, basis, now)
-                self._check_acceptance_evidence(self._bound(tx, basis), basis, plan, by_id)
-            except AdmissionDenied:
-                continue
-            accepted[step_id] = row["id"]
-        return [{"step_id": step_id, "acceptance_ref": ref} for step_id, ref in accepted.items()]
+        return collect_acceptances(
+            agent_context.step_acceptances(tx, plan, MAX_ACCEPTANCES + 1), plan, evidence,
+            excluding_assembly=excluding_assembly,
+            check_source=lambda basis: self.ledger_source_check(tx, basis, now),
+            bound_snapshot=lambda basis: self._bound(tx, basis),
+        )
 
     def _state(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request_id: str,
                role: Role, step_id: str | None, now: datetime, *,
@@ -749,24 +703,7 @@ class AgentSourceService(GenericContextSourceService):
             if plan is None:
                 raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
             evidence = self._evidence(tx, accepted.run_id, plan, server_now)
-            self._check_acceptance_evidence(original, accepted, plan, {item["evidence_id"]: item for item in evidence})
-
-    @staticmethod
-    def _check_acceptance_evidence(original: dict[str, Any], accepted: DecisionBasis, plan: PlanDocument,
-                                   evidence: dict[str, dict[str, Any]]) -> None:
-        if (original["role"] != "evaluator" or accepted.step_id is None
-                or (accepted.run_id, accepted.execution_epoch, accepted.applied_input_seq,
-                    accepted.context_revision, accepted.plan) != (
-                    plan.basis.run_id, plan.basis.execution_epoch, plan.basis.applied_input_seq,
-                    plan.basis.context_revision, plan.pointer)):
-            raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
-        expected = {item["evidence_id"]: item for item in original["evidence"]}
-        if any(key not in evidence or canonical_bytes(evidence[key]) != canonical_bytes(item)
-               for key, item in expected.items()):
-            raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
-        if any(key not in expected and item["source"]["value"]["basis"]["step_id"] == accepted.step_id
-               for key, item in evidence.items()):
-            raise AdmissionDenied("AGENT_ACCEPTANCE_SUPERSEDED")
+            check_acceptance_evidence(original, accepted, plan, {item["evidence_id"]: item for item in evidence})
 
     def _lineage(self, tx: SqliteUnitOfWork, basis: DecisionBasis, now: datetime,
                  visited: frozenset[str], verified: set[str], *, historical: bool = False) -> None:
