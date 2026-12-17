@@ -40,6 +40,7 @@ from devflow.application.common.errors import IdempotencyConflict
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
+from devflow.infrastructure.sqlite.repositories import agent_ledger, role_candidates as candidates
 from devflow.runtime.compaction_fallback_authority import fallback_for_step, require_fallback_preparation
 from devflow.tools.validation import canonical_bytes
 
@@ -168,13 +169,12 @@ class RoleCandidateService:
 
     def _identity(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
-        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version FROM runs r "
-            "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
+        row = agent_ledger.run_identity(tx, identity.run_id)
         if row is None or (row["execution_epoch"], row["worker_id"], row["graph_thread_id"],
                 row["graph_version"], row["state_schema_version"]) != (identity.execution_epoch,
                 self.scheduler.worker_id, identity.graph_thread_id, identity.graph_version, identity.state_schema_version):
             raise AdmissionDenied("ROLE_IDENTITY_CONFLICT")
-        return cast(sqlite3.Row, row)
+        return row
 
     def _adoption(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step_id: str, *,
                   original_context: RoleCandidateContext | None = None) -> _Adoption:
@@ -182,16 +182,7 @@ class RoleCandidateService:
         if original_context is None:
             self.scheduler.require_ready()
             self.scheduler.admit(tx, identity)
-        row = tx.execute(
-            "SELECT s.*,a.request AS attempt_request,a.status AS attempt_status,"
-            "a.response_ref AS attempt_response,a.result,a.execution_epoch AS attempt_epoch,"
-            "a.attempt_no AS attempt_no,a.request_id AS attempt_request_id,"
-            "a.worker_id AS attempt_worker,a.local_finished_at,r.id AS retirement_ref,"
-            "r.execution_epoch AS retirement_epoch,r.worker_id AS retirement_worker,"
-            "r.request_task_done,r.provider_closed FROM model_steps s "
-            "JOIN model_attempts a ON a.id=s.accepted_attempt_id "
-            "LEFT JOIN model_retirements r ON r.id=a.local_retirement_ref AND r.attempt_id=a.id "
-            "WHERE s.id=? AND s.run_id=?", (step_id, identity.run_id)).fetchone()
+        row = candidates.adoption(tx, identity.run_id, step_id)
         if (row is None or row["status"] != "completed" or row["attempt_status"] != "completed"
                 or row["response_ref"] != row["attempt_response"] or row["retirement_ref"] is None
                 or row["local_finished_at"] is None or row["request_task_done"] != 1 or row["provider_closed"] != 1
@@ -264,15 +255,15 @@ class RoleCandidateService:
     @staticmethod
     def _registered_artifact(tx: SqliteUnitOfWork, run_id: str, reference: ArtifactRef,
                              *, kind: str | None = None) -> None:
-        row = tx.execute("SELECT run_id,content_hash,size,classification,kind FROM artifacts WHERE id=?",
-                         (reference.artifact_id,)).fetchone()
-        if (row is None or tuple(row)[:4] != (run_id, reference.sha256, reference.size_bytes, "restricted_raw")
+        row = candidates.artifact(tx, reference.artifact_id)
+        if (row is None or (row["run_id"], row["content_hash"], row["size"], row["classification"])
+                != (run_id, reference.sha256, reference.size_bytes, "restricted_raw")
                 or reference.classification != "restricted_raw" or (kind is not None and row["kind"] != kind)):
             raise AdmissionDenied("ROLE_ARTIFACT_BINDING_MISMATCH")
 
     @staticmethod
     def _record(tx: SqliteUnitOfWork, artifact_id: str) -> ArtifactRecord:
-        row = tx.execute("SELECT * FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+        row = candidates.artifact(tx, artifact_id)
         if row is None or row["classification"] != "restricted_raw":
             raise AdmissionDenied("ROLE_ARTIFACT_BINDING_MISMATCH")
         return ArtifactRecord(row["run_id"], ArtifactRef(row["id"], row["content_hash"], row["size"], "restricted_raw"))
@@ -324,7 +315,7 @@ class RoleCandidateService:
         if outcome.kind != "accepted":
             raise AdmissionDenied("ROLE_MODEL_ADOPTION_REQUIRED")
         with self.database.transaction() as tx:
-            prior = tx.execute("SELECT * FROM role_candidates WHERE model_step_id=?", (outcome.model_step_id,)).fetchone()
+            prior = candidates.find(tx, outcome.model_step_id)
             if prior is not None:
                 saved = self._original(tx, identity, prior)
                 self._outcome(outcome, saved.source)
@@ -383,7 +374,7 @@ class RoleCandidateService:
         candidate = self._record(tx, row["candidate_ref"])
         self._publication(candidate, identity.run_id, content)
         self._registered_artifact(tx, identity.run_id, candidate.reference, kind="role_candidate")
-        group_row = tx.execute("SELECT * FROM role_tool_groups WHERE model_step_id=?", (row["model_step_id"],)).fetchone()
+        group_row = candidates.group_for_step(tx, row["model_step_id"])
         group_record = None if group_row is None else self._record(tx, group_row["group_ref"])
         group_content = None if group_row is None else group_row["document"].encode()
         if (output.kind == "tool_calls") != (group_record is not None):
@@ -395,7 +386,7 @@ class RoleCandidateService:
                 raise AdmissionDenied("ROLE_TOOL_MAPPING_MISMATCH")
             self._publication(group_record, identity.run_id, group_content)
             self._registered_artifact(tx, identity.run_id, group_record.reference, kind="role_tool_group")
-            mapping_rows = tx.execute("SELECT * FROM role_tool_mappings WHERE group_ref=? ORDER BY ordinal", (group.group_ref,)).fetchall()
+            mapping_rows = candidates.mappings(tx, group.group_ref)
             originals = loads(expected)["calls"]
             if len(mapping_rows) != len(originals):
                 raise AdmissionDenied("ROLE_TOOL_MAPPING_MISMATCH")
@@ -424,7 +415,7 @@ class RoleCandidateService:
             if (adopted.digest != prepared.adoption_hash or adopted.context.encoded() != prepared.trusted_context
                     or adopted.source != prepared.source):
                 raise AdmissionDenied("ROLE_CANDIDATE_BINDING_MISMATCH")
-            prior = tx.execute("SELECT * FROM role_candidates WHERE model_step_id=?", (prepared.source.model_step_id,)).fetchone()
+            prior = candidates.find(tx, prepared.source.model_step_id)
             if prior is not None:
                 saved = self._stored(tx, identity, adopted, prior)
                 if saved.output.content != prepared.output.content:
@@ -434,20 +425,24 @@ class RoleCandidateService:
             self.registry.register(tx, prepared.candidate, kind="role_candidate", created_at=stamp)
             if prepared.group is not None:
                 self.registry.register(tx, prepared.group, kind="role_tool_group", created_at=stamp)
-            tx.execute("INSERT INTO role_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-                prepared.source.model_step_id, identity.run_id, prepared.source.attempt_id, prepared.source.response_ref,
-                prepared.output.role, prepared.output.kind, encode_agent_document(prepared.source).decode(),
-                prepared.trusted_context.decode(), prepared.adoption_hash, prepared.candidate.reference.artifact_id,
-                prepared.output.sha256, prepared.output.content.decode(), prepared.decision_document.decode(), stamp))
+            candidates.insert(
+                tx, identity.run_id, prepared.source, role=prepared.output.role, kind=prepared.output.kind,
+                source_document=encode_agent_document(prepared.source).decode(),
+                context=prepared.trusted_context.decode(), adoption_hash=prepared.adoption_hash,
+                candidate_ref=prepared.candidate.reference.artifact_id, candidate_hash=prepared.output.sha256,
+                content=prepared.output.content.decode(), decision=prepared.decision_document.decode(), stamp=stamp,
+            )
             if prepared.group is not None and prepared.group_document is not None:
                 group_ref = prepared.group.reference.artifact_id
-                tx.execute("INSERT INTO role_tool_groups VALUES (?,?,?,?,?)", (group_ref,
-                    prepared.source.model_step_id, prepared.source.attempt_id, identity.run_id, prepared.group_document.decode()))
+                candidates.insert_group(tx, identity.run_id, prepared.source, group_ref,
+                                        prepared.group_document.decode())
                 for call in loads(prepared.group_document)["calls"]:
-                    tx.execute("INSERT INTO role_tool_mappings VALUES (?,?,?,?,?,?,?,?,?)", (
-                        call["call_id"], group_ref, prepared.source.model_step_id, prepared.source.attempt_id,
-                        identity.run_id, call["ordinal"], call["provider_call_id"], call["provider_name"], canonical_bytes(call).decode()))
-            row = tx.execute("SELECT * FROM role_candidates WHERE model_step_id=?", (prepared.source.model_step_id,)).fetchone()
+                    candidates.insert_mapping(
+                        tx, identity.run_id, prepared.source, group_ref, call_id=call["call_id"],
+                        ordinal=call["ordinal"], provider_call_id=call["provider_call_id"],
+                        provider_name=call["provider_name"], document=canonical_bytes(call).decode(),
+                    )
+            row = candidates.find(tx, prepared.source.model_step_id)
             assert row is not None
             verified = self._stored(tx, identity, adopted, row)
             return cast(RoleDecision, decode_agent_document(verified.decision_document))
@@ -458,7 +453,7 @@ class RoleCandidateService:
     def load_role_decision_sync(self, identity: GraphIdentity, outcome: ModelOutcome) -> RoleDecision:
         """Synchronously prepare and register one already-settled role response."""
         with self.database.transaction() as tx:
-            prior = tx.execute("SELECT * FROM role_candidates WHERE model_step_id=?", (outcome.model_step_id,)).fetchone()
+            prior = candidates.find(tx, outcome.model_step_id)
             if prior is not None:
                 saved = self._original(tx, identity, prior)
                 self._outcome(outcome, saved.source)
@@ -472,7 +467,7 @@ class RoleCandidateService:
     def decision_check(self, tx: SqliteUnitOfWork, identity: GraphIdentity, decision: RoleDecision) -> None:
         with tx._operation():
             adopted = self._adoption(tx, identity, decision.source.model_step_id)
-            row = tx.execute("SELECT * FROM role_candidates WHERE model_step_id=?", (decision.source.model_step_id,)).fetchone()
+            row = candidates.find(tx, decision.source.model_step_id)
             if row is None:
                 raise AdmissionDenied("ROLE_REGISTERED_CANDIDATE_REQUIRED")
             prepared = self._stored(tx, identity, adopted, row)
@@ -482,8 +477,7 @@ class RoleCandidateService:
     def question_content(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                          decision: QuestionProposal) -> dict[str, Any]:
         """Read the registered proposal without granting fresh publication authority."""
-        row = tx.execute("SELECT * FROM role_candidates WHERE model_step_id=?",
-                         (decision.source.model_step_id,)).fetchone()
+        row = candidates.find(tx, decision.source.model_step_id)
         if row is None or row["kind"] != "ask_question":
             raise AdmissionDenied("ROLE_REGISTERED_CANDIDATE_REQUIRED")
         prepared = self._original(tx, identity, row)
@@ -521,8 +515,7 @@ class RoleCandidateService:
 
     def _group_mappings(self, tx: SqliteUnitOfWork, identity: GraphIdentity, group: ToolGroup, *,
                         current: bool) -> tuple[ToolCallMapping, ...]:
-        row = tx.execute("SELECT c.* FROM role_candidates c JOIN role_tool_groups g ON g.model_step_id=c.model_step_id "
-                         "WHERE g.group_ref=? AND g.run_id=?", (group.group_ref, identity.run_id)).fetchone()
+        row = candidates.for_group(tx, identity.run_id, group.group_ref)
         if row is None:
             raise AdmissionDenied("ROLE_REGISTERED_GROUP_REQUIRED")
         if current:
@@ -539,10 +532,9 @@ class RoleCandidateService:
 
     async def load_tool_group(self, identity: GraphIdentity, group_ref: str) -> ToolGroup:
         with self.database.transaction() as tx:
-            row = tx.execute("SELECT document FROM role_tool_groups WHERE group_ref=? AND run_id=?",
-                             (group_ref, identity.run_id)).fetchone()
-            if row is None:
+            document = candidates.group_document(tx, identity.run_id, group_ref)
+            if document is None:
                 raise AdmissionDenied("ROLE_REGISTERED_GROUP_REQUIRED")
-            group = ToolGroup(group_ref, tuple(call["call_id"] for call in loads(row["document"])["calls"]))
+            group = ToolGroup(group_ref, tuple(call["call_id"] for call in loads(document)["calls"]))
             self.original_group(tx, identity, group)
             return group
