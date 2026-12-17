@@ -21,6 +21,8 @@ from devflow.context.compaction_formal import FORMAT as FORMAL_FACT_FORMAT
 from devflow.context.documents import decode_context_document as decode_context_v1
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import agent_context, compaction
+from devflow.application.context.compaction import POLICY_ID, selection_command, selection_response
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
@@ -36,7 +38,6 @@ from devflow.runtime.sources import RegisteredContext
 
 
 _CORRUPT = "COMPACTION_MODEL_REQUEST_CORRUPT"
-_POLICY = "formal-history-source-selection.v1"
 _T = TypeVar("_T")
 
 
@@ -112,8 +113,7 @@ def _summary_dispatch(original: FrozenModelDispatchSpec, exposure: ArtifactRef) 
 
 def _reference(tx: SqliteUnitOfWork, run_id: str, value: Any) -> ArtifactRef:
     ref = ArtifactRef(**value)
-    row = tx.execute("SELECT id,content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-                     (ref.artifact_id, run_id)).fetchone()
+    row = agent_context.artifact_reference(tx, run_id, ref.artifact_id)
     _require(row is not None)
     assert row is not None
     _same(list(row), [ref.artifact_id, ref.sha256, ref.size_bytes, ref.classification])
@@ -123,8 +123,7 @@ def _reference(tx: SqliteUnitOfWork, run_id: str, value: Any) -> ArtifactRef:
 def _registered(tx: SqliteUnitOfWork, row: sqlite3.Row) -> RegisteredContext:
     refs = []
     for key in ("input", "manifest", "assembly", "exposure"):
-        artifact = tx.execute("SELECT id,content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?",
-                              (row[key + "_ref"], row["run_id"])).fetchone()
+        artifact = agent_context.artifact_reference(tx, row["run_id"], row[key + "_ref"])
         _require(artifact is not None)
         assert artifact is not None
         ref = ArtifactRef(*artifact)
@@ -231,9 +230,7 @@ def _material(tx: SqliteUnitOfWork, selection: CompactionSourceSelection,
 
 def _original_selection(tx: SqliteUnitOfWork, selection: CompactionSourceSelection,
                         assembly: sqlite3.Row) -> None:
-    run = tx.execute("SELECT r.workspace_id,r.session_id,c.config_hash,c.config_snapshot "
-        "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
-        (selection.identity.run_id,)).fetchone()
+    run = compaction.original_run(tx, selection.identity.run_id)
     _require(run is not None)
     assert run is not None
     _same(list(run)[:3], [selection.workspace_id, selection.session_id, selection.config_hash])
@@ -255,10 +252,8 @@ def _original_selection(tx: SqliteUnitOfWork, selection: CompactionSourceSelecti
 def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, original: ModelRoleRequest,
           row: sqlite3.Row) -> CompactionRecord:
     binding = _object(row["binding"], row["binding_hash"])
-    context_row = tx.execute("SELECT * FROM compaction_contexts WHERE assembly_id=? AND run_id=?",
-                             (row["id"], identity.run_id)).fetchone()
-    role = tx.execute("SELECT * FROM agent_role_requests WHERE id=? AND run_id=?",
-                      (original.request_id, identity.run_id)).fetchone()
+    context_row = compaction.summary_context(tx, identity.run_id, row["id"])
+    role = compaction.role_request(tx, identity.run_id, original.request_id)
     _require(context_row is not None and role is not None)
     assert context_row is not None and role is not None
     context_binding = _object(context_row["binding"], context_row["binding_hash"])
@@ -270,28 +265,22 @@ def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, original: ModelRoleRequ
              and selection.basis.run_id == identity.run_id
              and selection.basis.execution_epoch == identity.execution_epoch
              and row["id"] != original.request_id)
-    _require(tx.execute("SELECT 1 FROM compaction_contexts WHERE assembly_id=?",
-                        (original.request_id,)).fetchone() is None)
-    original_assembly = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                                   (original.request_id, identity.run_id)).fetchone()
-    original_basis = tx.execute("SELECT basis FROM agent_context_bindings WHERE assembly_id=? AND run_id=?",
-                               (original.request_id, identity.run_id)).fetchone()
-    assembly = tx.execute("SELECT * FROM generic_context_assemblies WHERE assembly_id=? AND run_id=?",
-                          (row["id"], identity.run_id)).fetchone()
+    _require(not compaction.has_context_id(tx, original.request_id))
+    original_assembly = compaction.context_assembly(tx, identity.run_id, original.request_id)
+    original_basis = agent_context.binding(tx, identity.run_id, original.request_id)
+    assembly = compaction.context_assembly(tx, identity.run_id, row["id"])
     _require(original_assembly is not None and original_basis is not None and assembly is not None)
     assert original_assembly is not None and original_basis is not None and assembly is not None
-    _require(original_basis[0] == encode_agent_document(selection.basis).decode())
+    _require(original_basis["basis"] == encode_agent_document(selection.basis).decode())
     registered_original, registered = _registered(tx, original_assembly), _registered(tx, assembly)
     _original_selection(tx, selection, original_assembly)
     _same(asdict(registered_original), {"run_id": identity.run_id, "guard": asdict(selection.basis.sources),
         **{key: asdict(getattr(selection, key)) for key in ("input_ref", "manifest_ref", "assembly_ref", "exposure_ref")}})
-    command = {"identity": asdict(identity), "request": asdict(original),
-               "unit_ids": [unit.unit_id for unit in selection.units], "policy_id": _POLICY}
-    _require(selection.policy_id == _POLICY and selection.selection_id == "selection_" + sha256(canonical_bytes(command)).hexdigest())
-    selected = {"format": "devflow.compaction-source-selection.v1", "selection": asdict(selection)}
-    selection_hash = sha256(canonical_bytes(selected)).hexdigest()
-    _same(_receipt(tx, "compaction_selection:" + identity.run_id, original.request_id, command),
-          {"sha256": selection_hash, **selected})
+    command = selection_command(identity, original, tuple(unit.unit_id for unit in selection.units))
+    _require(selection.policy_id == POLICY_ID
+             and selection.selection_id == "selection_" + sha256(canonical_bytes(command)).hexdigest())
+    selection_hash, selection_receipt = selection_response(selection)
+    _same(_receipt(tx, "compaction_selection:" + identity.run_id, original.request_id, command), selection_receipt)
     _require(context_binding["selection_sha256"] == selection_hash)
     material_hash = _material(tx, selection, context_binding, selection_hash)
     _require(row["id"] == "compaction_" + sha256(canonical_bytes([asdict(identity), asdict(original), material_hash])).hexdigest())
@@ -303,8 +292,7 @@ def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, original: ModelRoleRequ
     _require(set(seed) == {"instruction_ref", "exposure_ref"})
     instruction = _reference(tx, identity.run_id, seed["instruction_ref"])
     exposure = _reference(tx, identity.run_id, seed["exposure_ref"])
-    exposure_row = tx.execute("SELECT * FROM context_tool_exposures WHERE exposure_id=? AND run_id=?",
-                              (exposure.artifact_id, identity.run_id)).fetchone()
+    exposure_row = agent_context.tool_exposure(tx, identity.run_id, exposure.artifact_id)
     _require(exposure_row is not None)
     assert exposure_row is not None
     exposure_document = decode_context_v1("ModelToolExposure", exposure_row["exposure"].encode())
@@ -382,8 +370,7 @@ def load_compaction_record(tx: SqliteUnitOfWork, identity: GraphIdentity,
         encode_graph_document(identity)
         encode_agent_document(original_request)
         _require(original_request.role in {"planner", "actor", "evaluator", "reporter"})
-        row = tx.execute("SELECT * FROM compaction_model_requests WHERE run_id=? AND task_request_id=?",
-                         (identity.run_id, original_request.request_id)).fetchone()
+        row = compaction.summary_for_task(tx, identity.run_id, original_request.request_id)
         return None if row is None else _load(tx, identity, original_request, row)
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as error:
         raise StorageError(_CORRUPT) from error
@@ -396,12 +383,10 @@ def require_compaction_record(tx: SqliteUnitOfWork, identity: GraphIdentity,
         encode_graph_document(identity)
         encode_agent_document(summary_request)
         _require(summary_request.role == "compactor")
-        row = tx.execute("SELECT * FROM compaction_model_requests WHERE id=? AND run_id=?",
-                         (summary_request.request_id, identity.run_id)).fetchone()
+        row = compaction.summary_request(tx, identity.run_id, summary_request.request_id)
         _require(row is not None)
         assert row is not None
-        role = tx.execute("SELECT role,purpose_ref FROM agent_role_requests WHERE id=? AND run_id=?",
-                          (row["task_request_id"], identity.run_id)).fetchone()
+        role = compaction.role_request(tx, identity.run_id, row["task_request_id"])
         _require(role is not None)
         assert role is not None
         record = _load(tx, identity, ModelRoleRequest(row["task_request_id"], role["role"], role["purpose_ref"]), row)

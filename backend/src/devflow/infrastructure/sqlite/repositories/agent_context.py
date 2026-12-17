@@ -185,3 +185,17 @@ def assembly_role(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> sqlite
         (assembly_id, run_id),
     ).fetchone()
     return assembly
+
+
+def artifact_reference(tx: SqliteUnitOfWork, run_id: str, artifact_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT id,content_hash,size,classification FROM artifacts WHERE id=? AND run_id=?", (artifact_id, run_id)
+    ).fetchone()
+    return row
+
+
+def tool_exposure(tx: SqliteUnitOfWork, run_id: str, exposure_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM context_tool_exposures WHERE exposure_id=? AND run_id=?", (exposure_id, run_id)
+    ).fetchone()
+    return row

@@ -90,3 +90,37 @@ def successor_binding(tx: SqliteUnitOfWork, run_id: str, successor_id: str) -> s
         "SELECT binding FROM compaction_successors WHERE id=? AND run_id=?", (successor_id, run_id)
     ).fetchone()
     return row
+
+
+def original_run(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT r.workspace_id,r.session_id,c.config_hash,c.config_snapshot "
+        "FROM runs r JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?",
+        (run_id,),
+    ).fetchone()
+    return row
+
+
+def summary_context(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM compaction_contexts WHERE assembly_id=? AND run_id=?", (assembly_id, run_id)
+    ).fetchone()
+    return row
+
+
+def summary_for_task(tx: SqliteUnitOfWork, run_id: str, task_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM compaction_model_requests WHERE run_id=? AND task_request_id=?", (run_id, task_id)
+    ).fetchone()
+    return row
+
+
+def summary_request(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM compaction_model_requests WHERE id=? AND run_id=?", (request_id, run_id)
+    ).fetchone()
+    return row
+
+
+def has_context_id(tx: SqliteUnitOfWork, assembly_id: str) -> bool:
+    return tx.execute("SELECT 1 FROM compaction_contexts WHERE assembly_id=?", (assembly_id,)).fetchone() is not None
