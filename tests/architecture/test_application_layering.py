@@ -97,8 +97,12 @@ class ApplicationLayeringTests(unittest.TestCase):
                         violations.append(f"{source.relative_to(root)}:{node.lineno}: {module}")
         self.assertEqual(violations, [])
 
-    def test_migrated_run_services_delegate_sql_to_repositories(self):
-        services = ("unstarted_cancellation", "unstarted_recovery", "termination", "queued_cancellation", "scheduler", "cancellation", "run_creation_intents", "run_authorization", "run_authorization_service")
+    def test_migrated_services_delegate_sql_to_repositories(self):
+        services = (
+            "cancellation", "compaction_selection", "queued_cancellation", "run_authorization",
+            "run_authorization_service", "run_creation_intents", "scheduler", "termination",
+            "unstarted_cancellation", "unstarted_recovery",
+        )
         for name in services:
             source = SOURCE_ROOT / "runtime" / f"{name}.py"
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))

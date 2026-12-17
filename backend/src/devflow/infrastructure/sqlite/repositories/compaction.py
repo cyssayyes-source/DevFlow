@@ -1,0 +1,41 @@
+"""Business SQLite reads for formal-history compaction."""
+
+import sqlite3
+
+from devflow.infrastructure.sqlite import SqliteUnitOfWork
+
+
+def role_request(tx: SqliteUnitOfWork, run_id: str, request_id: str) -> sqlite3.Row | None:
+    role: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM agent_role_requests WHERE run_id=? AND id=?", (run_id, request_id)
+    ).fetchone()
+    return role
+
+
+def has_unsettled_history(tx: SqliteUnitOfWork, run_id: str) -> bool:
+    return bool(
+        tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? AND status<>'settled' LIMIT 1", (run_id,)).fetchone()
+        or tx.execute(
+            "SELECT 1 FROM model_attempts a LEFT JOIN model_retirements r "
+            "ON r.id=a.local_retirement_ref WHERE a.run_id=? AND (a.status IN ('reserved','requesting') "
+            "OR r.attempt_id IS NULL OR r.attempt_id<>a.id OR r.execution_epoch<>a.execution_epoch "
+            "OR r.worker_id<>a.worker_id OR r.request_task_done<>1 OR r.provider_closed<>1) LIMIT 1",
+            (run_id,),
+        ).fetchone()
+        or tx.execute(
+            "SELECT 1 FROM tool_calls WHERE run_id=? AND (status IN ('planned','started','unknown')) LIMIT 1", (run_id,)
+        ).fetchone()
+        or tx.execute(
+            "SELECT 1 FROM role_tool_groups g LEFT JOIN tool_group_results r "
+            "ON r.group_ref=g.group_ref AND r.run_id=g.run_id WHERE g.run_id=? "
+            "AND r.group_ref IS NULL LIMIT 1",
+            (run_id,),
+        ).fetchone()
+    )
+
+
+def context_assembly(tx: SqliteUnitOfWork, run_id: str, assembly_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM generic_context_assemblies WHERE run_id=? AND assembly_id=?", (run_id, assembly_id)
+    ).fetchone()
+    return row

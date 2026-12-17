@@ -16,7 +16,9 @@ from typing import Any, TYPE_CHECKING
 from contracts.validation import loads, validate
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents_v2 import decode_context_document, validate_prepared_context
+from devflow.application.context.compaction import contiguous_indices
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import compaction
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactIntegrityError
@@ -116,8 +118,7 @@ class CompactionSelectionService:
         self.scheduler.admit(tx, identity)
         run = self.sources._run(tx, identity.run_id)
         self.sources._identity(run, identity)
-        role = tx.execute("SELECT * FROM agent_role_requests WHERE run_id=? AND id=?",
-                          (identity.run_id, request.request_id)).fetchone()
+        role = compaction.role_request(tx, identity.run_id, request.request_id)
         if role is None or (role["role"], role["purpose_ref"], role["identity"]) != (
                 request.role, request.purpose_ref, canonical_bytes(asdict(identity)).decode()):
             raise AdmissionDenied("COMPACTION_ROLE_REQUEST_MISMATCH")
@@ -125,18 +126,7 @@ class CompactionSelectionService:
             raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
         # A receipt is only a source observation; even so, unfinished original
         # work must not be mistaken for an eligible historical boundary.
-        if (tx.execute("SELECT 1 FROM graph_segments WHERE run_id=? AND status<>'settled' LIMIT 1",
-                       (identity.run_id,)).fetchone()
-                or tx.execute("SELECT 1 FROM model_attempts a LEFT JOIN model_retirements r "
-                    "ON r.id=a.local_retirement_ref WHERE a.run_id=? AND (a.status IN ('reserved','requesting') "
-                    "OR r.attempt_id IS NULL OR r.attempt_id<>a.id OR r.execution_epoch<>a.execution_epoch "
-                    "OR r.worker_id<>a.worker_id OR r.request_task_done<>1 OR r.provider_closed<>1) LIMIT 1",
-                    (identity.run_id,)).fetchone()
-                or tx.execute("SELECT 1 FROM tool_calls WHERE run_id=? AND "
-                    "(status IN ('planned','started','unknown')) LIMIT 1", (identity.run_id,)).fetchone()
-                or tx.execute("SELECT 1 FROM role_tool_groups g LEFT JOIN tool_group_results r "
-                    "ON r.group_ref=g.group_ref AND r.run_id=g.run_id WHERE g.run_id=? "
-                    "AND r.group_ref IS NULL LIMIT 1", (identity.run_id,)).fetchone()):
+        if compaction.has_unsettled_history(tx, identity.run_id):
             raise AdmissionDenied("COMPACTION_UNSETTLED_HISTORY")
         return run
 
@@ -167,8 +157,7 @@ class CompactionSelectionService:
                          command: dict[str, Any], now: datetime
                          ) -> tuple[CompactionSourceSelection, dict[str, Any], tuple[AcquiredSource, ...]]:
         basis = self.sources.basis_for(tx, request.request_id, identity)
-        row = tx.execute("SELECT * FROM generic_context_assemblies WHERE run_id=? AND assembly_id=?",
-                         (identity.run_id, request.request_id)).fetchone()
+        row = compaction.context_assembly(tx, identity.run_id, request.request_id)
         if row is None:
             raise AdmissionDenied("COMPACTION_CONTEXT_REQUIRED")
         registered = self.sources._registered(tx, row)
@@ -176,10 +165,7 @@ class CompactionSelectionService:
         if (manifest["role"] != request.role or manifest["context"] != loads(row["context"])
                 or row["identity"] != canonical_bytes(asdict(identity)).decode()):
             raise StorageError(_CORRUPT)
-        indices = [index for index, unit in enumerate(manifest["units"]) if unit["unit_id"] in unit_ids]
-        if (len(indices) != len(unit_ids) or indices != list(range(indices[0], indices[0] + len(indices)))
-                or tuple(manifest["units"][index]["unit_id"] for index in indices) != unit_ids):
-            raise AdmissionDenied("COMPACTION_CONTIGUOUS_UNITS_REQUIRED")
+        indices = contiguous_indices(manifest["units"], unit_ids)
         units, acquired, total = [], [], 0
         seen = set()
         for index in indices:

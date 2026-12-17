@@ -289,6 +289,7 @@ files = [
     "backend/src/devflow/infrastructure/sqlite/repositories/skill_catalogs.py",
     "backend/src/devflow/application/context",
     "backend/src/devflow/infrastructure/sqlite/repositories/agent_context.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/compaction.py",
     "backend/src/devflow/runtime/agent_sources.py",
     "backend/src/devflow/runtime/finalization.py",
     "backend/src/devflow/runtime/cancellation.py",
