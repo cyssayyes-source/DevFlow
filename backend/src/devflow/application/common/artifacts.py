@@ -7,7 +7,7 @@ from devflow.application.common.errors import ArtifactError
 
 from dataclasses import dataclass
 import re
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
 
 
 
@@ -87,6 +87,11 @@ class ArtifactRegistrar(Protocol):
     def register(
         self, transaction: Any, record: ArtifactRecord, *, kind: str, created_at: str,
     ) -> ArtifactRecord: ...
+
+
+@runtime_checkable
+class ArtifactRegistryStore(ArtifactRegistry, ArtifactRegistrar, Protocol):
+    """Combined read and transaction-scoped registration capability."""
 
 
 @dataclass(frozen=True, slots=True)

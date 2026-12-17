@@ -10,6 +10,7 @@ from pathlib import Path
 import stat
 import secrets
 import tempfile
+from typing import cast
 from uuid import uuid4
 
 from devflow.infrastructure.write_barrier import storage_write_barrier
@@ -17,7 +18,7 @@ from devflow.application.common.errors import ArtifactError
 
 from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactClassification, ArtifactIntegrityError,
-    ArtifactLimitExceeded, ArtifactRecord, ArtifactRef, ArtifactRegistry,
+    ArtifactLimitExceeded, ArtifactRecord, ArtifactRef, ArtifactRegistry, ArtifactRegistryStore,
     CatalogArtifactPublication, CatalogArtifactRecord, CatalogArtifactRegistry,
     validate_artifact_id,
 )
@@ -78,9 +79,9 @@ class LocalArtifactStore:
             raise ArtifactIntegrityError("Artifact root is unavailable") from error
 
     @property
-    def registry(self) -> ArtifactRegistry:
+    def registry(self) -> ArtifactRegistryStore:
         """Committed registration capability used for composition checks."""
-        return self._registry
+        return cast(ArtifactRegistryStore, self._registry)
 
     @property
     def root(self) -> Path:

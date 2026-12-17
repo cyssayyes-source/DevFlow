@@ -13,10 +13,9 @@ from contracts.approval_display_v1 import MAX_NODES, approval_display_to_json
 from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import approvals
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded,
-    ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader,
+    ArtifactRecord, ArtifactRef, ArtifactRegistryStore, ArtifactWriter, InternalArtifactReader,
 )
 from devflow.tools.validation import canonical_bytes
 
@@ -84,7 +83,10 @@ class ApprovalDisplayService:
         if not isinstance(policy, ApprovalRedactionPolicy):
             raise TypeError("Trusted approval redaction policy is required")
         self.database, self.reader, self.writer, self.policy = database, reader, writer, policy
-        self.registry = SqliteArtifactRegistry(database)
+        registry = getattr(reader, "registry", None)
+        if not isinstance(registry, ArtifactRegistryStore):
+            raise ValueError("Approval display requires the original artifact registry capability")
+        self.registry = registry
         self._issuer, self._key = object(), secrets.token_bytes(32)
 
     def _proof(self, run_id: str, arguments_ref: ArtifactRef, display: bytes,

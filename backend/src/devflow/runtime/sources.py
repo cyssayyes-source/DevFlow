@@ -21,14 +21,13 @@ from devflow.context.documents import (
 )
 from devflow.context.documents_v2 import decode_historical_result
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
-from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.repositories import agent_context as agent_context_repository
 from devflow.infrastructure.sqlite.repositories import context_sources as context_sources_repository
 from devflow.infrastructure.sqlite.repositories import model_steps as model_steps_repository
 from devflow.infrastructure.sqlite.repositories import runs as runs_repository
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import (
-    ArtifactClassification, ArtifactRecord, ArtifactRef, ArtifactWriter, InternalArtifactReader,
+    ArtifactClassification, ArtifactRecord, ArtifactRef, ArtifactRegistryStore, ArtifactWriter, InternalArtifactReader,
 )
 from devflow.context.ports import ContextUnit, PreparedContext, SourceGuard, SourceVersion
 from devflow.context.historical import HistoricalRunResult
@@ -124,7 +123,10 @@ class ContextSourceService:
     def __init__(self, database: SqliteDatabase, artifacts: InternalArtifactReader,
                  writer: ArtifactWriter) -> None:
         self.database, self.artifacts, self.writer = database, artifacts, writer
-        self.registry = SqliteArtifactRegistry(database)
+        registry = getattr(artifacts, "registry", None)
+        if not isinstance(registry, ArtifactRegistryStore):
+            raise ValueError("Context sources require the original artifact registry capability")
+        self.registry = registry
         self._issuer, self._key = object(), secrets.token_bytes(32)
 
     @staticmethod
