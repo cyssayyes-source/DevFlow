@@ -100,7 +100,7 @@ class ApplicationLayeringTests(unittest.TestCase):
     def test_migrated_services_delegate_sql_to_repositories(self):
         runtime = SOURCE_ROOT / "runtime"
         services = (
-            "approval_arguments", "approval_display", "dispatch", "workspace_validation", "tools",
+            "approval_arguments", "approval_display", "dispatch", "workspace_validation", "tools", "processes",
             "role_candidates", "validation_records", "validation_requirements", "validation_applicability",
             "agent_runtime", "agent_ledger", "agent_sources", "replay_sources", "sources", "sources_v2", "cancellation", "queued_cancellation", "run_authorization",
             "run_authorization_service", "run_creation_intents", "scheduler", "termination",
@@ -115,8 +115,8 @@ class ApplicationLayeringTests(unittest.TestCase):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                 and node.func.attr in {"execute", "executemany", "executescript"}
                 and not (
-                    source.stem == "tools"
-                    and ast.unparse(node.func) in {"executor.execute", "self._process.execute"}
+                    (source.stem == "tools" and ast.unparse(node.func) in {"executor.execute", "self._process.execute"})
+                    or (source.stem == "processes" and ast.unparse(node.func) == "self.process.execute")
                 )
             ]
             with self.subTest(service=source.stem):

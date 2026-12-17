@@ -15,7 +15,7 @@ from uuid import uuid4
 from contracts.execution_v2 import execution_from_wire, execution_to_wire
 from contracts.tools import validate_tool_arguments
 from devflow.application.approvals.consume import require_consumed
-from devflow.infrastructure.sqlite.repositories import approvals
+from devflow.infrastructure.sqlite.repositories import approvals, processes, tools, validation
 from contracts.validation import loads, validate
 from devflow.application.tool_execution.boundary import protected_workspace_write
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -141,7 +141,7 @@ class ProcessJournal:
                 raise AdmissionDenied("VALIDATION_CAPABILITY_UNAVAILABLE")
             request["validation_request_hash"] = digest(validation_request["document"])
         with self.database.snapshot() as connection:
-            prior = connection.execute("SELECT request FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+            prior = tools.tool_call(connection, call_id)
         if prior is not None:
             stored = loads(prior["request"])
             if {key: value for key, value in stored.items() if key != "process_manifest"} != request:
@@ -184,9 +184,9 @@ class ProcessJournal:
 
     def register_plan(self, tx: SqliteUnitOfWork, doc: dict[str, Any]) -> None:
         request, manifest = doc["request"], doc["process_manifest"]
-        prior = tx.execute("SELECT manifest_hash FROM process_plans WHERE call_id=?", (request["call_id"],)).fetchone()
+        prior = processes.manifest_hash(tx, request["call_id"])
         if prior is not None:
-            if prior[0] != request["process_manifest"]["sha256"]:
+            if prior != request["process_manifest"]["sha256"]:
                 raise IdempotencyConflict("Process plan changed")
             if self.validation is not None:
                 self.validation.register_request(tx, doc)
@@ -194,10 +194,11 @@ class ProcessJournal:
         publication = doc["process_publication"]
         record = ArtifactRecord(publication["run_id"], ArtifactRef(**publication["reference"]))
         self.registry.register(tx, record, kind="process_manifest", created_at=utc_timestamp(self.scheduler.clock()))
-        tx.execute("INSERT INTO process_plans VALUES (?,?,?,?,?,?,?,?,?,?)", (
-            request["call_id"], request["identity"]["run_id"], record.reference.artifact_id, record.reference.sha256,
+        processes.insert_plan(
+            tx, request["call_id"], request["identity"]["run_id"], record.reference.artifact_id, record.reference.sha256,
             manifest["spec"]["reservation_id"], canonical_bytes(manifest["spec"]).decode(), manifest["spec_digest"],
-            canonical_bytes(manifest["workspace"]).decode(), manifest["environment_digest"], utc_timestamp(self.scheduler.clock())))
+            canonical_bytes(manifest["workspace"]).decode(), manifest["environment_digest"], utc_timestamp(self.scheduler.clock()),
+        )
         if self.validation is not None:
             self.validation.register_request(tx, doc)
 
@@ -218,8 +219,7 @@ class ProcessJournal:
 
     def _published_preparation(self, reference: str) -> bool:
         with self.database.snapshot() as connection:
-            return connection.execute("SELECT 1 FROM process_plans WHERE "
-                "json_extract(workspace,'$.execution_workspace_ref')=?", (reference,)).fetchone() is not None
+            return processes.published(connection, reference)
 
     def discard_unpublished(self, doc: dict[str, Any]) -> None:
         """Release only this exact local preparation before durable ownership."""
@@ -240,8 +240,7 @@ class ProcessJournal:
     def stage_approval(self, human: HumanWaitService, display: ApprovalDisplayService, identity: GraphIdentity,
                        call_id: str, *, request_id: str, expires_at: str | None = None) -> WaitRequest:
         with self.database.snapshot() as connection:
-            row = connection.execute("SELECT c.*,p.spec,p.workspace,p.environment_digest,p.spec_digest FROM tool_calls c "
-                "JOIN process_plans p ON p.call_id=c.id WHERE c.id=?", (call_id,)).fetchone()
+            row = processes.approval_basis(connection, call_id)
         if row is None or row["status"] != "planned" or loads(row["request"])["identity"] != asdict(identity):
             raise AdmissionDenied("PROCESS_PLAN_REQUIRED")
         arguments = self.registry.get_artifact(row["arguments_artifact_id"])
@@ -297,16 +296,9 @@ class ProcessJournal:
             with self.database.snapshot() as connection:
                 if self.validation is not None and not self.validation.verify_reservation(connection, reservation):
                     return False
-                if self.validation is None and connection.execute(
-                    "SELECT 1 FROM validation_requests WHERE call_id=?", (reservation.call_id,)
-                ).fetchone() is not None:
+                if self.validation is None and validation.request_document(connection, reservation.call_id) is not None:
                     return False
-                row = connection.execute("SELECT c.*,p.spec,p.spec_digest,p.environment_digest,p.workspace,"
-                    "r.execution_epoch AS current_epoch,r.worker_id AS current_worker,r.status AS run_status,"
-                    "r.cancel_requested_at,r.stop_reason,k.execution_policy_digest AS current_policy "
-                    "FROM tool_calls c JOIN process_plans p ON p.call_id=c.id JOIN process_authorizations a ON a.call_id=c.id "
-                    "JOIN runs r ON r.id=c.run_id JOIN run_configurations k ON k.run_id=c.run_id "
-                    "JOIN workspace_claims w ON w.run_id=r.id AND w.workspace_id=r.workspace_id WHERE c.id=?", (reservation.call_id,)).fetchone()
+                row = processes.dispatch_basis(connection, reservation.call_id)
                 if row is not None:
                     read_run_limits(connection, reservation.run_id).require_time(self.scheduler.clock())
             if row is None:
@@ -389,10 +381,12 @@ class ProcessJournal:
         facts = doc.get("process_result")
         if facts is None:
             return
-        tx.execute("INSERT INTO process_results VALUES (?,?,?,?,?,?,?,?)", (doc["request"]["call_id"],
-            facts["evidence"]["artifact_id"], facts["stdout"]["artifact_id"], facts["stderr"]["artifact_id"],
+        processes.insert_result(
+            tx, doc["request"]["call_id"], facts["evidence"]["artifact_id"], facts["stdout"]["artifact_id"],
+            facts["stderr"]["artifact_id"],
             None if facts["observation"] is None else canonical_bytes(facts["observation"]).decode(),
-            facts["outcome"], int(facts["disposed"]), facts["observed_at"]))
+            facts["outcome"], facts["disposed"], facts["observed_at"],
+        )
 
     def abandon_preparation(self, doc: dict[str, Any]) -> None:
         """Release an unstarted local workspace, never infer an external outcome."""
@@ -407,9 +401,7 @@ class ProcessJournal:
     def release_unstarted(self, identity: GraphIdentity, call_id: str) -> None:
         """Idempotent post-commit cleanup for denied or superseded planned calls."""
         with self.database.snapshot() as connection:
-            row = connection.execute("SELECT c.request,c.status,c.reservation_id,p.workspace FROM tool_calls c "
-                "JOIN process_plans p ON p.call_id=c.id WHERE c.id=? AND c.run_id=?",
-                (call_id, identity.run_id)).fetchone()
+            row = processes.cleanup_basis(connection, call_id, identity.run_id)
         if (row is None or loads(row["request"])["identity"] != asdict(identity)
                 or row["status"] not in {"denied", "cancelled"} or row["reservation_id"] is not None):
             raise AdmissionDenied("PROCESS_NOT_STARTED_UNVERIFIED")
