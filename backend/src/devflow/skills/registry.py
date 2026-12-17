@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import Literal, cast
 
 from devflow.application.skills.management import SkillSourceManagement
+from devflow.application.skills.ports import SkillCatalogDiscovery
 from devflow.application.skills.models import SkillSourceRegistration
 from devflow.application.skills.ports import SkillSourceStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
@@ -26,7 +27,7 @@ class SkillSourceRegistry(SkillSourceManagement):
     def __init__(self, store: SkillSourceStore) -> None:
         super().__init__(store, lambda path: WindowsWorkspace(path).root_identity)
 
-    def discover_for(self, workspace_id: str) -> DiscoveredSkillSources:
+    def discover_for(self, workspace_id: str) -> SkillCatalogDiscovery:
         registrations = self.store.enabled_for(workspace_id)
         catalogs: list[SkillCatalog] = []
         for registration in registrations:
