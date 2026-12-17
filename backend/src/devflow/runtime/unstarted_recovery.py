@@ -11,7 +11,7 @@ from contracts.validation import loads, validate
 from devflow.application.recovery.unstarted import require_absence, require_version
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
-from devflow.runtime.owners import BackendOwner, _json
+from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
@@ -31,7 +31,7 @@ class UnstartedRunRecovery:
 
     @staticmethod
     def _receipt(tx: SqliteUnitOfWork, recovery_id: str, digest: str) -> GraphIdentity | None:
-        row = tx.execute("SELECT request_hash,identity FROM unstarted_recoveries WHERE recovery_id=?", (recovery_id,)).fetchone()
+        row = recovery.read_receipt(tx, recovery_id)
         if row is None:
             return None
         if row["request_hash"] != digest:
@@ -107,15 +107,13 @@ class UnstartedRunRecovery:
                 now = self.scheduler.clock()
                 version = expected_run_version
                 if row["status"] != "recovering":
-                    tx.execute("UPDATE runs SET status='recovering',version=version+1 WHERE id=?", (identity.run_id,))
+                    recovery.mark_recovering(tx, identity.run_id)
                     version += 1
                     append_run_event(tx, identity.run_id, "run.status_changed", {"from": row["status"], "to": "recovering"}, utc_timestamp(now))
-                changed = tx.execute("UPDATE runs SET status='running',worker_id=?,execution_epoch=?,"
-                                     "version=version+1,lease_expires_at=?,recovery_reason=NULL WHERE id=? AND version=? "
-                                     "AND execution_epoch=? AND worker_id=?", (
-                                         self.owner.worker_id, target.execution_epoch, utc_timestamp(now + timedelta(seconds=30)),
-                                         identity.run_id, version, identity.execution_epoch, original["worker_id"]))
-                if changed.rowcount != 1:
+                if not recovery.transfer(
+                    tx, identity, target, previous_worker=original["worker_id"], worker_id=self.owner.worker_id,
+                    version=version, lease_expires=utc_timestamp(now + timedelta(seconds=30)),
+                ):
                     raise AdmissionDenied("RECOVERY_IDENTITY_CONFLICT")
                 self.owner.bind_run(tx, target, now=utc_timestamp(now))
                 evidence: dict[str, Any] = {
@@ -123,10 +121,10 @@ class UnstartedRunRecovery:
                     "observation": asdict(observation), "observed_at": observed_at,
                     "absence": asdict(absence), "run_before": dict(row),
                 }
-                tx.execute("INSERT INTO unstarted_recoveries VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
-                    recovery_id, digest, identity.run_id, identity.execution_epoch, original["worker_id"],
-                    target.execution_epoch, self.owner.worker_id, version + 1,
-                    _json(evidence), _json(asdict(target)), utc_timestamp(now)))
+                recovery.store_receipt(
+                    tx, identity, target, recovery_id=recovery_id, digest=digest, previous_worker=original["worker_id"],
+                    worker_id=self.owner.worker_id, version=version + 1, evidence=evidence, now=utc_timestamp(now),
+                )
                 append_run_event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "running"}, utc_timestamp(now))
                 self.scheduler.require_ready()
                 self.owner.require_current(tx)
