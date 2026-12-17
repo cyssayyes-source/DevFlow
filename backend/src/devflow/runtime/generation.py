@@ -74,12 +74,12 @@ class GenerationService:
         self._codec = desktop_generation_v2 if logical else desktop_generation_v1
         intents._identifier(instance_id)
         owner.require_loop()
-        if (owner._credential_store is None or owner._credential_store.intents is not intents
+        if (owner.credential_store is None or owner.credential_store.intents is not intents
                 or intents.runs is not owner.runs or intents.owner is not owner.scheduler.owner
                 or shutdown.owner is not owner):
             raise ValueError("Generation requires the original execution, intent and credential owners")
         self.owner, self.intents, self.shutdown = owner, intents, shutdown
-        self.credentials = owner._credential_store
+        self.credentials = owner.credential_store
         self.instance_id = instance_id
         self.authorization = RunAuthorizationService(intents, shutdown.cancellation)
         self._confirmations: dict[str, _Confirmation] = {}
@@ -276,7 +276,7 @@ class GenerationService:
             result = {"instance_id": self.instance_id, "intent": reference, "state": row["status"],
                 "expired": now >= datetime.fromisoformat(row["expires_at"]),
                 "confirmable": (row["status"] == "prepared" and received is None and record is None
-                    and reference["intent_id"] not in self._busy and not self.owner._closed
+                    and reference["intent_id"] not in self._busy and not self.owner.closed
                     and health.status == "healthy" and not health.maintenance_reasons
                     and (row["worker_id"], row["instance_id"]) == (self.intents.owner.worker_id, self.intents.owner.instance_id)
                     and datetime.fromisoformat(row["created_at"]) <= now < datetime.fromisoformat(row["expires_at"])),

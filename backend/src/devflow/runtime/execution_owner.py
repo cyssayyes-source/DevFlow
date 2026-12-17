@@ -296,6 +296,11 @@ class AgentExecutionOwner:
         """Whether control work is currently retained by the owner."""
         return bool(self._control_tasks)
 
+    @property
+    def credential_store(self) -> RunCredentialStore | None:
+        """Credential capability bound to this execution owner."""
+        return self._credential_store
+
     def require_original(self) -> None:
         """Validate that this is the original live execution owner."""
         self._require_original()
