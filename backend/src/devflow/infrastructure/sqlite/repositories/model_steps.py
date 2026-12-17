@@ -35,6 +35,53 @@ def attempt_for_run(tx: SqliteUnitOfWork, run_id: str, attempt_id: str) -> sqlit
     return row
 
 
-def retirement(tx: SqliteUnitOfWork, retirement_id: str) -> sqlite3.Row | None:
+def retirement(tx: SqliteUnitOfWork, retirement_id: str | None) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute("SELECT * FROM model_retirements WHERE id=?", (retirement_id,)).fetchone()
     return row
+
+
+def attempt_for_step(
+    tx: SqliteUnitOfWork,
+    run_id: str,
+    step_id: str,
+    attempt_id: str | None,
+) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM model_attempts WHERE id=? AND run_id=? AND model_step_id=?", (attempt_id, run_id, step_id)
+    ).fetchone()
+    return row
+
+
+def latest_attempt(tx: SqliteUnitOfWork, step_id: str) -> str | None:
+    row = tx.execute(
+        "SELECT id FROM model_attempts WHERE model_step_id=? ORDER BY attempt_no DESC LIMIT 1", (step_id,)
+    ).fetchone()
+    return None if row is None else str(row["id"])
+
+
+def has_unretired_attempts(tx: SqliteUnitOfWork, run_id: str) -> bool:
+    return (
+        tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL", (run_id,)).fetchone()
+        is not None
+    )
+
+
+def initial_usage(tx: SqliteUnitOfWork, attempt_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM model_usage_evidence WHERE attempt_id=? AND evidence_id='initial'", (attempt_id,)
+    ).fetchone()
+    return row
+
+
+def retry_receipt(tx: SqliteUnitOfWork, attempt_id: str, key: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
+        ("model_retry:" + attempt_id, key),
+    ).fetchone()
+    return row
+
+
+def retry_receipts(tx: SqliteUnitOfWork, attempt_id: str) -> list[sqlite3.Row]:
+    return tx.execute(
+        "SELECT idempotency_key,response_body FROM command_receipts WHERE scope=?", ("model_retry:" + attempt_id,)
+    ).fetchall()

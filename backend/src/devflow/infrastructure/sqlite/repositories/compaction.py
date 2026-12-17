@@ -266,3 +266,32 @@ def insert_successor(
             now,
         ),
     )
+
+
+def failure_fallback(tx: SqliteUnitOfWork, request_id: str) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = tx.execute(
+        "SELECT * FROM compaction_failure_fallbacks WHERE id=?", (request_id,)
+    ).fetchone()
+    return row
+
+
+def has_conflicting_failure_route(
+    tx: SqliteUnitOfWork,
+    run_id: str,
+    summary_id: str,
+    original_id: str,
+) -> bool:
+    if (
+        tx.execute("SELECT 1 FROM compaction_ready WHERE id=?", (summary_id,)).fetchone() is not None
+        or has_receipt(tx, "compaction_replacement:" + run_id, summary_id)
+        or tx.execute(
+            "SELECT 1 FROM compaction_successors WHERE ready_id=? OR original_request_id=?", (summary_id, original_id)
+        ).fetchone()
+        is not None
+    ):
+        return True
+    return any(
+        tx.execute(f"SELECT 1 FROM {table} WHERE id=? OR original_request_id=?", (summary_id, original_id)).fetchone()
+        is not None
+        for table in ("compaction_fallbacks", "compaction_candidate_fallbacks")
+    )

@@ -12,6 +12,8 @@ from contracts.validation import loads
 from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_input import parse_compaction_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
+from devflow.infrastructure.sqlite.repositories import model_steps
+from devflow.application.context.compaction_failure import is_invalid_summary_response
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_attempts import require_compaction_preparation
 from devflow.runtime.compaction_model import StoppedCompactionExchange
@@ -77,8 +79,7 @@ class StoppedCompactionFailure:
         current = retries._request(proof.position, preparation.step, resolution.original_outcome)
         retries._history(tx, current, facts)
         key = resolution.decision_ref.removeprefix("retry_decision_")
-        row = tx.execute("SELECT response_body FROM command_receipts WHERE scope=? AND idempotency_key=?",
-                         ("model_retry:" + previous["id"], key)).fetchone()
+        row = model_steps.retry_receipt(tx, previous["id"], key)
         _require(row is not None)
         assert row is not None
         _require(retries._prior(tx, loads(row[0])["request"], facts) == resolution)
@@ -100,26 +101,22 @@ class StoppedCompactionFailure:
                 if record.request != proof.request or original_preparation != prepared:
                     raise AdmissionDenied("COMPACTION_REQUEST_CHANGED")
                 gateway._current(tx, identity, step, starting=True)
-                attempt = tx.execute("SELECT * FROM model_attempts WHERE id=? AND run_id=? AND model_step_id=?",
-                    (outcome.attempt_id, identity.run_id, step["id"])).fetchone()
-                latest = tx.execute("SELECT id FROM model_attempts WHERE model_step_id=? ORDER BY attempt_no DESC LIMIT 1",
-                                    (step["id"],)).fetchone()
-                if (attempt is None or latest is None or latest[0] != outcome.attempt_id
+                attempt = model_steps.attempt_for_step(tx, identity.run_id, step["id"], outcome.attempt_id)
+                latest = model_steps.latest_attempt(tx, step["id"])
+                if (attempt is None or latest is None or latest != outcome.attempt_id
                         or step["status"] != "failed" or step["current_attempt_id"] is not None
                         or step["accepted_attempt_id"] is not None or step["response_ref"] is not None
                         or attempt["status"] != "failed" or attempt["retry_ref"] is not None
                         or attempt["retry_at"] is not None or attempt["local_finished_at"] is None
                         or attempt["started_at"] is None):
                     raise AdmissionDenied("COMPACTION_FINAL_FAILURE_REQUIRED")
-                retirement = tx.execute("SELECT * FROM model_retirements WHERE id=?",
-                                        (attempt["local_retirement_ref"],)).fetchone()
+                retirement = model_steps.retirement(tx, attempt["local_retirement_ref"])
                 if (retirement is None or (retirement["attempt_id"], retirement["execution_epoch"], retirement["worker_id"],
                         retirement["request_task_done"], retirement["provider_closed"]) != (
                         attempt["id"], identity.execution_epoch, runtime.scheduler.worker_id, 1, 1)
                         or (attempt["execution_epoch"], attempt["worker_id"]) != (
                             identity.execution_epoch, runtime.scheduler.worker_id)
-                        or tx.execute("SELECT 1 FROM model_attempts WHERE run_id=? AND local_retirement_ref IS NULL",
-                                      (identity.run_id,)).fetchone() is not None):
+                        or model_steps.has_unretired_attempts(tx, identity.run_id)):
                     raise AdmissionDenied("MODEL_RETIREMENT_UNVERIFIED")
                 request, result = loads(attempt["request"]), loads(attempt["result"])
                 validate_attempt_request(request)
@@ -135,9 +132,7 @@ class StoppedCompactionFailure:
                         (attempt["id"], attempt["attempt_no"], attempt["request_id"], identity.execution_epoch)
                     and result["status"] == attempt["status"] and result["error_code"] == attempt["error_code"]
                     and (result["response_ref"]["artifact_id"] if result["response_ref"] else None) == attempt["response_ref"])
-                if (result["error_code"] != outcome.error_code or outcome.error_code != "MODEL_RESPONSE_INVALID"
-                        or result["response_complete"] is not False or result["continuation_ref"] is not None
-                        or result["finish_reason"] != "error"):
+                if not is_invalid_summary_response(result, outcome.error_code):
                     raise AdmissionDenied("COMPACTION_FAILURE_NOT_ELIGIBLE")
                 self._retry(tx, proof, prepared, attempt["attempt_no"])
                 if result["response_ref"] is not None:
@@ -145,8 +140,7 @@ class StoppedCompactionFailure:
                         gateway._artifact(tx, identity.run_id, result["response_ref"])
                     except AdmissionDenied as error:
                         raise StorageError(CORRUPT) from error
-                initial = tx.execute("SELECT * FROM model_usage_evidence WHERE attempt_id=? AND evidence_id='initial'",
-                                     (attempt["id"],)).fetchone()
+                initial = model_steps.initial_usage(tx, attempt["id"])
                 _require(initial is not None)
                 assert initial is not None
                 usage = canonical_bytes(result["usage"])
