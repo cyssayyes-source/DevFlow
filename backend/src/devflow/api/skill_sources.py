@@ -15,7 +15,7 @@ from devflow.application.skills.models import SkillSourceRegistration
 
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.common.errors import StorageError
-from devflow.skills.registry import SkillSourceRegistry
+from devflow.application.skills.management import SkillSourceManagement
 
 
 CAPABILITY = "skill-sources.v1"
@@ -63,19 +63,20 @@ def _view(item: SkillSourceRegistration) -> dict[str, Any]:
 class SkillSourcesApi:
     """Only management calls can register roots; model tools receive source IDs."""
 
-    def __init__(self, session: DesktopSession, registry: SkillSourceRegistry) -> None:
-        store = registry.store
-        runtime = session.runtime
-        if getattr(runtime, "database", None) is not getattr(store, "database", None):
+    def __init__(self, session: DesktopSession, registry: SkillSourceManagement) -> None:
+        database = getattr(session.runtime, "database", None)
+        if not registry.uses_database(database):
             raise ValueError("Skill sources must use the original desktop database and session")
-        self.session, self.store = session, store
+        self.session = session
         self.registry = registry
-        self._runtime = runtime
+        self._database = database
 
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
         self.session.authenticate(authorization)
-        if CAPABILITY not in self.session.capabilities or getattr(self._runtime, "database", None) is not getattr(self.store, "database", None):
+        if (CAPABILITY not in self.session.capabilities
+                or getattr(self.session.runtime, "database", None) is not self._database
+                or not self.registry.uses_database(self._database)):
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
         if not self.session.readiness(authorization)["admission_open"]:
             raise DesktopProtocolError("SERVICE_UNAVAILABLE")
@@ -99,9 +100,7 @@ class SkillSourcesApi:
             if include_disabled not in {"0", "1"}:
                 raise DesktopProtocolError("INVALID_REQUEST")
             with self.session.health.lifecycle.operation():
-                sources = (self.store.user_sources(include_disabled=include_disabled == "1")
-                           if workspace_id is None else self.store.for_workspace(
-                               workspace_id, include_disabled=include_disabled == "1"))
+                sources = self.registry.list_sources(workspace_id, include_disabled=include_disabled == "1")
                 return 200, _json({"sources": [_view(item) for item in sources]})
         if method != "POST" or path not in {_PREFIX + "/register", _PREFIX + "/set-enabled"}:
             raise DesktopProtocolError("METHOD_NOT_ALLOWED" if path.startswith(_PREFIX) else "NOT_FOUND")

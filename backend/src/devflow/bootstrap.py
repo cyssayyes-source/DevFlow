@@ -424,8 +424,11 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             workspace_protection = WorkspaceProtectionApi(session, execution.protection)
             from devflow.api.skill_sources import SkillSourcesApi
             from devflow.infrastructure.skills import SkillSourceStore
-            from devflow.skills.registry import SkillSourceRegistry
-            skill_sources = SkillSourcesApi(session, SkillSourceRegistry(SkillSourceStore(database)))
+            from devflow.application.skills.management import SkillSourceManagement
+            from devflow.infrastructure.workspace.windows import WindowsWorkspace
+            skill_sources = SkillSourcesApi(session, SkillSourceManagement(
+                SkillSourceStore(database), lambda path: WindowsWorkspace(path).root_identity,
+            ))
             from devflow.api.workspace_validation import WorkspaceValidationApi
             workspace_validation = WorkspaceValidationApi(session, execution.owner.validation_policies,
                 owner=execution.owner)

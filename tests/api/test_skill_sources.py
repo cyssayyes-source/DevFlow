@@ -4,6 +4,7 @@ import asyncio
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 from contracts.desktop_v1 import desktop_to_json
@@ -75,6 +76,14 @@ class SkillSourcesApiTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(SkillSourceConflict, "SKILL_SOURCE_VERSION_CONFLICT"):
             await self.call(body={"source_id": "user-skills", "enabled": True, "expected_version": 1},
                             path="/api/v2/skills/sources/set-enabled")
+
+    async def test_missing_or_replaced_database_cannot_manage_sources(self):
+        with self.assertRaises(ValueError):
+            SkillSourcesApi(SimpleNamespace(runtime=object()), SkillSourceRegistry(object()))
+        self.api.registry.store = SkillSourceStore(SqliteDatabase(self.root / "other.sqlite3"))
+        with self.assertRaises(DesktopProtocolError) as error:
+            await self.call("GET", query="include_disabled=0")
+        self.assertEqual(error.exception.code, "SERVICE_UNAVAILABLE")
 
     async def test_invalid_auth_payload_and_route_fail_closed(self):
         with self.assertRaises(DesktopProtocolError) as error:

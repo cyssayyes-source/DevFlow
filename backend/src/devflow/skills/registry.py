@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Literal, cast
 
+from devflow.application.skills.management import SkillSourceManagement
 from devflow.application.skills.models import SkillSourceRegistration
 from devflow.application.skills.ports import SkillSourceStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
@@ -20,24 +21,11 @@ class DiscoveredSkillSources:
     catalogs: tuple[SkillCatalog, ...]
 
 
-class SkillSourceRegistry:
+class SkillSourceRegistry(SkillSourceManagement):
     """Root access begins with explicit registration and is identity-checked on use."""
 
     def __init__(self, store: SkillSourceStore) -> None:
-        self.store = store
-
-    def register(self, *, source_id: str, scope: str, workspace_id: str | None,
-                 root_path: str, created_at: str,
-                 expected_version: int | None = None) -> SkillSourceRegistration:
-        workspace = WindowsWorkspace(root_path)
-        return self.store.register(source_id=source_id, scope=scope, workspace_id=workspace_id,
-            root_path=root_path, root_identity=workspace.root_identity, created_at=created_at,
-            expected_version=expected_version)
-
-    def set_enabled(self, source_id: str, *, enabled: bool, expected_version: int,
-                    updated_at: str) -> SkillSourceRegistration:
-        return self.store.set_enabled(source_id, enabled=enabled, expected_version=expected_version,
-                                      updated_at=updated_at)
+        super().__init__(store, lambda path: WindowsWorkspace(path).root_identity)
 
     def discover_for(self, workspace_id: str) -> DiscoveredSkillSources:
         registrations = self.store.enabled_for(workspace_id)
