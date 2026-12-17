@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace
-from datetime import datetime, timedelta
+from datetime import timedelta
 import sqlite3
-from typing import Any, cast
+from typing import Any
 
 from contracts.validation import loads, validate
+from devflow.application.recovery.unstarted import require_absence, require_version
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.runtime.owners import BackendOwner, _json
@@ -17,16 +18,9 @@ from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
-
-
-_HISTORY = (
-    "graph_segments", "model_steps", "model_attempts", "tool_calls", "human_proposals",
-    "approvals", "question_proposals", "questions", "input_applications", "context_assemblies",
-    "generic_context_assemblies", "agent_context_snapshots", "agent_context_bindings",
-    "agent_role_requests", "agent_decisions", "agent_plans", "agent_replans",
-    "agent_completion_candidates", "agent_loop_events", "change_sets", "pause_confirmations",
-    "active_time_intervals",
-)
+from devflow.infrastructure.sqlite.repositories import recovery
+from devflow.infrastructure.sqlite.repositories.runs import TerminalLedger
+from devflow.application.recovery.unstarted import require_candidate, require_unused_budget
 
 
 class UnstartedRunRecovery:
@@ -46,52 +40,23 @@ class UnstartedRunRecovery:
         encode_graph_document(identity)
         return identity
 
-    def _basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity, version: int, *,
+    def require_basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity, version: int, *,
                cancelling: bool = False) -> tuple[sqlite3.Row, sqlite3.Row]:
         self.scheduler.require_ready()
         self.owner.require_current(tx)
-        row = tx.execute("SELECT r.*,c.graph_version,c.state_schema_version,c.deadline_at FROM runs r "
-                         "JOIN run_configurations c ON c.run_id=r.id WHERE r.id=?", (identity.run_id,)).fetchone()
-        if row is None or (row["graph_thread_id"], row["execution_epoch"], row["graph_version"], row["state_schema_version"]) != (
-                identity.graph_thread_id, identity.execution_epoch, identity.graph_version, identity.state_schema_version):
-            raise AdmissionDenied("RECOVERY_IDENTITY_CONFLICT")
-        if row["version"] != version:
-            raise AdmissionDenied("RUN_VERSION_CONFLICT")
-        statuses = {"running", "recovering", "recovery_required"}
-        if cancelling:
-            statuses.add("cancelling")
-        if row["status"] not in statuses or row["worker_id"] == self.owner.worker_id:
-            raise AdmissionDenied("RECOVERY_OWNER_CONFLICT")
-        if cancelling and row["cancel_requested_at"] is None:
-            raise AdmissionDenied("CANCELLATION_INTENT_REQUIRED")
-        if ((not cancelling and (row["pause_status"] != "active" or row["cancel_requested_at"] is not None
-                                or row["stop_reason"] is not None))
-                or row["blocking_approval_id"] is not None or row["blocking_question_id"] is not None):
-            raise AdmissionDenied("RECOVERY_CONTROL_BLOCKED")
-        if not cancelling and self.scheduler.clock() >= datetime.fromisoformat(row["deadline_at"].replace("Z", "+00:00")):
-            raise AdmissionDenied("RUN_DEADLINE_EXCEEDED")
-        if not tx.execute("SELECT 1 FROM workspace_claims WHERE run_id=? AND workspace_id=?",
-                          (identity.run_id, row["workspace_id"])).fetchone():
+        row = recovery.candidate(tx, identity)
+        require_candidate(row, identity, version, self.owner.worker_id, self.scheduler.clock, cancelling)
+        assert row is not None
+        ledger = TerminalLedger(tx, identity.run_id)
+        if ledger.claim(row["workspace_id"]) is None:
             raise AdmissionDenied("WORKSPACE_CLAIM_CONFLICT")
-        original = tx.execute("SELECT b.* FROM run_backend_owners o JOIN backend_owners b USING(worker_id) "
-                              "WHERE o.run_id=? AND o.execution_epoch=? AND o.worker_id=?",
-                              (identity.run_id, identity.execution_epoch, row["worker_id"])).fetchone()
+        original = recovery.previous_owner(tx, identity, row["worker_id"])
         if original is None or loads(original["storage_binding"]) != self.owner.storage_binding:
             raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_UNVERIFIED")
-        for table in _HISTORY:
-            if tx.execute(f"SELECT 1 FROM {table} WHERE run_id=? LIMIT 1", (identity.run_id,)).fetchone():
-                raise AdmissionDenied("RECOVERY_EXECUTION_HISTORY_PRESENT")
-        if (row["applied_input_seq"] != 0 or row["result_message_id"] is not None
-                or tx.execute("SELECT 1 FROM run_input_entries WHERE run_id=? AND status<>'received' LIMIT 1",
-                              (identity.run_id,)).fetchone()
-                or tx.execute("SELECT 1 FROM agent_plan_heads WHERE run_id=? AND plan_id IS NOT NULL", (identity.run_id,)).fetchone()
-                or tx.execute("SELECT 1 FROM agent_loop_states WHERE run_id=? AND version<>0", (identity.run_id,)).fetchone()):
+        if recovery.has_history(tx, identity) or row["applied_input_seq"] != 0 or row["result_message_id"] is not None:
             raise AdmissionDenied("RECOVERY_EXECUTION_HISTORY_PRESENT")
-        budget = tx.execute("SELECT * FROM budget_accounts WHERE run_id=?", (identity.run_id,)).fetchone()
-        if budget is not None and any(budget[key] != 0 for key in (
-                "model_attempts", "consumed_tokens", "reserved_tokens", "active_seconds", "reserved_seconds")):
-            raise AdmissionDenied("RECOVERY_EXECUTION_HISTORY_PRESENT")
-        return cast(sqlite3.Row, row), cast(sqlite3.Row, original)
+        require_unused_budget(ledger.account())
+        return row, original
 
     async def recover(self, identity: GraphIdentity, *, expected_run_version: int,
                       recovery_id: str) -> GraphIdentity:
@@ -112,15 +77,14 @@ class UnstartedRunRecovery:
                        recovery_id: str) -> GraphIdentity:
         encode_graph_document(identity)
         validate("common.schema.json", recovery_id, "Id", version=2)
-        if type(expected_run_version) is not int or not 1 <= expected_run_version <= 9007199254740991:
-            raise ValueError("A precise Run version is required")
+        require_version(expected_run_version)
         digest = request_digest({"identity": asdict(identity), "expected_run_version": expected_run_version,
                                  "worker_id": self.owner.worker_id, "instance_id": self.owner.instance_id})
         with self.database.transaction() as tx:
             receipt = self._receipt(tx, recovery_id, digest)
             if receipt is not None:
                 return receipt
-            _, original = self._basis(tx, identity, expected_run_version)
+            _, original = self.require_basis(tx, identity, expected_run_version)
             original_facts = dict(original)
         process = BackendOwner.registered_identity(original_facts["process_identity"])
         observation = self.owner.probe.inspect(process)
@@ -129,17 +93,13 @@ class UnstartedRunRecovery:
         observed_at = utc_timestamp(self.scheduler.clock())
         checkpoints = self.owner.checkpoints
         async with checkpoints.hold_absent_thread(identity.graph_thread_id) as absence:
-            if (absence.store_instance_id != checkpoints.store_instance_id
-                    or absence.graph_thread_id != identity.graph_thread_id
-                    or type(absence.checkpoint_rows) is not int or absence.checkpoint_rows != 0
-                    or type(absence.write_rows) is not int or absence.write_rows != 0):
-                raise AdmissionDenied("RECOVERY_CHECKPOINT_ABSENCE_UNVERIFIED")
+            require_absence(absence, checkpoints.store_instance_id, identity)
             # No await separates the held checkpoint fence from the business CAS.
             with self.database.transaction() as tx:
                 receipt = self._receipt(tx, recovery_id, digest)
                 if receipt is not None:
                     return receipt
-                row, original = self._basis(tx, identity, expected_run_version)
+                row, original = self.require_basis(tx, identity, expected_run_version)
                 if dict(original) != original_facts:
                     raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_UNVERIFIED")
                 target = replace(identity, execution_epoch=identity.execution_epoch + 1)

@@ -8,6 +8,7 @@ from dataclasses import asdict
 import sqlite3
 from typing import Any, cast
 
+from devflow.application.recovery.unstarted import require_absence, require_version
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
@@ -56,12 +57,8 @@ class UnstartedRunCancellation:
     def _barrier(self, tx: SqliteUnitOfWork, identity: GraphIdentity, version: int,
                  absence: CheckpointAbsence, original: dict[str, Any]) -> dict[str, Any]:
         checkpoints = self.owner.checkpoints
-        if (absence.store_instance_id != checkpoints.store_instance_id
-                or absence.graph_thread_id != identity.graph_thread_id
-                or type(absence.checkpoint_rows) is not int or absence.checkpoint_rows != 0
-                or type(absence.write_rows) is not int or absence.write_rows != 0):
-            raise AdmissionDenied("RECOVERY_CHECKPOINT_ABSENCE_UNVERIFIED")
-        row, owner = self.recovery._basis(tx, identity, version, cancelling=True)
+        require_absence(absence, checkpoints.store_instance_id, identity)
+        row, owner = self.recovery.require_basis(tx, identity, version, cancelling=True)
         if dict(owner) != original:
             raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_UNVERIFIED")
         claim = tx.execute("SELECT * FROM workspace_claims WHERE run_id=?", (identity.run_id,)).fetchone()
@@ -77,8 +74,7 @@ class UnstartedRunCancellation:
 
     async def _settle_cancel(self, identity: GraphIdentity, *, expected_run_version: int) -> dict[str, Any]:
         encode_graph_document(identity)
-        if type(expected_run_version) is not int or not 1 <= expected_run_version <= 9007199254740991:
-            raise ValueError("A precise Run version is required")
+        require_version(expected_run_version)
         try:
             return await self._settle(identity, expected_run_version)
         except IdempotencyConflict:
@@ -93,7 +89,7 @@ class UnstartedRunCancellation:
             prior = self._prior(tx, identity)
             if prior is not None:
                 return prior
-            _, original = self.recovery._basis(tx, identity, version, cancelling=True)
+            _, original = self.recovery.require_basis(tx, identity, version, cancelling=True)
             original_facts = dict(original)
         process = BackendOwner.registered_identity(original_facts["process_identity"])
         observation = self.owner.probe.inspect(process)

@@ -216,6 +216,8 @@ files = [
     "backend/src/devflow/runtime/execution_owner.py",
     "backend/src/devflow/runtime/scheduler.py",
     "backend/src/devflow/runtime/owners.py",
+    "backend/src/devflow/application/recovery/unstarted.py",
+    "backend/src/devflow/infrastructure/sqlite/repositories/recovery.py",
     "backend/src/devflow/runtime/unstarted_recovery.py",
     "backend/src/devflow/runtime/unstarted_cancellation.py",
     "backend/src/devflow/runtime/dispatch.py",
