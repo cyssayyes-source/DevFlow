@@ -13,6 +13,7 @@ import httpx
 
 from contracts.validation import loads
 from tests.support.skills import skill_registry
+from devflow.bootstrap import compose_execution_tools
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.context.meter import ByteEstimatePolicy
@@ -145,7 +146,7 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         return transport
 
     def construct(self, **kwargs):
-        options = {"configurations": SqliteProviderConfigurations(self.db),
+        options = {"tool_factory": compose_execution_tools, "configurations": SqliteProviderConfigurations(self.db),
                    "skill_sources": skill_registry(self.db), "bindings": self.bindings, "secret_reader": self.secret,
             "projection_policy": ApprovalRedactionPolicy("execution_owner_test_v1", 1),
             "http_transport_factory": self.transport, "poll_interval": 0.05, "drain_timeout": 0.05}
@@ -240,7 +241,7 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
     async def test_composition_rejects_other_store_and_unregistered_or_missing_original_owner(self):
         before = self.durable()
         other = await self.enterAsyncContext(open_checkpoint_store(self.root / "unrelated.sqlite3"))
-        options = {"configurations": SqliteProviderConfigurations(self.db),
+        options = {"tool_factory": compose_execution_tools, "configurations": SqliteProviderConfigurations(self.db),
                    "skill_sources": skill_registry(self.db), "bindings": self.bindings, "secret_reader": self.secret,
             "projection_policy": ApprovalRedactionPolicy("execution_owner_test_v1", 1)}
         with self.assertRaisesRegex(ValueError, "original stores"):

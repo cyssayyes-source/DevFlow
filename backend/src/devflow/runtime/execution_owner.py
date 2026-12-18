@@ -6,7 +6,7 @@ from devflow.application.common.errors import ArtifactError
 import asyncio
 from collections.abc import Callable, Coroutine
 from contextlib import ExitStack
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import math
 import sqlite3
 from typing import Any, TYPE_CHECKING, TypeVar, cast
@@ -29,22 +29,16 @@ from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.validation_agent_sources import ValidationAgentSources
-from devflow.runtime.validation_records import ValidationJournal
-from devflow.application.tool_execution.validation_calls import ValidationToolCalls
-from devflow.runtime.validation_tool_calls import WorkspaceValidationPolicyAdapter
-from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
+from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.compaction_driver import CompactionRunBoundary
 from devflow.application.context.compaction_automatic import CompactionPolicy
-from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch, validate_dispatch_request
 from devflow.runtime.models import ModelGateway, ModelProtocol
-from devflow.runtime.observation_bindings import ObservationBinding, ObservationHandler
-from devflow.runtime.observation_gateway import ObservationGateway
-from devflow.runtime.local_index_bindings import LocalIndexBuildJob
+from devflow.runtime.observation_bindings import ObservationBinding
 from devflow.runtime.local_index_runtime import LocalIndexRuntime
-from devflow.runtime.patches import NativePatchBinding, PatchJournal
+from devflow.runtime.patches import NativePatchBinding
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRecord, ArtifactRegistrar
 from devflow.application.common.credentials import ProviderBinding
@@ -60,17 +54,15 @@ from devflow.application.models.ports import ModelBinding, ModelProvider
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.integrations.telemetry.ports_product import RunTelemetryObserver
 from devflow.tools.types import ToolRef
-from devflow.runtime.processes import NativeProcessBinding, ProcessJournal
-from devflow.runtime.role_candidates import RoleCandidateService
+from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.run_credentials import RunCredentialStore
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
-from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
+from devflow.runtime.tool_cycle import ToolCycleService
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.contracts import NativeReadBinding
-from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
 
@@ -92,6 +84,41 @@ class _RunHandle:
     started: bool = False
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ToolAssembly:
+    """Validated native bindings and original stores for one execution owner."""
+
+    scheduler: RunScheduler
+    runs: RunService
+    store: LocalArtifactStore
+    projection_policy: ApprovalRedactionPolicy
+    bindings: tuple[NativeReadBinding, ...]
+    patch_binding: NativePatchBinding | None
+    text_bindings: tuple[NativePatchBinding, ...]
+    process_binding: NativeProcessBinding | None
+    backend_factory: ExecutionBackendFactory | None
+    observation_bindings: tuple[ObservationBinding, ...]
+    index_runtime: LocalIndexRuntime | None
+    index_build_tool: ToolRef | None
+    skill_sources: SkillCatalogSource
+    experiences: WorkspaceExperienceSource | None
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionTools:
+    sources: ValidationAgentSources
+    gateway: ReadOnlyToolGateway
+    inputs: InputService
+    cycle: ToolCycleService
+
+    def __post_init__(self) -> None:
+        if self.cycle.gateway is not self.gateway or self.inputs.human is not self.cycle.human:
+            raise ValueError("Execution requires the original tool gateway and human wait service")
+
+
+ExecutionToolFactory = Callable[[ToolAssembly, ExitStack], ExecutionTools]
+
+
 class AgentExecutionOwner:
     """One local service family and strong ownership of its Run drivers.
 
@@ -111,6 +138,7 @@ class AgentExecutionOwner:
                  index_runtime: LocalIndexRuntime | None = None,
                  index_build_tool: ToolRef | None = None,
                  configurations: SqliteProviderConfigurations,
+                 tool_factory: ExecutionToolFactory,
                  secret_reader: Callable[[str], str] | None = None,
                  credential_store: RunCredentialStore | None = None,
                  http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
@@ -161,7 +189,6 @@ class AgentExecutionOwner:
             if canonical_bytes(loads(process_binding.tool)).decode() not in runs.process_tools:
                 raise ValueError("The original Run service must admit the exact native process binding")
         self.scheduler, self.runs, self.store, self.saver = scheduler, runs, store, saver
-        self.validation_policies = WorkspaceValidationPolicies(scheduler, store)
         self._telemetry = telemetry
         self._loop = asyncio.get_running_loop()
         self._policy, self._poll, self._timeout = projection_policy, float(poll_interval), float(drain_timeout)
@@ -204,44 +231,20 @@ class AgentExecutionOwner:
             self.configurations = configurations
             self.resolver = (None if secret_reader is None else
                 PersistentCredentialResolver(self.configurations, secret_reader=secret_reader))
-            metadata = runs.metadata
-            process = None
-            if process_binding is not None:
-                if backend_factory is None:
-                    raise ValueError("Process binding requires an execution backend factory")
-                process = ProcessJournal(scheduler, runs, metadata, store, binding=process_binding,
-                    backend_factory=backend_factory, validation=ValidationJournal(scheduler, store))
-                initialization.callback(process.close)
-            self.sources = ValidationAgentSources(scheduler, store, catalog=metadata,
-                validation_policies=self.validation_policies, skill_sources=skill_sources, experiences=experiences)
-            self.roles = RoleCandidateService(scheduler, store, context=self.sources.role_context,
-                source_check=self.sources.source_check, question_source_check=self.sources.question_source_check)
-            verifier = ToolCallVerifier(self.roles, self.sources.source_check)
-            journal = (None if patch_binding is None else
-                       PatchJournal(scheduler, runs, metadata, store, binding=patch_binding,
-                           additional_bindings=text_bindings))
-            from devflow.skills.tool_observation import SkillToolObservation
-            def skill_factory(item: ObservationBinding) -> Callable[[GraphIdentity], ObservationHandler]:
-                operation = item.reference()["tool_id"].removeprefix("native.")
-                return lambda identity: SkillToolObservation(self.sources, identity, operation)
-
-            bound_observations = tuple(replace(item, factory_for=skill_factory(item))
-                if item.profile_id == "skill-tools-v1" else item for item in observation_bindings)
-            observations = (None if not bound_observations else
-                ObservationGateway(scheduler, runs, metadata, store, bindings=bound_observations,
-                    index_runtime=index_runtime, index_build_tool=index_build_tool,
-                    index_build=None if index_runtime is None else
-                        LocalIndexBuildJob(index_runtime.context, service=index_runtime.service)))
-            self.tools = ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=bindings,
-                patch=journal, process=process, call_check=verifier, observations=observations)
-            verifier.validation = ValidationToolCalls(
-                WorkspaceValidationPolicyAdapter(self.validation_policies), self.tools
+            services = tool_factory(
+                ToolAssembly(
+                    scheduler=scheduler, runs=runs, store=store, projection_policy=projection_policy,
+                    bindings=bindings, patch_binding=patch_binding, text_bindings=text_bindings,
+                    process_binding=process_binding, backend_factory=backend_factory,
+                    observation_bindings=observation_bindings, index_runtime=index_runtime,
+                    index_build_tool=index_build_tool, skill_sources=skill_sources, experiences=experiences,
+                ),
+                initialization,
             )
-            self.human = HumanWaitService(scheduler, store, question_source_check=self.roles.question_check)
-            self.inputs = InputService(scheduler, store, self.human)
-            display = ApprovalDisplayService(scheduler.database, store, store, policy=projection_policy)
-            tool_cycle = ToolCycleService(scheduler, self.roles, self.tools, self.human, store,
-                verifier=verifier, display=display, patch=journal)
+            self.sources, self.tools, self.inputs = services.sources, services.gateway, services.inputs
+            self.validation_policies = self.sources.validation_policies
+            tool_cycle = services.cycle
+            self.roles, self.human = tool_cycle.roles, tool_cycle.human
             self.coordinator = GraphCoordinator(scheduler, self._graph, human=self.human, inputs=self.inputs,
                 drain_timeout=drain_timeout,
                 loop_limit_reader=self._loop_limit_reader if model_protocol == ModelProtocol.ATTEMPT_V1 else None,

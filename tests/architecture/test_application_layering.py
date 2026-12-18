@@ -383,6 +383,15 @@ class ApplicationLayeringTests(unittest.TestCase):
                         violations.append(f"{source.relative_to(root)}: {marker}")
         self.assertEqual(violations, [])
 
+    def test_execution_adapters_are_assembled_outside_runtime(self):
+        constructors = {"ProcessJournal", "PatchJournal", "ReadOnlyToolGateway", "ToolCycleService"}
+        for source in (SOURCE_ROOT / "runtime").rglob("*.py"):
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    name = ast.unparse(node.func).rsplit(".", 1)[-1]
+                    self.assertNotIn(name, constructors, f"{source.name}:{node.lineno}")
+
     def test_runtime_reuses_injected_artifact_registry(self):
         violations = []
         for source in (SOURCE_ROOT / "runtime").rglob("*.py"):

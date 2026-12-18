@@ -20,7 +20,7 @@ from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.application.skills.ports import SkillCatalogSource
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_profiles import DesktopProfileRegistry
-from devflow.runtime.execution_owner import AgentExecutionOwner
+from devflow.runtime.execution_owner import AgentExecutionOwner, ExecutionToolFactory
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.health import HealthGate
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
@@ -86,6 +86,7 @@ class DesktopExecution:
 
 def compose_desktop_execution(options: DesktopExecutionOptions, *, database: SqliteDatabase,
         health: HealthGate, lease: DataDirectoryLease, store: LocalArtifactStore,
+        tool_factory: ExecutionToolFactory,
         protection: WorkspaceProtectionService, configurations: SqliteProviderConfigurations,
         saver: TrackedSqliteSaver, probe: BackendProcessProbe,
         observe_root: Callable[[str], WorkspaceRoot], instance_id: str,
@@ -182,7 +183,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         index_runtime=index_runtime,
         index_build_tool=None if agent_catalog is None or not agent_catalog.index_bindings else
             agent_catalog.tools["build_index"],
-        configurations=configurations, projection_policy=options.projection_policy, credential_store=credentials,
+        tool_factory=tool_factory, configurations=configurations, projection_policy=options.projection_policy, credential_store=credentials,
         http_transport_factory=http_transport_factory, model_protocol=options.model_protocol,
         telemetry=telemetry, skill_sources=skill_sources, experiences=experiences)
     return DesktopExecution(owner, intents, ExecutionShutdown(owner), protection)

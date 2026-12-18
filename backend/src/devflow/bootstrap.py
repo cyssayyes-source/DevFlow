@@ -60,6 +60,8 @@ from devflow.infrastructure.workspace.registration import WindowsWorkspaceObserv
 
 if TYPE_CHECKING:
     import httpx
+    from contextlib import ExitStack
+    from devflow.runtime.execution_owner import ExecutionTools, ToolAssembly
     from devflow.runtime.desktop_execution import DesktopExecutionOptions
     from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 
@@ -71,6 +73,78 @@ CAPABILITIES = ("desktop.lifecycle", "projection.read", "run.observe", "workbenc
 # An unsuccessful close cannot release ownership. Keep both the actual
 # inspection and its leases reachable until process teardown or verified cleanup.
 _FAILED_CHECKPOINT_PREFLIGHTS: list[tuple[_StoreLease, ReadOnlyPreflight, DataDirectoryLease | None]] = []
+
+
+def compose_execution_tools(config: ToolAssembly, initialization: ExitStack) -> ExecutionTools:
+    """Bind journals, validation and approval to the same gateway before any Run starts.
+
+    The owner retains the cleanup stack until the entire graph and model family is ready.
+    Keep optional agent imports out of desktop observation-only startup.
+    """
+    from dataclasses import replace
+    from devflow.agent.state.ports import GraphIdentity
+    from devflow.runtime.execution_owner import ExecutionTools
+    from devflow.runtime.observation_bindings import ObservationBinding, ObservationHandler
+    from devflow.skills.tool_observation import SkillToolObservation
+    from devflow.runtime.validation_agent_sources import ValidationAgentSources
+    from devflow.runtime.validation_records import ValidationJournal
+    from devflow.application.tool_execution.validation_calls import ValidationToolCalls
+    from devflow.runtime.validation_tool_calls import WorkspaceValidationPolicyAdapter
+    from devflow.runtime.approval_display import ApprovalDisplayService
+    from devflow.runtime.human import HumanWaitService
+    from devflow.runtime.inputs import InputService
+    from devflow.runtime.observation_gateway import ObservationGateway
+    from devflow.runtime.local_index_bindings import LocalIndexBuildJob
+    from devflow.runtime.patches import PatchJournal
+    from devflow.runtime.processes import ProcessJournal
+    from devflow.runtime.role_candidates import RoleCandidateService
+    from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
+    from devflow.runtime.tools import ReadOnlyToolGateway
+    from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
+
+    scheduler, runs, store = config.scheduler, config.runs, config.store
+    metadata = runs.metadata
+    validation_policies = WorkspaceValidationPolicies(scheduler, store)
+    process_binding, backend_factory = config.process_binding, config.backend_factory
+    patch_binding, index_runtime = config.patch_binding, config.index_runtime
+    process = None
+    if process_binding is not None:
+        if backend_factory is None:
+            raise ValueError("Process binding requires an execution backend factory")
+        process = ProcessJournal(scheduler, runs, metadata, store, binding=process_binding,
+            backend_factory=backend_factory, validation=ValidationJournal(scheduler, store))
+        initialization.callback(process.close)
+    sources = ValidationAgentSources(scheduler, store, catalog=metadata,
+        validation_policies=validation_policies, skill_sources=config.skill_sources, experiences=config.experiences)
+    roles = RoleCandidateService(scheduler, store, context=sources.role_context,
+        source_check=sources.source_check, question_source_check=sources.question_source_check)
+    verifier = ToolCallVerifier(roles, sources.source_check)
+    journal = (None if patch_binding is None else
+               PatchJournal(scheduler, runs, metadata, store, binding=patch_binding,
+                   additional_bindings=config.text_bindings))
+
+    def skill_factory(item: ObservationBinding) -> Callable[[GraphIdentity], ObservationHandler]:
+        operation = item.reference()["tool_id"].removeprefix("native.")
+        return lambda identity: SkillToolObservation(sources, identity, operation)
+
+    bound_observations = tuple(replace(item, factory_for=skill_factory(item))
+        if item.profile_id == "skill-tools-v1" else item for item in config.observation_bindings)
+    observations = (None if not bound_observations else
+        ObservationGateway(scheduler, runs, metadata, store, bindings=bound_observations,
+            index_runtime=index_runtime, index_build_tool=config.index_build_tool,
+            index_build=None if index_runtime is None else
+                LocalIndexBuildJob(index_runtime.context, service=index_runtime.service)))
+    tools = ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=config.bindings,
+        patch=journal, process=process, call_check=verifier, observations=observations)
+    verifier.validation = ValidationToolCalls(
+        WorkspaceValidationPolicyAdapter(validation_policies), tools
+    )
+    human = HumanWaitService(scheduler, store, question_source_check=roles.question_check)
+    inputs = InputService(scheduler, store, human)
+    display = ApprovalDisplayService(scheduler.database, store, store, policy=config.projection_policy)
+    tool_cycle = ToolCycleService(scheduler, roles, tools, human, store,
+        verifier=verifier, display=display, patch=journal)
+    return ExecutionTools(sources, tools, inputs, tool_cycle)
 
 
 def _run_queries(database: SqliteDatabase) -> RunQueries[sqlite3.Connection]:
@@ -374,6 +448,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             with database.read_session():
                 execution = compose_desktop_execution(execution_options, database=database, health=health,
                     lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
+                    tool_factory=compose_execution_tools,
                     configurations=(profile_registry.configurations if profile_registry is not None
                                     else SqliteProviderConfigurations(database)),
                     protection=protection, skill_sources=skill_registry,
