@@ -2,10 +2,10 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import create_autospec, patch
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.agent_sources import AgentSourceService
+from devflow.application.skills.ports import RunSkillSource
 from devflow.application.runs.graph import GraphIdentity
 from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.skills.loader import LocalSkillLoader
@@ -25,15 +25,16 @@ class SkillToolObservationTests(unittest.TestCase):
         descriptor = SkillDescriptor("user", "user:python-tests", "python-tests", "python-tests",
             "Find and repair test failures", "a" * 64, "available")
         catalog = RunSkillCatalog((SkillCatalog("user", FileIdentity(1, 2), (descriptor,), False),))
-        sources = object.__new__(AgentSourceService)
+        sources = create_autospec(RunSkillSource, instance=True, spec_set=True)
         identity = GraphIdentity("run", "thread", 1, "graph", 1)
         observer = SkillToolObservation(sources, identity, "search_skills")
 
-        with patch.object(AgentSourceService, "load_run_skill_catalog", return_value=catalog) as load:
-            result = observer.observe(None, {"query": "repair"}, access_guard=lambda *_: False,
-                control=_Control(), limits=ReadOnlyLimits(max_result_bytes=220000))
+        sources.load_run_skill_catalog.return_value = catalog
+        result = observer.observe(None, {"query": "repair"}, access_guard=lambda *_: False,
+            control=_Control(), limits=ReadOnlyLimits(max_result_bytes=220000))
 
-        load.assert_called_once_with(identity)
+        sources.load_run_skill_catalog.assert_called_once_with(identity)
+        sources.current_skill_source.assert_not_called()
         self.assertEqual(result.data["entries"][0]["skill_id"], "user:python-tests")
         self.assertNotIn("content", result.data["entries"][0])
         self.assertEqual(result.evidence["operation"], "search_skills")
@@ -48,11 +49,12 @@ class SkillToolReadObservationTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         self.source_id = "user_skills"
         self.put_skill()
-        self.loader = LocalSkillLoader(self.source_id, self.root, WindowsWorkspace(self.root).root_identity)
+        self.loader = LocalSkillLoader(self.source_id, self.root, WindowsWorkspace(self.root).root_identity, workspace_factory=WindowsWorkspace)
         self.catalog = RunSkillCatalog((self.loader.discover(),))
         self.descriptor = self.catalog.snapshots[0].descriptors[0]
-        sources = object.__new__(AgentSourceService)
-        sources.skill_sources = self
+        sources = create_autospec(RunSkillSource, instance=True, spec_set=True)
+        sources.load_run_skill_catalog.return_value = self.catalog
+        sources.current_skill_source.return_value = lambda source_id: self.loader_for(source_id)
         self.observer = SkillToolObservation(sources, GraphIdentity("run", "thread", 1, "graph", 1), "read_skill")
 
     def put_skill(self, body="Original skill body."):
@@ -64,17 +66,15 @@ class SkillToolReadObservationTests(unittest.TestCase):
         resources.mkdir(exist_ok=True)
         (resources / "testing.md").write_bytes(b"First line.\nSecond line.\n")
 
-    def loader_for(self, source_id, *, workspace_id):
-        self.assertEqual((source_id, workspace_id), (self.source_id, "workspace"))
+    def loader_for(self, source_id):
+        self.assertEqual(source_id, self.source_id)
         return self.loader
 
     def invoke(self, **arguments):
-        with patch.object(AgentSourceService, "load_run_skill_catalog", return_value=self.catalog), \
-                patch.object(self.observer, "_workspace_id", return_value="workspace"):
-            return self.observer.observe(None, {"skill_id": self.descriptor.skill_id,
-                "expected_definition_hash": self.descriptor.definition_hash, **arguments},
-                access_guard=lambda *_: False, control=_Control(),
-                limits=ReadOnlyLimits(max_result_bytes=220000))
+        return self.observer.observe(None, {"skill_id": self.descriptor.skill_id,
+            "expected_definition_hash": self.descriptor.definition_hash, **arguments},
+            access_guard=lambda *_: False, control=_Control(),
+            limits=ReadOnlyLimits(max_result_bytes=220000))
 
     def test_reads_exact_body_and_explicit_resource_with_line_window(self):
         body = self.invoke()
@@ -86,13 +86,9 @@ class SkillToolReadObservationTests(unittest.TestCase):
                          (2, 2, False))
 
     def test_disabled_source_and_changed_definition_are_rejected(self):
-        with patch.object(AgentSourceService, "load_run_skill_catalog", return_value=self.catalog), \
-                patch.object(self.observer, "_workspace_id", return_value="workspace"), \
-                patch.object(self, "loader_for", return_value=None):
+        with patch.object(self, "loader_for", return_value=None):
             with self.assertRaises(WorkspaceError) as caught:
-                self.observer.observe(None, {"skill_id": self.descriptor.skill_id,
-                    "expected_definition_hash": self.descriptor.definition_hash}, access_guard=lambda *_: False,
-                    control=_Control(), limits=ReadOnlyLimits(max_result_bytes=220000))
+                self.invoke()
             self.assertEqual(caught.exception.code, "SKILL_DISABLED")
 
         self.put_skill("Changed skill body.")

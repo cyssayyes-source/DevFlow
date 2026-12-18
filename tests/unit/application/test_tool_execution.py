@@ -23,6 +23,7 @@ from devflow.application.tool_execution.reserve import ReservationLedger, reserv
 from devflow.application.tool_execution.settle import (
     AdoptionBasis, CallReceipt, approval_denial_consumed, can_adopt_completed_result, replay,
     result_projection_document, result_status, validate_settlement_row,
+    SettlementLedger, recheck_adoption, stage_settlement,
 )
 from devflow.application.tool_execution.validation_calls import validate_settlement_retry
 
@@ -54,15 +55,50 @@ class ToolLifecycleTests(unittest.TestCase):
                 ledger.start.return_value = False
                 register = Mock()
                 with self.assertRaisesRegex(AdmissionDenied, code):
-                    reserve(ledger, run_id="run", call_id="call", reservation_id="reservation",
+                    reserve(ledger, run_id="run", epoch=1, call_id="call", reservation_id="reservation",
                             invocation="{}", stopped=lambda: stopped, before_start=register,
                             timestamp=lambda: "now")
+                ledger.started.assert_not_called()
                 if stopped or unsettled:
                     register.assert_not_called()
                     ledger.start.assert_not_called()
                 else:
                     register.assert_called_once()
                     ledger.start.assert_called_once_with("call", "reservation", "{}", "now")
+
+    def test_revoked_result_still_charges_time_without_new_admission(self):
+        budget, verify = Mock(), Mock()
+        checkpoint = Mock(return_value=budget)
+        self.assertFalse(recheck_adoption(
+            True, authorize=Mock(side_effect=AdmissionDenied("RUN_STOPPING")),
+            checkpoint=checkpoint, verify_call=verify,
+        ))
+        checkpoint.assert_called_once_with()
+        budget.assert_not_called()
+        verify.assert_not_called()
+
+    def test_observation_recheck_preserves_evidence_and_propagates_unexpected_failure(self):
+        request = {"call_id": "original", "identity": {"run_id": "run", "execution_epoch": 1},
+                   "operation": "observe", "based_input_seq": 2, "context_revision": 3}
+        result = {"kind": "completed", "outcome": "succeeded", "data_ref": {"artifact_id": "data"},
+                  "evidence_ref": {"artifact_id": "evidence"}, "truncated": False}
+        ledger = Mock(spec=SettlementLedger)
+        def stage(code):
+            return stage_settlement(
+                ledger, request, result, adopted=True, projection_id="projection", now="now",
+                register_artifacts=Mock(), settle_observation=Mock(side_effect=AdmissionDenied(code)),
+                finish_process=Mock(), retire_patch=Mock(),
+            )
+        with self.assertRaisesRegex(AdmissionDenied, "RUN_NOT_READY"):
+            stage("RUN_NOT_READY")
+        ledger.finish.assert_not_called()
+        receipt = stage("INDEX_CONFIGURATION_CHANGED")
+        self.assertFalse(receipt.adopted)
+        self.assertEqual(ledger.record_observation.call_args.kwargs["observation_id"], receipt.observation_id)
+        self.assertFalse(ledger.record_observation.call_args.kwargs["adopted"])
+        ledger.completed.assert_called_once_with(
+            "run", {"call_id": "original", "status": "succeeded", "result_ref": "projection"}, "now"
+        )
 
     def test_started_call_is_never_replayed_or_rebound(self):
         row = CallReceipt("{}", "original", "started", None, False, None, None)

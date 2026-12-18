@@ -23,17 +23,24 @@ from devflow.tools.registry import ToolRegistry
 
 NOW = "2026-12-09T06:00:00Z"
 CATALOGS = (
-    (native_catalog, native_catalog.NativeReadCatalog, 14, 16),
-    (native_patch_catalog, native_patch_catalog.NativePatchCatalog, 12, 14),
-    (native_process_catalog, native_process_catalog.NativeProcessCatalog, 11, 13),
-    (observation_catalog, observation_catalog.NativeObservationCatalog, 5, 7),
-    (text_patch_catalog, text_patch_catalog.NativeTextPatchCatalog, 4, 6),
-    (local_index_catalog, local_index_catalog.LocalIndexCatalog, 3, 5),
-    (native_skill_catalog, native_skill_catalog.NativeSkillCatalog, 1, 3),
+    (native_catalog, native_catalog.NativeReadCatalog, (14, 16), 18),
+    (native_patch_catalog, native_patch_catalog.NativePatchCatalog, (12, 14), 16),
+    (native_process_catalog, native_process_catalog.NativeProcessCatalog, (11, 13), 15),
+    (observation_catalog, observation_catalog.NativeObservationCatalog, (5, 7), 9),
+    (text_patch_catalog, text_patch_catalog.NativeTextPatchCatalog, (4, 6), 8),
+    (local_index_catalog, local_index_catalog.LocalIndexCatalog, (3, 5), 7),
+    (native_skill_catalog, native_skill_catalog.NativeSkillCatalog, (1, 3), 5),
 )
 
 
 class NativeSourceDigestTests(unittest.TestCase):
+    def test_release_versions_leave_previous_combined_refs_intact(self):
+        for module, _, previous_versions, current in CATALOGS:
+            with self.subTest(component=module.__name__):
+                self.assertEqual(module._VERSION, current)
+                # Each component's previous combined ToolRef occupies the next version.
+                self.assertGreater(current, max(previous_versions) + 1)
+
     def test_only_crlf_is_normalized_and_utf8_is_required(self):
         source = b"first\nsecond\n"
         self.assertEqual(SOURCE_FORMAT, "utf8-crlf-to-lf-v1")
@@ -52,6 +59,8 @@ class PortableCatalogTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.db = SqliteDatabase(self.root / "business.sqlite3")
         self.db.initialize()
+        self.enterContext(self.db.read_session())
+        self.enterContext(self.db.write_session())
         (self.root / "artifacts").mkdir()
         self.store = LocalArtifactStore(self.root / "artifacts", SqliteArtifactRegistry(self.db),
             catalog_registry=SqliteCatalogArtifactRegistry(self.db))
@@ -80,9 +89,9 @@ class PortableCatalogTests(unittest.TestCase):
         manager = NativeAgentCatalog(self.db, self.store)
         with patch.object(Path, "read_bytes", lambda path: source_bytes(path, crlf=False)):
             installed = manager.install(created_at=NOW, index_context=self.no_context)
-        self.assertEqual(installed.snapshot["version"], 8)
+        self.assertEqual(installed.snapshot["version"], 10)
         for operation in ("build_index", "parse_symbols", "semantic_search"):
-            self.assertEqual(installed.tools[operation]["version"], 6)
+            self.assertEqual(installed.tools[operation]["version"], 8)
         self.assertTrue(reads)
         reads.clear()
         with self.db.snapshot() as reader:
@@ -97,34 +106,38 @@ class PortableCatalogTests(unittest.TestCase):
 
     def test_upgrade_keeps_old_byte_digests_definitions_artifacts_and_enabled_state(self):
         previous = []
-        for module, factory, old_version, new_version in CATALOGS:
+        for module, factory, old_versions, new_version in CATALOGS:
             manager = factory(self.db, self.store)
-            with patch.object(module, "_VERSION", old_version), \
-                    patch.object(module, "source_digest", lambda content: sha256(b"prior-source\n" + content).hexdigest()):
-                old = self.install(manager)
-            registry = ToolRegistry(manager.metadata.read_artifact, manager.metadata.availability)
-            tools = registry.catalog_tools(old.snapshot)
-            for tool in tools:
-                registry.register(tool)
-            with self.db.transaction() as tx:
-                manager.metadata.set_availability(tx, tools[0], expected_revision=1, status="enabled",
-                    evidence_ref=old.snapshot["manifest_ref"], occurred_at=NOW)
-                tx.commit()
-            previous.append((module, manager, old, tools, tuple(registry.definition(tool) for tool in tools), new_version))
+            for old_version in old_versions:
+                with patch.object(module, "_VERSION", old_version), \
+                        patch.object(module, "source_digest", lambda content: sha256(b"prior-source\n" + content).hexdigest()):
+                    old = self.install(manager)
+                registry = ToolRegistry(manager.metadata.read_artifact, manager.metadata.availability)
+                tools = registry.catalog_tools(old.snapshot)
+                for tool in tools:
+                    registry.register(tool)
+                with self.db.transaction() as tx:
+                    manager.metadata.set_availability(tx, tools[0], expected_revision=1, status="enabled",
+                        evidence_ref=old.snapshot["manifest_ref"], occurred_at=NOW)
+                    tx.commit()
+                previous.append((module, manager, old, tools, tuple(registry.definition(tool) for tool in tools), new_version))
         with self.db.snapshot() as reader:
             tables = ("tool_definitions", "tool_definition_artifacts", "tool_availability",
                 "tool_availability_audit", "catalog_artifacts")
             before = {table: tuple(tuple(row) for row in reader.execute("SELECT rowid,* FROM " + table)) for table in tables}
 
         combined = NativeAgentCatalog(self.db, self.store).install(created_at=NOW, index_context=self.no_context)
-        self.assertEqual(combined.snapshot["version"], 8)
+        self.assertEqual(combined.snapshot["version"], 10)
         with self.db.snapshot() as reader:
             for table, rows in before.items():
                 for row in rows:
                     self.assertEqual(tuple(reader.execute("SELECT rowid,* FROM " + table + " WHERE rowid=?", (row[0],)).fetchone()), row)
+        current = {}
         for module, manager, old, tools, definitions, new_version in previous:
-            with self.subTest(catalog=old.snapshot["catalog_id"]):
-                new = self.install(manager)
+            with self.subTest(catalog=old.snapshot["catalog_id"], version=old.snapshot["version"]):
+                if module not in current:
+                    current[module] = self.install(manager)
+                new = current[module]
                 self.assertEqual(new.snapshot["version"], new_version)
                 self.assertEqual(tuple(manager.metadata.definition(tool) for tool in tools), definitions)
                 self.assertEqual(manager.metadata.availability(tools[0])["status"], "enabled")

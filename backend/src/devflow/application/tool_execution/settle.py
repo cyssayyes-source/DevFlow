@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, Literal, Protocol, TypedDict, cast
+from uuid import uuid4
 
 from contracts.validation import loads
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
+from devflow.tools.validation import canonical_bytes
 from devflow.tools.types import AdapterResult, ArtifactRef as WireRef, ToolRef
 
 
@@ -198,3 +201,92 @@ def patch_status(
 def approval_denial_consumed(status: str, settled: bool | int) -> bool:
     """A denial is terminal only after its graph consumption is recorded."""
     return status == "denied" and settled == 1
+
+
+class SettlementLedger(Protocol):
+    """All writes use the transaction that checked the original reservation."""
+
+    def finish(self, call_id: str, status: str, result: str, projection_id: str,
+               adopted: bool, finished_at: str) -> None: ...
+
+    def record_observation(
+        self, *, observation_id: str, call_id: str, run_id: str, epoch: int,
+        input_seq: int, revision: int, data_id: str, evidence_id: str,
+        truncated: bool, adopted: bool, created_at: str,
+    ) -> None: ...
+
+    def completed(self, run_id: str, payload: dict[str, Any], now: str) -> None: ...
+
+
+def recheck_adoption(
+    candidate: bool,
+    *,
+    authorize: Callable[[], None],
+    checkpoint: Callable[[], Callable[[], None] | None],
+    verify_call: Callable[[], None],
+) -> bool:
+    """Charge elapsed time even if the result can no longer enter the Run context."""
+    if candidate:
+        try:
+            authorize()
+        except AdmissionDenied:
+            candidate = False
+    require_budget = checkpoint()
+    if candidate:
+        try:
+            if require_budget is not None:
+                require_budget()
+            verify_call()
+        except AdmissionDenied:
+            return False
+    return candidate
+
+
+def stage_settlement(
+    ledger: SettlementLedger,
+    request: dict[str, Any],
+    result: AdapterResult | NotStartedResult,
+    *,
+    adopted: bool,
+    projection_id: str,
+    now: str,
+    register_artifacts: Callable[[], None],
+    settle_observation: Callable[[], None],
+    finish_process: Callable[[bool], None],
+    retire_patch: Callable[[], None],
+) -> ToolCallResult:
+    """Stage the terminal receipt and event, leaving commit to the caller."""
+    call_id, run_id = request["call_id"], request["identity"]["run_id"]
+    status = result_status(result)
+    register_artifacts()
+    operation = request["operation"]
+    if adopted and operation == "observe":
+        try:
+            settle_observation()
+        except AdmissionDenied as refusal:
+            if refusal.code not in {"INDEX_CONFIGURATION_CHANGED", "RUN_PAUSED", "RUN_PAUSE_REQUESTED"}:
+                raise
+            adopted = False
+    if operation == "execute_process":
+        finish_process(adopted)
+    ledger.finish(call_id, status, canonical_bytes(result).decode(), projection_id, adopted, now)
+    if operation == "apply_patch" and result["kind"] == "not_started":
+        retire_patch()
+
+    observation_id = None
+    if result["kind"] == "completed" and result["outcome"] == "succeeded":
+        # A successful observation remains evidence even if it was not adopted.
+        observation_id = "observation_" + uuid4().hex
+        ledger.record_observation(
+            observation_id=observation_id, call_id=call_id, run_id=run_id,
+            epoch=request["identity"]["execution_epoch"], input_seq=request["based_input_seq"],
+            revision=request["context_revision"], data_id=result["data_ref"]["artifact_id"],
+            evidence_id=result["evidence_ref"]["artifact_id"], truncated=result["truncated"],
+            adopted=adopted, created_at=now,
+        )
+    payload = {"call_id": call_id, "status": status, "result_ref": projection_id}
+    error = result.get("error_code", result.get("reason_code"))
+    if error is not None:
+        payload["error_code"] = error
+    ledger.completed(run_id, payload, now)
+    return ToolCallResult(call_id, status, result, adopted, projection_id, observation_id)

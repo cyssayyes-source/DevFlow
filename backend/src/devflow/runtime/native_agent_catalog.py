@@ -27,12 +27,12 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_agent"
-_VERSION = 7
-_INDEX_VERSION = 8
-_VERSIONS = {"list_files": 17, "read_file": 17, "search_text": 17, "apply_patch": 15,
-             "execute_process": 14, "list_directory": 8, "write_file": 7, "edit_file": 7}
-_INDEX_VERSIONS = {"build_index": 6, "parse_symbols": 6, "semantic_search": 6}
-_SKILL_VERSIONS = {"search_skills": 4, "read_skill": 4}
+_VERSION = 9
+_INDEX_VERSION = 10
+_VERSIONS = {"list_files": 19, "read_file": 19, "search_text": 19, "apply_patch": 17,
+             "execute_process": 16, "list_directory": 10, "write_file": 9, "edit_file": 9}
+_INDEX_VERSIONS = {"build_index": 8, "parse_symbols": 8, "semantic_search": 8}
+_SKILL_VERSIONS = {"search_skills": 6, "read_skill": 6}
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,12 +144,12 @@ class NativeAgentCatalog(_NativeCatalogArtifacts):
         index = None if index_context is None else LocalIndexCatalog(self._database, self._store)
         indexed = None if index is None or index_context is None else index.install(index_context, created_at=created_at)
         version = _VERSION if indexed is None else _INDEX_VERSION
-        if (any(tool["version"] != 16 for tool in reads.tools.values())
-                or patch_tool.tool["version"] != 14 or process_tool.tool["version"] != 13
-                or any(tool["version"] != 6 for tool in text_tools.tools.values())
-                or any(tool["version"] != 7 for tool in observation_tools.tools.values())
-                or (indexed is not None and any(binding.reference()["version"] != 5 for binding in indexed.bindings))
-                or any(tool["version"] != 3 for tool in skill_tools.tools.values())):
+        if (any(tool["version"] != 18 for tool in reads.tools.values())
+                or patch_tool.tool["version"] != 16 or process_tool.tool["version"] != 15
+                or any(tool["version"] != 8 for tool in text_tools.tools.values())
+                or any(tool["version"] != 9 for tool in observation_tools.tools.values())
+                or (indexed is not None and any(binding.reference()["version"] != 7 for binding in indexed.bindings))
+                or any(tool["version"] != 5 for tool in skill_tools.tools.values())):
             raise StorageError("NATIVE_AGENT_COMPONENT_VERSION_CHANGED")
         evidence = self._publish({"kind": "native_agent_installation", "version": version,
             "initial_availability": "disabled", "components": [reads.snapshot, patch_tool.snapshot,

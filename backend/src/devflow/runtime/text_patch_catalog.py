@@ -20,7 +20,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_text_patch"
-_VERSION = 6
+_VERSION = 8
 _PROFILE = "exact-text-images-v1"
 _OPERATIONS: tuple[TextWriteOperation, ...] = ("write_file", "edit_file")
 

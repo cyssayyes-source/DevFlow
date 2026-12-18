@@ -7,6 +7,9 @@ from hashlib import sha256
 GATEWAY_SOURCES = (
     "runtime/tools.py",
     "application/tool_execution/admission.py",
+    "application/tool_execution/planning.py",
+    "application/tool_execution/reserve.py",
+    "application/tool_execution/settle.py",
     "infrastructure/sqlite/repositories/tools.py",
     "application/runs/limits.py",
     "infrastructure/sqlite/repositories/accounting.py",

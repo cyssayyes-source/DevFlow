@@ -99,7 +99,7 @@ def upgrade_and_read(directory, old, revision):
             catalog_registry=SqliteCatalogArtifactRegistry(database))
         catalog = NativeReadCatalog(database, store)
         installed = catalog.install(created_at="2026-12-06T02:00:00Z")
-        check.assertEqual(installed.snapshot["version"], 16)
+        check.assertEqual(installed.snapshot["version"], 18)
         # Migration 0046 adds a persisted status to runs that already exposed it in v4.
         expected = dict(old["durable"])
         expected["runs"] = [dict(row, validation_status="not_run") for row in expected["runs"]]

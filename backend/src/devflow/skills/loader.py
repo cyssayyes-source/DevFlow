@@ -7,13 +7,12 @@ import hashlib
 import re
 import time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 import yaml
 
-from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
-from devflow.workspaces.models import FileIdentity, WorkspaceError
+from devflow.workspaces.models import FileIdentity, WorkspaceError, WorkspaceReader
 
 from .models import LoadedSkill, LoadedSkillResource, SkillCatalog, SkillDescriptor, SkillStatus
 
@@ -144,18 +143,26 @@ def _parse_definition(content: bytes) -> _ParsedDefinition:
     return _ParsedDefinition(name, description, "available", None)
 
 
+class SkillWorkspaceFactory(Protocol):
+    """Open a fresh bounded reader before each registered-root identity check."""
+
+    def __call__(self, root: str | Path, *, max_file_bytes: int = ...) -> WorkspaceReader: ...
+
+
 class LocalSkillLoader:
     """Discover one explicitly registered root and load only hash-matched files."""
 
-    def __init__(self, source_id: str, root: str | Path, root_identity: FileIdentity) -> None:
+    def __init__(self, source_id: str, root: str | Path, root_identity: FileIdentity, *,
+                 workspace_factory: SkillWorkspaceFactory) -> None:
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", source_id):
             raise ValueError("source_id must be a bounded stable identifier")
         self.source_id = source_id
         self.root = Path(root)
         self.root_identity = root_identity
+        self._workspace_factory = workspace_factory
 
     def discover(self) -> SkillCatalog:
-        workspace = WindowsWorkspace(self.root, max_file_bytes=_MAX_SKILL_BYTES)
+        workspace = self._workspace_factory(self.root, max_file_bytes=_MAX_SKILL_BYTES)
         if workspace.root_identity != self.root_identity:
             raise WorkspaceError("WORKSPACE_IDENTITY_CHANGED", "Registered Skill root has changed.")
         started = time.monotonic()
@@ -214,7 +221,7 @@ class LocalSkillLoader:
                 or descriptor.skill_id != f"{self.source_id}:{descriptor.name}"
                 or _NAME.fullmatch(descriptor.name) is None):
             raise SkillLoadError("SKILL_OUT_OF_SCOPE")
-        workspace = WindowsWorkspace(self.root, max_file_bytes=_MAX_SKILL_BYTES)
+        workspace = self._workspace_factory(self.root, max_file_bytes=_MAX_SKILL_BYTES)
         if workspace.root_identity != self.root_identity:
             raise WorkspaceError("WORKSPACE_IDENTITY_CHANGED", "Registered Skill root has changed.")
         path = self._package_path(descriptor)
@@ -250,7 +257,7 @@ class LocalSkillLoader:
                 or type(line_count) is not int or not 1 <= line_count <= _MAX_RESOURCE_LINES):
             raise SkillLoadError("SKILL_LIMIT_EXCEEDED")
         self.load(descriptor)
-        workspace = WindowsWorkspace(self.root, max_file_bytes=_MAX_RESOURCE_FILE_BYTES)
+        workspace = self._workspace_factory(self.root, max_file_bytes=_MAX_RESOURCE_FILE_BYTES)
         if workspace.root_identity != self.root_identity:
             raise WorkspaceError("WORKSPACE_IDENTITY_CHANGED", "Registered Skill root has changed.")
         path = f"{self._package_path(descriptor).split('/')[0]}/{'/'.join(relative)}"

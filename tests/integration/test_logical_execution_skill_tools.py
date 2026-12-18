@@ -10,13 +10,12 @@ from contracts.validation import loads
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from tests.support.conversations import conversation_service
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.infrastructure.skills import SkillSourceStore
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.skills.loader import LocalSkillLoader
-from devflow.skills.registry import SkillSourceRegistry
+from tests.support.skills import skill_registry
 from devflow.tools.validation import canonical_bytes
 from devflow.workspaces.models import WorkspaceRoot
 from tests.support.workspace_registration import workspace_registration_service
@@ -64,11 +63,11 @@ class LogicalSkillToolExecutionTests(RuntimeFixture, unittest.IsolatedAsyncioTes
         package.mkdir(parents=True)
         (package / "SKILL.md").write_bytes(
             b"---\nname: repair-tests\ndescription: Locate and repair failing tests\n---\nPrivate body sentinel.\n")
-        self.source_registry = SkillSourceRegistry(SkillSourceStore(self.db))
+        self.source_registry = skill_registry(self.db)
         self.source_registry.register(source_id="user_skills", scope="user", workspace_id=None,
             root_path=str(source_root), created_at=self.now.isoformat())
         descriptor, = LocalSkillLoader("user_skills", source_root,
-            WindowsWorkspace(source_root).root_identity).discover().descriptors
+            WindowsWorkspace(source_root).root_identity, workspace_factory=WindowsWorkspace).discover().descriptors
         self.skill_descriptor = descriptor
         self.skill_operation = "read_skill" if "read_skill" in self._testMethodName else "search_skills"
 

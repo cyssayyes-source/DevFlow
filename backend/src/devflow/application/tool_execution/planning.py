@@ -3,30 +3,53 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import Any, Protocol, cast
 
 from devflow.application.common.artifacts import ArtifactRecord
+from devflow.application.tool_execution.admission import Record
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
 from devflow.application.common.serialization import canonical_json, request_digest
 
 
+@dataclass(frozen=True, slots=True)
+class PlannedCall:
+    call_id: str
+    run_id: str
+    epoch: int
+    worker_id: str
+    request_hash: str
+    request: str
+    tool_id: str
+    version: int
+    tool_ref: str
+    operation: str
+    input_seq: int
+    revision: int
+    arguments_id: str
+    source_id: str
+    now: str
+
+
+class PlanningLedger(Protocol):
+    def existing(self, call_id: str) -> Record | None: ...
+    def plan(self, call: PlannedCall, payload: dict[str, Any]) -> None: ...
+
+
 def persist_tool_plan(
-    transaction: Any,
+    ledger: PlanningLedger,
     request: Mapping[str, Any],
     raw: ArtifactRecord,
     *,
-    existing: Any,
     worker_id: str,
     now: str,
-    validate_basis: Callable[[], Any],
+    validate_basis: Callable[[], None],
     register_arguments: Callable[[], None],
-    plan: Any,
-    advance_version: Any,
-    append_event: Callable[[str, dict[str, Any], str], None],
 ) -> str:
     """Create or replay one planned call without deciding its capabilities."""
     call_id = request["call_id"]
     run_id = request["identity"]["run_id"]
+    existing = ledger.existing(call_id)
     request_hash = request_digest(request)
     if existing is not None:
         if existing["request_hash"] != request_hash:
@@ -37,8 +60,7 @@ def persist_tool_plan(
 
     validate_basis()
     register_arguments()
-    plan(
-        transaction,
+    call = PlannedCall(
         call_id=call_id,
         run_id=run_id,
         epoch=request["identity"]["execution_epoch"],
@@ -55,9 +77,8 @@ def persist_tool_plan(
         source_id=request["source_ref"]["artifact_id"],
         now=now,
     )
-    advance_version(transaction, run_id)
-    append_event(
-        run_id,
+    ledger.plan(
+        call,
         {
             "call_id": call_id,
             "tool_name": request["tool"]["tool_id"],
@@ -66,6 +87,5 @@ def persist_tool_plan(
             "context_revision": request["context_revision"],
             "based_input_seq": request["based_input_seq"],
         },
-        now,
     )
     return raw.reference.artifact_id

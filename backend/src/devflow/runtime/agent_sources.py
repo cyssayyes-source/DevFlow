@@ -48,7 +48,8 @@ from devflow.runtime.sources import AcquiredSource, ContextPublication, Register
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.tools.validation import canonical_bytes
 from devflow.skills.context import catalog_unit
-from devflow.application.skills.ports import SkillCatalogSource
+from devflow.application.skills.ports import RunSkillSource, SkillCatalogSource
+from devflow.skills.loader import LocalSkillLoader
 from devflow.skills.run_catalog import RunSkillCatalog
 
 
@@ -65,7 +66,7 @@ def _decode(value: str, kind: type[Any]) -> Any:
     return decode_agent_document(value.encode(), expected_type=kind)
 
 
-class AgentSourceService(GenericContextSourceService):
+class AgentSourceService(GenericContextSourceService, RunSkillSource):
     """Bind each model assembly to A-owned plan and evidence facts.
 
     Model freshness and immutable lineage are deliberately separate capabilities.
@@ -131,6 +132,14 @@ class AgentSourceService(GenericContextSourceService):
         return validate_catalog(content, lambda snapshot: self.skill_sources.validate_snapshot(
             snapshot, workspace_id=run_workspace,
         ))
+
+    def current_skill_source(self, identity: GraphIdentity) -> Callable[[str], LocalSkillLoader | None]:
+        """Recheck execution ownership and bind loader lookup to the persisted workspace."""
+        with self.database.transaction() as tx:
+            run = self._run(tx, identity.run_id)
+            self._identity(run, identity)
+            workspace_id = cast(str, run["workspace_id"])
+        return lambda source_id: self.skill_sources.loader_for(source_id, workspace_id=workspace_id)
 
     def _validate_run_skill_catalog_sources(self, tx: SqliteUnitOfWork, run: sqlite3.Row,
                                             source_ids: tuple[str, ...]) -> None:

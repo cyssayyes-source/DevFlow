@@ -133,7 +133,7 @@ class LogicalExecutionPatchTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         self.assertIs(owner.tools._patch.scheduler, self.scheduler)
         self.assertIs(owner.tools._patch.runs, self.runs)
         self.assertIs(owner.tools._patch.store, self.store)
-        self.assertEqual(self.catalog["version"], 6)
+        self.assertEqual(self.catalog["version"], 16)
         self.release_request.set()
         routes, writes = [], []
         original_after = owner.runtime.after_wait

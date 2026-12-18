@@ -138,7 +138,7 @@ class ParserDesktopSuccessTests(unittest.IsolatedAsyncioTestCase):
                 "idempotency_key": "parser_config", "proposal": {"config_id": "parser", "expected_version": None,
                     "provider_id": "openai", "endpoint": "https://example.invalid/v1", "credential_ref": "opaque",
                     "model_id": "offline", "thinking": False, "streaming": False}})
-            self.assertEqual(registered["record"]["tool_catalog"]["version"], 3)
+            self.assertEqual(registered["record"]["tool_catalog"]["version"], 10)
             place = await exchange("POST", "/api/v2/workspaces", {"name": "Parser", "root": str(workspace)}, 201)
             session = await exchange("POST", "/api/v2/sessions", {"workspace_id": place["id"], "title": "Symbols"}, 201)
             prepared = await exchange("POST", "/desktop-generation/v2/prepare", instance | {

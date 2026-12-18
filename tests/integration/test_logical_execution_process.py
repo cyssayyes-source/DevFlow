@@ -245,7 +245,7 @@ class LogicalExecutionProcessTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
         backend = journal.backend
         self.assertIs(owner.runtime.tools.gateway._process, journal)
         self.assertEqual(backend._verify, journal.verify_reservation)
-        self.assertEqual(self.catalog["version"], 5)
+        self.assertEqual(self.catalog["version"], 15)
         self.release_request.set()
         routes, starts = [], []
         original_after, original_start = owner.runtime.after_wait, backend.start

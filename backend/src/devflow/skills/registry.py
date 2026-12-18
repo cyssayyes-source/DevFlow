@@ -9,9 +9,8 @@ from devflow.application.skills.management import SkillSourceManagement
 from devflow.application.skills.ports import SkillCatalogDiscovery
 from devflow.application.skills.models import SkillSourceRegistration
 from devflow.application.skills.ports import SkillSourceStore
-from devflow.infrastructure.workspace.windows import WindowsWorkspace
 
-from .loader import LocalSkillLoader
+from .loader import LocalSkillLoader, SkillWorkspaceFactory
 from .models import SkillCatalog
 
 
@@ -24,16 +23,22 @@ class DiscoveredSkillSources:
 class SkillSourceRegistry(SkillSourceManagement):
     """Root access begins with explicit registration and is identity-checked on use."""
 
-    def __init__(self, store: SkillSourceStore) -> None:
-        super().__init__(store, lambda path: WindowsWorkspace(path).root_identity)
+    def __init__(self, store: SkillSourceStore, *, workspace_factory: SkillWorkspaceFactory) -> None:
+        super().__init__(store, lambda path: workspace_factory(path).root_identity)
+        self._workspace_factory = workspace_factory
+
+    def _loader(self, registration: SkillSourceRegistration) -> LocalSkillLoader:
+        self.require_root(registration)
+        return LocalSkillLoader(
+            registration.source_id, registration.root_path, registration.root_identity,
+            workspace_factory=self._workspace_factory,
+        )
 
     def discover_for(self, workspace_id: str) -> SkillCatalogDiscovery:
         registrations = self.store.enabled_for(workspace_id)
         catalogs: list[SkillCatalog] = []
         for registration in registrations:
-            self.require_root(registration)
-            catalog = LocalSkillLoader(registration.source_id, registration.root_path,
-                registration.root_identity).discover()
+            catalog = self._loader(registration).discover()
             catalogs.append(replace(catalog, config_version=registration.config_version,
                 scope=cast(Literal["user", "workspace"], registration.scope),
                 workspace_id=registration.workspace_id))
@@ -42,6 +47,5 @@ class SkillSourceRegistry(SkillSourceManagement):
     def loader_for(self, source_id: str, *, workspace_id: str) -> LocalSkillLoader | None:
         for registration in self.store.enabled_for(workspace_id):
             if registration.source_id == source_id:
-                self.require_root(registration)
-                return LocalSkillLoader(source_id, registration.root_path, registration.root_identity)
+                return self._loader(registration)
         return None

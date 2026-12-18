@@ -5,10 +5,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from devflow.infrastructure.skills import SkillSourceStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.workspaces.models import WorkspaceError
-from devflow.skills.registry import SkillSourceRegistry
+from tests.support.skills import skill_registry
 
 
 @unittest.skipUnless(os.name == "nt", "Uses rooted Windows file handles")
@@ -26,7 +25,7 @@ class SkillSourceRegistryTests(unittest.TestCase):
             tx.execute("INSERT INTO workspaces VALUES (?,?,?,?,?)",
                        ("workspace_one", "one", "C:/one", "1:1", "2026-12-14T00:00:00Z"))
             tx.commit()
-        self.registry = SkillSourceRegistry(SkillSourceStore(self.database))
+        self.registry = skill_registry(self.database)
 
     def test_only_registered_roots_are_discovered_and_disabled_roots_are_hidden(self):
         self.assertEqual(self.registry.discover_for("workspace_one").catalogs, ())

@@ -77,6 +77,9 @@ class AgentSourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first.source, second.source)
         self.assertEqual(first.content, second.content)
         self.assertEqual(restarted.load_run_skill_catalog(self.identity), RunSkillCatalog.decode(first.content))
+        with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_IDENTITY_CONFLICT"):
+            restarted.current_skill_source(replace(self.identity, execution_epoch=self.identity.execution_epoch + 1))
+        self.assertIsNone(restarted.current_skill_source(self.identity)("absent"))
         with self.db.transaction() as tx:
             rows = skill_catalogs.matching_sources(tx, self.identity.run_id, ("other", first.source.source_id))
             self.assertEqual([row.verified_id(first.source.workspace_id) for row in rows], [first.source.source_id])

@@ -30,8 +30,8 @@ class LogicalExecutionReadTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase
     drain_execution = native.ExecutionReadContract.drain_execution
 
     async def test_last_model_loop_finishes_original_native_read_before_limit(self):
-        self.assertEqual(self.catalog["version"], 8)
-        self.assertEqual(self.profiled.document()["actor_tools"][0]["tool"]["version"], 8)
+        self.assertEqual(self.catalog["version"], 18)
+        self.assertEqual(self.profiled.document()["actor_tools"][0]["tool"]["version"], 18)
         with self.db.snapshot() as reader:
             self.assertEqual(tuple(reader.execute(
                 "SELECT budget_limits,deadline_at FROM run_configurations WHERE run_id=?",

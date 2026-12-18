@@ -14,6 +14,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime import native_catalog, native_patch_catalog, native_process_catalog
 from devflow.runtime.health import HealthGate
+from devflow.runtime.native_source_digest import GATEWAY_SOURCES
 from devflow.runtime.patches import PatchJournal
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.runs.graph import GraphIdentity
@@ -31,8 +32,7 @@ NOW = "2026-12-06T00:00:00Z"
 LATER = "2026-12-06T00:01:00Z"
 _TABLES = ("tool_definitions", "tool_definition_artifacts", "tool_availability", "tool_availability_audit")
 _RESOURCES = (
-    "runtime/tools.py", "application/runs/limits.py", "infrastructure/sqlite/repositories/accounting.py",
-    "application/tool_execution/admission.py", "infrastructure/sqlite/repositories/tools.py",
+    *GATEWAY_SOURCES,
     "tools/readonly.py", "infrastructure/workspace/windows.py",
     "runtime/patches.py", "tools/patch.py", "runtime/processes.py", "tools/process.py",
     "infrastructure/execution/windows.py",
@@ -164,41 +164,41 @@ class NativeCatalogUpgradeTests(unittest.TestCase):
                 restarted.install(created_at=LATER)
         self.assertEqual(self.state(version=previous_version), previous_state)
 
-    def test_read_catalog_v8_to_v16_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 8, 16)
+    def test_read_catalog_v8_to_v18_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 8, 18)
 
-    def test_read_catalog_v5_to_v16_retains_main_version(self):
-        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 5, 16)
+    def test_read_catalog_v5_to_v18_retains_main_version(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 5, 18)
 
-    def test_patch_catalog_v6_to_v14_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 6, 14)
+    def test_patch_catalog_v6_to_v16_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 6, 16)
 
-    def test_patch_catalog_v3_to_v14_retains_main_version(self):
-        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 3, 14)
+    def test_patch_catalog_v3_to_v16_retains_main_version(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 3, 16)
 
-    def test_process_catalog_v5_to_v13_retains_previous_enabled_definition(self):
-        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 5, 13)
+    def test_process_catalog_v5_to_v15_retains_previous_enabled_definition(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 5, 15)
 
-    def test_process_catalog_v2_to_v13_retains_main_version(self):
-        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 2, 13)
+    def test_process_catalog_v2_to_v15_retains_main_version(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 2, 15)
 
-    def test_read_catalog_v10_to_v16_retains_named_tool_candidate(self):
-        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 10, 16)
+    def test_read_catalog_v10_to_v18_retains_named_tool_candidate(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 10, 18)
 
-    def test_patch_catalog_v8_to_v14_retains_named_tool_candidate(self):
-        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 8, 14)
+    def test_patch_catalog_v8_to_v16_retains_named_tool_candidate(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 8, 16)
 
-    def test_process_catalog_v7_to_v13_retains_named_tool_candidate(self):
-        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 7, 13)
+    def test_process_catalog_v7_to_v15_retains_named_tool_candidate(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 7, 15)
 
-    def test_read_catalog_v12_to_v16_retains_published_desktop_definition(self):
-        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 12, 16)
+    def test_read_catalog_v12_to_v18_retains_published_desktop_definition(self):
+        self.check_upgrade(native_catalog, native_catalog.NativeReadCatalog, 12, 18)
 
-    def test_patch_catalog_v10_to_v14_retains_published_desktop_definition(self):
-        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 10, 14)
+    def test_patch_catalog_v10_to_v16_retains_published_desktop_definition(self):
+        self.check_upgrade(native_patch_catalog, native_patch_catalog.NativePatchCatalog, 10, 16)
 
-    def test_process_catalog_v9_to_v13_retains_published_desktop_definition(self):
-        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 9, 13)
+    def test_process_catalog_v9_to_v15_retains_published_desktop_definition(self):
+        self.check_upgrade(native_process_catalog, native_process_catalog.NativeProcessCatalog, 9, 15)
 
 
 if __name__ == "__main__":

@@ -2,10 +2,13 @@
 
 from dataclasses import dataclass
 import sqlite3
+from typing import Any
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import runs, tool_catalog
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
 
+from devflow.application.tool_execution.planning import PlannedCall
 from devflow.application.tool_execution.settle import AdoptionBasis, CallReceipt
 
 
@@ -28,6 +31,25 @@ def receipt(connection: sqlite3.Connection, call_id: str) -> CallReceipt | None:
 @dataclass(frozen=True, slots=True)
 class ToolLedger:
     tx: SqliteUnitOfWork
+
+    def existing(self, call_id: str) -> sqlite3.Row | None:
+        return tool_call(self.tx, call_id)
+
+    def plan(self, call: PlannedCall, payload: dict[str, Any]) -> None:
+        self.tx.execute(
+            "INSERT INTO tool_calls (id,run_id,execution_epoch,worker_id,request_hash,request,tool_id,tool_version,tool_ref,"
+            "operation,based_input_seq,context_revision,arguments_artifact_id,source_artifact_id,status,created_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'planned',?)",
+            (call.call_id, call.run_id, call.epoch, call.worker_id, call.request_hash, call.request,
+             call.tool_id, call.version, call.tool_ref, call.operation, call.input_seq, call.revision,
+             call.arguments_id, call.source_id, call.now),
+        )
+        advance_version(self.tx, call.run_id)
+        append_run_event(self.tx, call.run_id, "tool.planned", payload, call.now)
+
+    def started(self, run_id: str, call_id: str, epoch: int, now: str) -> None:
+        advance_version(self.tx, run_id)
+        append_run_event(self.tx, run_id, "tool.started", {"call_id": call_id, "execution_epoch": epoch}, now)
 
     def has_unsettled_call(self, run_id: str) -> bool:
         return self.tx.execute(
@@ -60,6 +82,10 @@ class ToolLedger:
             (observation_id, call_id, run_id, epoch, input_seq, revision,
              data_id, evidence_id, int(truncated), int(adopted), created_at),
         )
+
+    def completed(self, run_id: str, payload: dict[str, Any], now: str) -> None:
+        advance_version(self.tx, run_id)
+        append_run_event(self.tx, run_id, "tool.completed", payload, now)
 
 
 def tool_call(reader: sqlite3.Connection | SqliteUnitOfWork, call_id: str) -> sqlite3.Row | None:
@@ -212,18 +238,6 @@ def cancellation_basis(connection: sqlite3.Connection, call_id: str) -> sqlite3.
         "JOIN run_configurations k ON k.run_id=c.run_id WHERE c.id=?", (call_id,)
     ).fetchone()
     return row
-
-
-def plan(tx: SqliteUnitOfWork, *, call_id: str, run_id: str, epoch: int, worker_id: str, request_hash: str,
-         request: str, tool_id: str, version: int, tool_ref: str, operation: str, input_seq: int, revision: int,
-         arguments_id: str, source_id: str, now: str) -> None:
-    tx.execute(
-        "INSERT INTO tool_calls (id,run_id,execution_epoch,worker_id,request_hash,request,tool_id,tool_version,tool_ref,"
-        "operation,based_input_seq,context_revision,arguments_artifact_id,source_artifact_id,status,created_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'planned',?)",
-        (call_id, run_id, epoch, worker_id, request_hash, request, tool_id, version, tool_ref, operation,
-         input_seq, revision, arguments_id, source_id, now),
-    )
 
 
 def advance_version(tx: SqliteUnitOfWork, run_id: str) -> None:

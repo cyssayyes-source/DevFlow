@@ -14,26 +14,34 @@ ToolRef. `NativeAgentCatalog.install` rejects unexpected component versions.
 
 | Tool Family | Component Version | Combined ToolRef Version |
 | --- | ---: | ---: |
-| `list_files`, `read_file`, `search_text` | 16 | 17 |
-| `apply_patch` | 14 | 15 |
-| `execute_process` | 13 | 14 |
-| `list_directory` | 7 | 8 |
-| `write_file`, `edit_file` | 6 | 7 |
-| `build_index`, `parse_symbols`, `semantic_search` | 5 | 6 |
-| `search_skills`, `read_skill` | 3 | 4 |
+| `list_files`, `read_file`, `search_text` | 18 | 19 |
+| `apply_patch` | 16 | 17 |
+| `execute_process` | 15 | 16 |
+| `list_directory` | 9 | 10 |
+| `write_file`, `edit_file` | 8 | 9 |
+| `build_index`, `parse_symbols`, `semantic_search` | 7 | 8 |
+| `search_skills`, `read_skill` | 5 | 6 |
 
-The combined catalog `devflow_native_agent` is version 7 without index bindings
-and version 8 with index bindings. Component availability and combined
+The combined catalog `devflow_native_agent` is version 9 without index bindings
+and version 10 with index bindings. Component availability and combined
 availability remain independent. Installation publishes tools disabled; selecting
 a catalog neither enables a tool nor grants execution.
+
+This release moves tool settlement policy into the application layer and
+routes skill observations through an application port. The shared gateway
+change affects every component fingerprint. Each component and combined
+ToolRef advances by two because the previous combined definition already
+occupies the intervening component version for the same tool ID. Catalogs 7
+and 8 remain historical records. Existing profiles for those catalogs require
+an explicit revision before they can use catalogs 9 and 10.
 
 ## Profile Selection
 
 | Selection | Frozen Run Profile Format | Graph / State Version | Catalog |
 | --- | ---: | --- | --- |
-| `desktop-agent-logical-v1` | 2 | `devflow-run-graph-loop-only-v1` / 7 | Combined 7 or 8, fixed by installed bindings |
-| `desktop-readonly-logical-v1` | 2 | `devflow-run-graph-loop-only-v1` / 7 | Read component 16 |
-| `desktop-agent-compaction-v1` | 3 | `devflow-run-graph-compaction-fallback-v1` / 12 | Combined 7 or 8, explicitly selected |
+| `desktop-agent-logical-v1` | 2 | `devflow-run-graph-loop-only-v1` / 7 | Combined 9 or 10, fixed by installed bindings |
+| `desktop-readonly-logical-v1` | 2 | `devflow-run-graph-loop-only-v1` / 7 | Read component 18 |
+| `desktop-agent-compaction-v1` | 3 | `devflow-run-graph-compaction-fallback-v1` / 12 | Combined 9 or 10, explicitly selected |
 
 The normal combined policy is `desktop-agent-logical-v1`. Compaction requires its
 explicit policy and format-3 profile. Existing format-1 read-only policies and
@@ -88,7 +96,7 @@ history remain available for review. Register a new profile revision to use
 the current tools. Other preset mismatches still fail validation.
 
 `GATEWAY_SOURCES` in `runtime/native_source_digest.py` lists the shared
-gateway, admission policy, Run limits and SQLite repository sources.
+gateway, admission, planning, reservation and settlement policies, Run limits and SQLite repository sources.
 Changes to any of these files or another covered
 resource still change every dependent implementation digest. Such a release
 must version the affected components and combined definitions coherently and
@@ -102,8 +110,8 @@ file or automatic catalog/profile rewrite in this boundary.
 Focused regression commands:
 
 ```powershell
-.venv/Scripts/python.exe -m unittest tests.runtime.test_native_catalog.NativeCatalogTests.test_changed_implementation_cannot_replace_registered_version tests.runtime.test_native_agent_catalog.NativeAgentCatalogTests.test_changed_component_implementation_cannot_replace_combined_definition tests.runtime.test_native_source_digest tests.runtime.test_native_catalog_upgrade.NativeCatalogUpgradeTests.test_read_catalog_v12_to_v16_retains_published_desktop_definition -q
-.venv/Scripts/python.exe -m unittest tests.runtime.test_desktop_profiles.DesktopProfileRegistryTests.test_registration_reopen_and_history_preserve_exact_original_receipts tests.runtime.test_desktop_profiles.DesktopProfileRegistryTests.test_valid_historical_profile_does_not_silently_adopt_new_preset -q
+.venv/Scripts/python.exe -m unittest tests.runtime.test_native_catalog.NativeCatalogTests.test_changed_implementation_cannot_replace_registered_version tests.runtime.test_native_agent_catalog.NativeAgentCatalogTests.test_changed_component_implementation_cannot_replace_combined_definition tests.runtime.test_native_source_digest tests.runtime.test_native_catalog_upgrade.NativeCatalogUpgradeTests.test_read_catalog_v12_to_v18_retains_published_desktop_definition -q
+.venv/Scripts/python.exe -m unittest tests.runtime.test_desktop_profiles.DesktopProfileRegistryTests.test_registration_reopen_and_history_preserve_exact_original_receipts tests.runtime.test_desktop_profiles.DesktopProfileRegistryTests.test_valid_historical_profile_does_not_silently_adopt_new_preset tests.runtime.test_desktop_profiles.DesktopProfileRegistryTests.test_previous_catalog_requires_explicit_revision_without_blocking_startup -q
 node --test desktop/tests/windows-package-verifier.test.mjs
 ```
 
@@ -114,7 +122,7 @@ binding, corruption, omissions, aliases, duplicate fields and links.
 The profile cases cover immutable receipts/history and rejection of silent
 preset replacement.
 
-On 2026-12-10, all 8 Python cases above passed without skips (catalog groups:
+On 2026-12-10, all 8 Python cases in the then-current suite passed without skips (catalog groups:
 4 cases / 115.993s and 2 cases / 267.441s; profile group: 2 cases / 16.134s).
 All 6 Node package-verifier cases passed without skips. These are focused
 regressions on disposable fixtures, not release-package or user-data acceptance.

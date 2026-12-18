@@ -18,7 +18,7 @@ class LocalSkillLoaderTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.identity = WindowsWorkspace(self.root).root_identity
-        self.loader = LocalSkillLoader("user-skills", self.root, self.identity)
+        self.loader = LocalSkillLoader("user-skills", self.root, self.identity, workspace_factory=WindowsWorkspace)
 
     def put(self, path: str, content: bytes) -> None:
         target = self.root / path
@@ -102,7 +102,7 @@ class LocalSkillLoaderTests(unittest.TestCase):
 
     def test_run_catalog_merges_registered_sources_without_short_name_substitution(self):
         self.put("first/SKILL.md", self.skill("repair-tests", "First source."))
-        first_loader = LocalSkillLoader("first-source", self.root, self.identity)
+        first_loader = LocalSkillLoader("first-source", self.root, self.identity, workspace_factory=WindowsWorkspace)
         first = first_loader.discover()
         second_root = self.root / "second"
         second_root.mkdir()
@@ -110,7 +110,7 @@ class LocalSkillLoaderTests(unittest.TestCase):
         second_definition.parent.mkdir()
         second_definition.write_bytes(self.skill("repair-tests", "Second source."))
         second_loader = LocalSkillLoader("second-source", second_root,
-                                         WindowsWorkspace(second_root).root_identity)
+                                         WindowsWorkspace(second_root).root_identity, workspace_factory=WindowsWorkspace)
         second = second_loader.discover()
 
         run = RunSkillCatalog((second, first))
@@ -169,7 +169,7 @@ class LocalSkillLoaderTests(unittest.TestCase):
             self.loader.load_resource(descriptor, "references/large.md")
         replaced = self.root / "registered"
         replaced.mkdir()
-        stale = LocalSkillLoader("stale", replaced, WindowsWorkspace(replaced).root_identity)
+        stale = LocalSkillLoader("stale", replaced, WindowsWorkspace(replaced).root_identity, workspace_factory=WindowsWorkspace)
         replaced.rename(self.root / "old-root")
         replaced.mkdir()
         with self.assertRaisesRegex(WorkspaceError, "Registered Skill root has changed"):

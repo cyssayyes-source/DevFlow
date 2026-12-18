@@ -36,7 +36,7 @@ class LogicalDesktopPolicyTests(RuntimeFixture, unittest.TestCase):
         self.assertIs(options.model_protocol, ModelProtocol.ATTEMPT_V1)
         self.assertTrue(registry.logical)
         self.assertEqual(options.profiles.profiles, ())
-        self.assertEqual(registry.catalog.snapshot["version"], 16)
+        self.assertEqual(registry.catalog.snapshot["version"], 18)
         proposal = DesktopProfileProposal("logical", None, "openai", "https://example.invalid/v1",
             "opaque", "model", False, False)
         receipt = registry.register(proposal, idempotency_key="register")

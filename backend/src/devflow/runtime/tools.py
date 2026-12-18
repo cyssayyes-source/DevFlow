@@ -52,13 +52,12 @@ from devflow.application.tool_execution.reserve import reserve
 from devflow.application.tool_execution.settle import (
     CallResult as CallResult, InputSupersededResult as InputSupersededResult,
     NotStartedResult as NotStartedResult, ToolCallResult as ToolCallResult, replay,
-    can_adopt_completed_result, result_projection_document, result_status, validate_settlement_row,
+    can_adopt_completed_result, recheck_adoption, result_projection_document, stage_settlement, validate_settlement_row,
 )
 from devflow.infrastructure.sqlite.repositories import graph_segments, runs, tools as tool_ledger
 from devflow.runtime.runs import RunService
 from devflow.application.runs.limits import RunLimits
 from devflow.infrastructure.sqlite.repositories.accounting import AccountingReader as LimitsReader, read_run_limits
-from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.application.common.time import utc_timestamp
 from devflow.runtime.scheduler import RunScheduler
 from devflow.workspaces.policy import is_permitted_workspace_path
@@ -634,21 +633,14 @@ class ReadOnlyToolGateway:
         raw = self._store.publish_raw(request["identity"]["run_id"], canonical_bytes(request["arguments"]))
         now = utc_timestamp(self._scheduler.clock())
         with self._db.transaction() as tx:
-            existing = tool_ledger.tool_call(tx, request["call_id"])
             raw_id = persist_tool_plan(
-                tx,
+                tool_ledger.ToolLedger(tx),
                 request,
                 raw,
-                existing=existing,
                 worker_id=self._scheduler.worker_id,
                 now=now,
                 validate_basis=lambda: self._basis(tx, doc),
                 register_arguments=lambda: self._register(tx, [(raw, "tool_arguments")]),
-                plan=tool_ledger.plan,
-                advance_version=tool_ledger.advance_version,
-                append_event=lambda event_run_id, payload, event_now: append_run_event(
-                    tx, event_run_id, "tool.planned", payload, event_now
-                ),
             )
             if request["operation"] == "apply_patch":
                 if self._patch is None or not self._patch.accepts(request["tool"]):
@@ -774,11 +766,10 @@ class ReadOnlyToolGateway:
 
             reserve(
                 tool_ledger.ToolLedger(tx), run_id=run_id, call_id=call_id,
-                reservation_id=reservation_id, invocation=canonical_bytes(invocation).decode(),
+                epoch=invocation["execution_epoch"], reservation_id=reservation_id,
+                invocation=canonical_bytes(invocation).decode(),
                 stopped=stop.is_set, before_start=before_start, timestamp=lambda: utc_timestamp(self._scheduler.clock()),
             )
-            tool_ledger.advance_version(tx, run_id)
-            append_run_event(tx, run_id, "tool.started", {"call_id": call_id, "execution_epoch": invocation["execution_epoch"]}, utc_timestamp(self._scheduler.clock()))
             self._require_open(GraphIdentity(**request["identity"]))
             tx.commit()
         dispatch.reservation_id = reservation_id
@@ -1109,7 +1100,6 @@ class ReadOnlyToolGateway:
                 doc["_validation_result_projection"] = projection
         assert projection is not None
         now = utc_timestamp(self._scheduler.clock())
-        observation_id: str | None = None
         try:
             self._scheduler.lease.require_held()
             lease_held = True
@@ -1151,61 +1141,45 @@ class ReadOnlyToolGateway:
                 owner_active=owner_active,
             )
             identity = GraphIdentity(**request["identity"])
-            if adopted:
-                try:
-                    self._scheduler.authorize_run(tx, identity.run_id)
-                except AdmissionDenied:
-                    adopted = False
-            activity = self._scheduler.activity_for(tx, identity)
-            if activity is not None:
-                activity.checkpoint_in(tx, identity)
-                if adopted:
-                    try:
-                        activity.ledger.require_available(tx, identity)
-                    except AdmissionDenied:
-                        adopted = False
-            if adopted and self._call_check is not None:
-                try:
-                    self._call_check(tx, doc, False)
-                except AdmissionDenied:
-                    adopted = False
-            status = result_status(result)
-            self._register(tx, [*records, (projection, "tool_result_projection")])
-            if adopted and request["operation"] == "observe" and self._observations is not None:
-                def recheck_observation(current_tx: SqliteUnitOfWork) -> None:
-                    self._basis(current_tx, doc, reserved=True)
 
-                try:
-                    self._observations.settle_in(tx, doc,
-                        recheck=recheck_observation, created_at=now)
-                except AdmissionDenied as refusal:
-                    if refusal.code not in {"INDEX_CONFIGURATION_CHANGED", "RUN_PAUSED", "RUN_PAUSE_REQUESTED"}:
-                        raise
-                    adopted = False
-            if request["operation"] == "execute_process" and self._process is not None:
-                self._process.finish(tx, doc)
-                if self._process.validation is not None:
-                    self._process.validation.settle_in(tx, doc, adopted=adopted)
-            ledger = tool_ledger.ToolLedger(tx)
-            ledger.finish(call_id, status, canonical_bytes(result).decode(), projection.reference.artifact_id, adopted, now)
-            if request["operation"] == "apply_patch" and result["kind"] == "not_started":
+            def checkpoint() -> Callable[[], None] | None:
+                activity = self._scheduler.activity_for(tx, identity)
+                if activity is None:
+                    return None
+                activity.checkpoint_in(tx, identity)
+                return lambda: activity.ledger.require_available(tx, identity)
+
+            def verify_call() -> None:
+                if self._call_check is not None:
+                    self._call_check(tx, doc, False)
+
+            def settle_observation() -> None:
+                if self._observations is not None:
+                    self._observations.settle_in(
+                        tx, doc, recheck=lambda current_tx: self._basis(current_tx, doc, reserved=True),
+                        created_at=now,
+                    )
+
+            def finish_process(accepted: bool) -> None:
+                if self._process is not None:
+                    self._process.finish(tx, doc)
+                    if self._process.validation is not None:
+                        self._process.validation.settle_in(tx, doc, adopted=accepted)
+
+            def retire_patch() -> None:
                 from devflow.runtime.patches import retire_patch_plan
 
                 retire_patch_plan(tx, call_id, now=now)
-            if result["kind"] == "completed" and result["outcome"] == "succeeded":
-                observation_id = "observation_" + uuid4().hex
-                ledger.record_observation(
-                    observation_id=observation_id, call_id=call_id, run_id=run_id,
-                    epoch=request["identity"]["execution_epoch"], input_seq=request["based_input_seq"],
-                    revision=request["context_revision"], data_id=result["data_ref"]["artifact_id"],
-                    evidence_id=result["evidence_ref"]["artifact_id"], truncated=result["truncated"],
-                    adopted=adopted, created_at=now,
-                )
-            tool_ledger.advance_version(tx, run_id)
-            payload = {"call_id": call_id, "status": status, "result_ref": projection.reference.artifact_id}
-            error = result.get("error_code", result.get("reason_code"))
-            if error is not None:
-                payload["error_code"] = error
-            append_run_event(tx, run_id, "tool.completed", payload, now)
+
+            adopted = recheck_adoption(
+                adopted, authorize=lambda: self._scheduler.authorize_run(tx, identity.run_id),
+                checkpoint=checkpoint, verify_call=verify_call,
+            )
+            receipt = stage_settlement(
+                tool_ledger.ToolLedger(tx), request, result,
+                adopted=adopted, projection_id=projection.reference.artifact_id, now=now,
+                register_artifacts=lambda: self._register(tx, [*records, (projection, "tool_result_projection")]),
+                settle_observation=settle_observation, finish_process=finish_process, retire_patch=retire_patch,
+            )
             tx.commit()
-        return ToolCallResult(call_id, status, result, adopted, projection.reference.artifact_id, observation_id)
+        return receipt

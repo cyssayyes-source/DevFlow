@@ -18,7 +18,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_skills"
-_VERSION = 3
+_VERSION = 5
 _PROFILE = "skill-tools-v1"
 _OPERATIONS = ("search_skills", "read_skill")
 _SOURCE_ID = {"type": "string", "minLength": 1, "maxLength": 64,
@@ -86,7 +86,7 @@ class NativeSkillCatalog(_NativeCatalogArtifacts):
     def _implementation(operation: str) -> str:
         package = files("devflow")
         source_names = (*GATEWAY_SOURCES, "runtime/observation_gateway.py", "runtime/observation_bindings.py",
-            "runtime/agent_sources.py", "runtime/native_skill_catalog.py", "skills/tool_observation.py",
+            "application/skills/ports.py", "runtime/agent_sources.py", "runtime/native_skill_catalog.py", "skills/tool_observation.py",
             "skills/run_catalog.py", "skills/loader.py", "skills/registry.py",
             "infrastructure/workspace/windows.py")
         sources = {name: source_digest(package.joinpath(name).read_bytes()) for name in source_names}

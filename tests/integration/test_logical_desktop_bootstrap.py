@@ -66,7 +66,7 @@ class LogicalDesktopBootstrapTests(unittest.TestCase):
         self.assertEqual(record["limits_mode"], "loop_only.v1")
         self.assertEqual(record["model_profile"]["adapter_version"], "langchain_attempt_v1")
         self.assertEqual(record["policy"]["policy_id"], "desktop-readonly-logical-v1")
-        self.assertEqual(record["tool_catalog"]["version"], 8)
+        self.assertEqual(record["tool_catalog"]["version"], 18)
         workspace = self.exchange(child, "POST", "/api/v2/workspaces", {"name": "Original", "root": project}, status=201)
         session = self.exchange(child, "POST", "/api/v2/sessions", {"workspace_id": workspace["id"], "title": "Send"}, status=201)
         request = {"contract_version": "desktop-generation.v2", "instance_id": child.listening["instance_id"],

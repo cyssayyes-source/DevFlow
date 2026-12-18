@@ -2,10 +2,11 @@
 
 import unittest
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
 from devflow.application.common.serialization import request_digest
-from devflow.application.tool_execution.planning import persist_tool_plan
+from devflow.application.tool_execution.planning import PlanningLedger, persist_tool_plan
 
 
 class ToolPlanningTests(unittest.TestCase):
@@ -23,39 +24,38 @@ class ToolPlanningTests(unittest.TestCase):
             artifact_id="arguments", sha256="a" * 64,
         ))
 
-    def test_new_plan_validates_registers_and_emits_event(self):
-        calls, events = [], []
-        result = persist_tool_plan(
-            object(), self.request, self.raw,
-            existing=None, worker_id="worker", now="now",
-            validate_basis=lambda: calls.append("basis"),
-            register_arguments=lambda: calls.append("register"),
-            plan=lambda transaction, **values: calls.append(("plan", values)),
-            advance_version=lambda transaction, run_id: calls.append(("advance", run_id)),
-            append_event=lambda run_id, payload, now: events.append((run_id, payload, now)),
+        self.ledger = Mock(spec=PlanningLedger)
+
+    def persist(self):
+        return persist_tool_plan(
+            self.ledger, self.request, self.raw, worker_id="worker", now="now",
+            validate_basis=self.validate, register_arguments=self.register,
         )
-        self.assertEqual(result, "arguments")
-        self.assertEqual(calls[0:2], ["basis", "register"])
-        self.assertEqual(calls[2][0], "plan")
-        self.assertEqual(calls[3], ("advance", "run"))
-        self.assertEqual(events[0][0], "run")
+
+    def test_new_plan_validates_registers_and_emits_event(self):
+        calls = []
+        self.ledger.existing.return_value = None
+        self.validate = lambda: calls.append("basis")
+        self.register = lambda: calls.append("register")
+        self.ledger.plan.side_effect = lambda call, payload: calls.append("plan")
+        self.assertEqual(self.persist(), "arguments")
+        self.assertEqual(calls, ["basis", "register", "plan"])
+        call, payload = self.ledger.plan.call_args.args
+        self.assertEqual((call.run_id, call.now, call.request_hash), ("run", "now", request_digest(self.request)))
+        self.assertEqual(payload["call_id"], call.call_id)
+        self.assertEqual(payload["arguments_hash"], self.raw.reference.sha256)
 
     def test_existing_plan_replays_or_rejects_conflicts(self):
+        self.validate, self.register = Mock(), Mock()
         existing = {"request_hash": "different", "status": "planned", "arguments_artifact_id": "old"}
+        self.ledger.existing.return_value = existing
         with self.assertRaises(IdempotencyConflict):
-            persist_tool_plan(
-                object(), self.request, self.raw, existing=existing, worker_id="worker", now="now",
-                validate_basis=lambda: None, register_arguments=lambda: None,
-                plan=lambda *args, **kwargs: None, advance_version=lambda *args: None,
-                append_event=lambda *args: None,
-            )
-
+            self.persist()
         existing["request_hash"] = request_digest(self.request)
+        self.assertEqual(self.persist(), "old")
         existing["status"] = "started"
         with self.assertRaisesRegex(AdmissionDenied, "TOOL_CALL_UNSETTLED"):
-            persist_tool_plan(
-                object(), self.request, self.raw, existing=existing, worker_id="worker", now="now",
-                validate_basis=lambda: None, register_arguments=lambda: None,
-                plan=lambda *args, **kwargs: None, advance_version=lambda *args: None,
-                append_event=lambda *args: None,
-            )
+            self.persist()
+        self.validate.assert_not_called()
+        self.register.assert_not_called()
+        self.ledger.plan.assert_not_called()

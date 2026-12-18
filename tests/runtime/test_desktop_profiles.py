@@ -41,7 +41,7 @@ class DesktopProfileRegistryTests(RuntimeFixture, unittest.TestCase):
             return tuple(reader.iterdump())
 
     def test_previous_catalog_requires_explicit_revision_without_blocking_startup(self):
-        with patch("devflow.runtime.native_catalog._VERSION", 14):
+        with patch("devflow.runtime.native_catalog._VERSION", 16):
             previous = self.manager.install(created_at=NOW)
         old_registry = DesktopProfileRegistry(self.db, self.health, self.lease, previous, self.manager.metadata)
         old_registry.register(self.proposal, idempotency_key="previous")

@@ -2,24 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 
-from devflow.runtime.agent_sources import AgentSourceService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.agent.state.ports import GraphIdentity
-from devflow.workspaces.models import WorkspaceError
+from devflow.application.runs.graph import GraphIdentity
+from devflow.application.skills.ports import RunSkillSource
+from devflow.skills.loader import SkillLoadError
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.native_types import NativeObservation
 from devflow.tools.readonly import ReadOnlyLimits
 from devflow.tools.validation import canonical_bytes
-from devflow.skills.loader import SkillLoadError
+from devflow.workspaces.models import WorkspaceError
 
 
 class SkillToolObservation:
     """Operate only on the catalog frozen for the owning Run."""
 
-    def __init__(self, sources: AgentSourceService, identity: GraphIdentity, operation: str) -> None:
-        if not isinstance(sources, AgentSourceService) or type(identity) is not GraphIdentity:
+    def __init__(self, sources: RunSkillSource, identity: GraphIdentity, operation: str) -> None:
+        if not isinstance(sources, RunSkillSource) or type(identity) is not GraphIdentity:
             raise TypeError("The original Agent source service and Run identity are required")
         if operation not in {"search_skills", "read_skill"}:
             raise ValueError("Unsupported Skill observation")
@@ -45,9 +45,7 @@ class SkillToolObservation:
                 if item.skill_id == skill_id and item.status == "available"), None)
             if descriptor is None:
                 raise WorkspaceError("SKILL_NOT_FOUND", "Skill is not in this Run's frozen catalog.")
-            workspace_id = self._workspace_id()
-            def current_source(source_id: str) -> Any | None:
-                return self.sources.skill_sources.loader_for(source_id, workspace_id=workspace_id)
+            current_source = self.sources.current_skill_source(self.identity)
             try:
                 if "resource_path" not in arguments:
                     loaded = catalog.read(skill_id, expected_hash, current_source=current_source)
@@ -86,9 +84,3 @@ class SkillToolObservation:
         if len(canonical_bytes(data)) > min(limits.max_result_bytes, 220000):
             raise WorkspaceError("TOOL_RESULT_LIMIT", "Skill result exceeds the observation limit.")
         return NativeObservation(data, evidence, truncated)
-
-    def _workspace_id(self) -> str:
-        with self.sources.database.transaction() as tx:
-            run = self.sources._run(tx, self.identity.run_id)
-            self.sources._identity(run, self.identity)
-            return cast(str, run["workspace_id"])

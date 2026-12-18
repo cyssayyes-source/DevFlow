@@ -514,7 +514,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             from devflow.infrastructure.skills import SkillSourceStore
             from devflow.skills.registry import SkillSourceRegistry
 
-            skill_registry = SkillSourceRegistry(SkillSourceStore(database))
+            skill_registry = SkillSourceRegistry(SkillSourceStore(database), workspace_factory=WindowsWorkspace)
             # Composition re-verifies the original catalog and profile snapshot.
             # Reuse only idle read connections, closing the scope before Listening.
             with database.read_session():

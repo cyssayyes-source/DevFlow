@@ -56,7 +56,7 @@ class NamedDesktopBootstrapTests(unittest.TestCase):
                 "model_id": "named-model", "thinking": False, "streaming": False}}
         result = self.exchange(child, "POST", "/desktop-profiles/v3/register", command)
         profiles_to_json("MutationResult", result)
-        self.assertEqual(result["record"]["tool_catalog"]["version"], 3)
+        self.assertEqual(result["record"]["tool_catalog"]["version"], 10)
         self.assertEqual(result["record"]["policy"]["policy_id"], "desktop-agent-logical-v1")
         self.assert_no_execution(directory, intent_count=0)
         self.stop(child, directory, "named_exit")
@@ -66,7 +66,8 @@ class NamedDesktopBootstrapTests(unittest.TestCase):
                 "SELECT tool_id FROM tool_definitions WHERE owner_id='devflow_native_agent'")}
         self.assertEqual(names, {"native." + name for name in (
             "list_files", "read_file", "search_text", "list_directory", "apply_patch", "write_file",
-            "edit_file", "execute_process", "parse_symbols", "build_index", "semantic_search")})
+            "edit_file", "execute_process", "parse_symbols", "build_index", "semantic_search",
+            "search_skills", "read_skill")})
         reopened = self.launch(directory)
         observed = self.exchange(reopened, "POST", "/desktop-profiles/v3/get", {
             "instance_id": reopened.listening["instance_id"], "config_id": "named", "version": None})

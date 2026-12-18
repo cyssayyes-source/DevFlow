@@ -25,7 +25,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_local_index"
-_VERSION = 5
+_VERSION = 7
 _OPERATIONS: tuple[IndexOperation, ...] = ("parse_symbols", "build_index", "semantic_search")
 _PROFILE = {"parse_symbols": "local-symbols-v1", "semantic_search": "local-semantic-v1",
     "build_index": "local-index-build-v1"}
