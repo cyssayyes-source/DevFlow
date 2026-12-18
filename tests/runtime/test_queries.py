@@ -9,7 +9,8 @@ from contracts.api import validate_http_response
 from contracts.validation import ContractError
 from devflow.api.observation import ObservationApi, ObservationRequest
 from devflow.runtime.inputs import InputService
-from devflow.runtime.queries import QueryError, RunQueries
+from devflow.application.common.errors import QueryError
+from tests.support.run_queries import run_queries
 from tests.integration.test_patch_gateway import PatchFixture
 from tests.runtime.support import RuntimeFixture
 
@@ -18,7 +19,7 @@ class QueryTests(RuntimeFixture, unittest.TestCase):
     def setUp(self):
         self.setup_runtime()
         self.run = self.new_run()
-        self.queries = RunQueries(self.db)
+        self.queries = run_queries(self.db)
         self.inputs = InputService(self.scheduler, self.store)
 
     def guidance(self, text, key):
@@ -141,7 +142,7 @@ class QueryTests(RuntimeFixture, unittest.TestCase):
 class PatchQueryTests(PatchFixture, unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.setup_patch()
-        self.queries = RunQueries(self.db)
+        self.queries = run_queries(self.db)
 
     def planned(self, call_id):
         prepared = self.prepare(call_id=call_id)
@@ -178,7 +179,7 @@ class PatchQueryTests(PatchFixture, unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
             self.queries.snapshot(self.run['id'], tools_cursor=page['next_changes_cursor'])
         with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
-            RunQueries(self.db).snapshot(self.run['id'], changes_cursor=page['next_changes_cursor'])
+            run_queries(self.db).snapshot(self.run['id'], changes_cursor=page['next_changes_cursor'])
         with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
             self.queries.snapshot(self.run['id'], changes_cursor='forged')
         from devflow.conversations.service import ConversationService

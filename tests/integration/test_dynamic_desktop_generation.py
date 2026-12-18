@@ -14,7 +14,7 @@ from contracts.desktop_v1 import desktop_to_json
 from devflow.bootstrap import run_desktop
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceAlreadyRunning
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from tests.api.test_desktop import HEADER, startup
 
@@ -133,7 +133,7 @@ class DynamicDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(asyncio.CancelledError):
                 await asyncio.wait_for(asyncio.shield(boot), 60)
         with DataDirectoryLease(data), db.snapshot() as reader:
-            run = RunQueries(db).snapshot(run_id)["run"]
+            run = run_queries(db).snapshot(run_id)["run"]
             self.assertEqual((run["status"], run["validation_status"]), ("cancelled", "not_run"))
             self.assertEqual(reader.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 0)
             self.assertEqual(reader.execute("SELECT count(*) FROM run_events WHERE run_id=? AND type='run.finished'", (run_id,)).fetchone()[0], 1)

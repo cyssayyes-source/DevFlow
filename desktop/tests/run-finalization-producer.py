@@ -12,7 +12,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.application.common.errors import StorageError
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from tests.integration.test_run_finalization import FinalizationTests
 
 
@@ -21,7 +21,7 @@ class FinalizationExport(FinalizationTests):
         await self.ready()
         fixture = self.fixture
         run_id = fixture.run["id"]
-        queries = RunQueries(fixture.db)
+        queries = run_queries(fixture.db)
         observation = ObservationApi(queries)
         request = parse_observation("GET", "/api/v2/runs/" + run_id, "", None)
         before = json.loads(observation.response(request))
@@ -87,7 +87,7 @@ class FinalizationExport(FinalizationTests):
             after_replay = tuple(connection.execute("SELECT (SELECT count(*) FROM messages),(SELECT count(*) FROM run_events),"
                 "(SELECT count(*) FROM model_attempts),(SELECT count(*) FROM artifacts)").fetchone())
         self.assertEqual(before_replay, after_replay)
-        reopened = RunQueries(SqliteDatabase(fixture.db.path)).snapshot(run_id)
+        reopened = run_queries(SqliteDatabase(fixture.db.path)).snapshot(run_id)
         self.assertEqual(reopened, after)
         self.export = {"before": before, "rolled_back": rolled_back, "after": after, "reopened": reopened,
             "events": list(events), "frames": [observation.event_frame(event).decode() for event in events],

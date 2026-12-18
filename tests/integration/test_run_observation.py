@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import patch
 
 from devflow.runtime.inputs import InputService
-from devflow.runtime.queries import QueryError, RunQueries
+from devflow.application.common.errors import QueryError
+from tests.support.run_queries import run_queries
 from tests.integration.test_readonly_gateway import GatewayFixture
 
 
@@ -19,7 +20,7 @@ class RunObservationTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
         self.gateway._plan(self.gateway._document(prepared))
         received = InputService(self.scheduler, self.store).guidance(self.run['id'],
             {'kind': 'guidance', 'text': 'new basis'}, idempotency_key='new')
-        snapshot = RunQueries(self.db).snapshot(self.run['id'])
+        snapshot = run_queries(self.db).snapshot(self.run['id'])
         self.assertEqual(snapshot['tools'][0]['status'], 'cancelled')
         self.assertEqual(snapshot['tools'][0]['summary'], 'superseded_by_input')
         self.assertNotIn('result_ref', snapshot['tools'][0])
@@ -46,7 +47,7 @@ class RunObservationTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
 
     async def test_native_results_page_exact_snapshot_and_restart_cursors(self):
         expected = [await self.gateway.execute(self.prepare(f'read_{number}')) for number in range(3)]
-        queries = RunQueries(self.db)
+        queries = run_queries(self.db)
         first = queries.snapshot(self.run['id'], limit=2)
         self.assertEqual([item['call_id'] for item in first['tools']], [item.call_id for item in expected[:2]])
         for summary in first['tools']:
@@ -59,7 +60,7 @@ class RunObservationTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first['run'], second['run'])
         self.assertIsNone(second['next_tools_cursor'])
         with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
-            RunQueries(self.db).snapshot(self.run['id'], tools_cursor=cursor)
+            run_queries(self.db).snapshot(self.run['id'], tools_cursor=cursor)
         InputService(self.scheduler, self.store).guidance(self.run['id'], {'kind': 'guidance', 'text': 'new basis'}, idempotency_key='new')
         with self.assertRaisesRegex(QueryError, 'SNAPSHOT_CHANGED'):
             queries.snapshot(self.run['id'], tools_cursor=cursor)

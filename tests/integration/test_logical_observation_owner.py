@@ -12,7 +12,7 @@ from devflow.api.desktop import DesktopSession
 from devflow.api.logical_observation import CAPABILITY, LogicalObservationApi
 from devflow.api.observation import LOGICAL_PREFIX
 from devflow.api.server import DesktopHttpServer
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from tests.api.test_desktop import HEADER, VERSIONS, Runtime, startup
 from tests.api.test_logical_generation import _Fixture
 
@@ -25,7 +25,7 @@ class LogicalObservationOwnerTests(unittest.IsolatedAsyncioTestCase):
         self.f.hold_close = True
         self.session = DesktopSession(self.f.health, Runtime(self.f.health), versions=VERSIONS,
                                       capabilities=(CAPABILITY,))
-        self.queries = RunQueries(self.f.db)
+        self.queries = run_queries(self.f.db)
         self.server = await DesktopHttpServer(self.session,
             logical_observation=LogicalObservationApi(self.session, self.queries), heartbeat_seconds=0.05).start()
         self.addAsyncCleanup(self.server.close)

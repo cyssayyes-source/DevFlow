@@ -29,7 +29,6 @@ def durable_rows(database):
 
 def legacy_run(directory):
     from devflow.runtime import native_catalog
-    from devflow.runtime.queries import RunQueries
     from tests.integration.test_readonly_gateway import GatewayFixture
 
     class HistoricalRun(GatewayFixture, unittest.IsolatedAsyncioTestCase):
@@ -42,7 +41,7 @@ def legacy_run(directory):
         async def test_export(self):
             self.assertEqual(native_catalog._VERSION, 4)
             self.assertTrue(Path(native_catalog.__file__).is_relative_to(Path.cwd()))
-            queries = RunQueries(self.db)
+            queries = run_queries(self.db)
             before = queries.snapshot(self.run["id"])
             results = []
             for call, operation, arguments in (
@@ -83,7 +82,6 @@ def upgrade_and_read(directory, old, revision):
     from devflow.application.common.errors import AdmissionDenied
     from devflow.application.common.artifacts import ArtifactRef
     from devflow.application.runs.ports import GraphIdentity
-    from devflow.runtime.queries import RunQueries
     from devflow.runtime.runs import RunService
     from devflow.runtime.scheduler import RunScheduler
     from devflow.runtime.tools import ReadOnlyToolGateway
@@ -134,7 +132,7 @@ def upgrade_and_read(directory, old, revision):
                         context_revision=0, source_ref=old["source"])
                 refused.append(reference["tool_id"])
 
-        queries = RunQueries(SqliteDatabase(database.path))
+        queries = run_queries(SqliteDatabase(database.path))
         observation = ObservationApi(queries)
         request = parse_observation("GET", "/api/v2/runs/" + identity.run_id, "", None)
         reopened = json.loads(observation.response(request))

@@ -6,7 +6,7 @@ from devflow.api.desktop import DrainFacts
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.inputs import InputService
 from devflow.application.runs.control import PauseCommand
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from tests.runtime.support import RuntimeFixture
 
 
@@ -68,7 +68,7 @@ class DesktopRuntimeTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.lifecycle.reconcile()
         self.lifecycle.request_shutdown("exit")
         await self.lifecycle.wait_shutdown()
-        snapshot = RunQueries(self.db).snapshot(run["id"])
+        snapshot = run_queries(self.db).snapshot(run["id"])
         self.assertEqual(snapshot["run"]["status"], "cancelled")
         self.assertEqual(snapshot["run"]["applied_input_seq"], 0)
         self.assertEqual(snapshot["inputs"]["items"][0]["status"], "not_applied")

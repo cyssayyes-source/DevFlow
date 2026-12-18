@@ -14,7 +14,7 @@ from devflow.api.server import DesktopHttpServer
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.inputs import InputService
 from devflow.application.common.artifacts import ArtifactAccessDenied
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from tests.api.test_desktop import Runtime, VERSIONS, startup
 from tests.api import test_observation as observation_fixture
 from tests.runtime.support import NOW, RuntimeFixture
@@ -29,7 +29,7 @@ class ArtifactListingTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.run = self.new_run()
         self.other = self.new_run("third")
         self.registry = SqliteArtifactRegistry(self.db)
-        self.queries = RunQueries(self.db)
+        self.queries = run_queries(self.db)
         self.api_prefix = "/api/v2"
 
     async def asyncSetUp(self):
@@ -146,7 +146,7 @@ class ArtifactListingTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual((status, error["error"]["code"]), (404, "RUN_NOT_FOUND"))
 
     async def test_source_read_failure_closes_shared_health_but_timeout_does_not(self):
-        from devflow.runtime.queries import QueryError
+        from devflow.application.common.errors import QueryError
 
         before = self.health.snapshot()
         with patch.object(self.queries, "artifacts", side_effect=QueryError("ARTIFACT_QUERY_TIMEOUT")):

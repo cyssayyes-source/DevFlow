@@ -15,7 +15,7 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.application.common.errors import StorageError
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 
 
@@ -31,7 +31,7 @@ class CancellationExport(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCase):
         run_id = self.run["id"]
         self.runtime.inputs.guidance(run_id, {"kind": "guidance", "text": "Unapplied requirement"},
             idempotency_key="cancel-consumer-guidance")
-        queries = RunQueries(self.db)
+        queries = run_queries(self.db)
         observation = ObservationApi(queries)
         request = parse_observation("GET", "/api/v2/runs/" + run_id, "", None)
         snapshot = lambda: json.loads(observation.response(request))
@@ -101,7 +101,7 @@ class CancellationExport(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await service.settle_cancel(self.identity, command_id=intent["command_id"]), receipt)
         after_replay = counts()
         self.assertEqual(before_replay, after_replay)
-        reopened = RunQueries(SqliteDatabase(self.db.path)).snapshot(run_id)
+        reopened = run_queries(SqliteDatabase(self.db.path)).snapshot(run_id)
         self.assertEqual(reopened, after)
         with self.db.snapshot() as connection:
             after_claims = connection.execute("SELECT count(*) FROM workspace_claims WHERE run_id=?", (run_id,)).fetchone()[0]

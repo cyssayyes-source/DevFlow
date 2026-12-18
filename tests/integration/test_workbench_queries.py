@@ -17,7 +17,7 @@ from devflow.runtime.health import HealthGate
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import FileIdentity, WorkspaceError
-from devflow.runtime.queries import QueryError
+from devflow.application.common.errors import QueryError
 from devflow.runtime.workbench import WorkbenchQueries
 from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
 from tests.runtime.support import NOW, RuntimeFixture

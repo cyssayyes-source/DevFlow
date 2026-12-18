@@ -10,7 +10,7 @@ from devflow.api.desktop import DesktopSession
 from devflow.api.observation import ObservationApi
 from devflow.api.server import DesktopHttpServer, HttpLimits
 from devflow.runtime.inputs import InputService
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from tests.api.test_desktop import HEADER, VERSIONS, Runtime, startup
 from tests.runtime.support import RuntimeFixture
 
@@ -24,7 +24,7 @@ class ObservationTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         self.session = DesktopSession(self.health, Runtime(self.health), versions=VERSIONS, capabilities=('run.observe',))
-        self.queries = RunQueries(self.db)
+        self.queries = run_queries(self.db)
         self.server = await DesktopHttpServer(self.session, observation=ObservationApi(self.queries),
             limits=HttpLimits(connections=4), heartbeat_seconds=0.05).start()
         self.addAsyncCleanup(self.server.close)

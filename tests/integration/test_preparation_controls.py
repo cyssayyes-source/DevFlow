@@ -15,7 +15,7 @@ from devflow.bootstrap import run_desktop
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from tests.api.test_desktop import HEADER, startup
 from tests.integration.test_execution_owner import RetainedTransport
 
@@ -158,7 +158,7 @@ class PreparationControlTests(unittest.IsolatedAsyncioTestCase):
                         if final[0] == "cancelled":
                             break
                         await asyncio.sleep(0.02)
-                final_run = RunQueries(db).logical_snapshot(run_id)["run"]
+                final_run = run_queries(db).logical_snapshot(run_id)["run"]
                 self.assertEqual((final_run["status"], final_run["validation_status"]), ("cancelled", "not_run"))
                 self.assertEqual(await exchange(f"/api/v2/runs/{run_id}/cancel", request, key="cancel-preparing"), (status, receipt))
                 with db.snapshot() as reader:

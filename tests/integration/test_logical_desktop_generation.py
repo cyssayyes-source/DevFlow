@@ -17,7 +17,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceAlreadyRunning
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from tests.api.test_desktop import HEADER, startup
 from tests.integration import test_dynamic_desktop_generation as support
 
@@ -192,7 +192,7 @@ class LogicalDesktopGenerationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(asyncio.CancelledError):
                 await asyncio.wait_for(asyncio.shield(boot), 60)
         with DataDirectoryLease(data), db.snapshot() as reader:
-            final = RunQueries(db).logical_snapshot(run_id)
+            final = run_queries(db).logical_snapshot(run_id)
             logical_observation_v1.encode_snapshot(final)
             self.assertEqual((final["run"]["status"], final["run"]["validation_status"]), ("cancelled", "not_run"))
             self.assertEqual(final["accounting"]["consumed"]["logical_steps"], 1)

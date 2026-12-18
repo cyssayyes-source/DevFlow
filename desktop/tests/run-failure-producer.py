@@ -12,7 +12,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.application.common.errors import StorageError
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from tests.integration.test_graph_retirement import checkpoint_counts
 from tests.integration.test_run_failure import RunFailureTests
 
@@ -20,7 +20,7 @@ from tests.integration.test_run_failure import RunFailureTests
 class FailureExport(RunFailureTests):
     async def test_export(self):
         run_id = self.run["id"]
-        queries = RunQueries(self.db)
+        queries = run_queries(self.db)
         observation = ObservationApi(queries)
         request = parse_observation("GET", "/api/v2/runs/" + run_id, "", None)
         snapshot = lambda: json.loads(observation.response(request))
@@ -88,7 +88,7 @@ class FailureExport(RunFailureTests):
         after_replay = self.counts()
         self.assertEqual(before_replay, after_replay)
         self.assertEqual(await checkpoint_counts(self.saver), writes)
-        reopened = RunQueries(SqliteDatabase(self.db.path)).snapshot(run_id)
+        reopened = run_queries(SqliteDatabase(self.db.path)).snapshot(run_id)
         self.assertEqual(reopened, after)
         with self.db.snapshot() as connection:
             after_claims = connection.execute("SELECT count(*) FROM workspace_claims WHERE run_id=?", (run_id,)).fetchone()[0]

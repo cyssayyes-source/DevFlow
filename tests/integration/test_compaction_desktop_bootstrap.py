@@ -18,7 +18,7 @@ from devflow.runtime.desktop_execution import DesktopExecutionOptions
 from devflow.runtime.models import ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
-from devflow.runtime.queries import RunQueries
+from tests.support.run_queries import run_queries
 from devflow.runtime.run_profiles import TrustedRunProfiles
 from tests.api.test_desktop import startup
 from tests.integration import test_active_desktop_bootstrap as desktop_support
@@ -117,7 +117,7 @@ class CompactionDesktopBootstrapTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.wait_for(asyncio.shield(self.boot), 60)
 
         with DataDirectoryLease(self.f.root), self.f.db.snapshot() as reader:
-            final = RunQueries(self.f.db).logical_snapshot(run_id)
+            final = run_queries(self.f.db).logical_snapshot(run_id)
             logical_observation_v1.encode_snapshot(final)
             self.assertEqual((final["run"]["status"], final["run"]["validation_status"]), ("cancelled", "not_run"))
             self.assertEqual(final["accounting"]["reserved"], {"tokens": 0, "active_seconds": 0.0})

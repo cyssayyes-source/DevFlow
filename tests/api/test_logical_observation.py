@@ -14,7 +14,8 @@ from devflow.api.logical_observation import CAPABILITY, LogicalObservationApi
 from devflow.api.observation import LOGICAL_PREFIX, ObservationApi
 from devflow.api.server import DesktopHttpServer, HttpLimits
 from devflow.runtime.accounting_events import append_accounting_update
-from devflow.runtime.queries import QueryError, RunQueries
+from devflow.application.common.errors import QueryError
+from tests.support.run_queries import run_queries
 from tests.api.test_desktop import HEADER, VERSIONS, Runtime, startup
 from tests.runtime import test_logical_runs as creation
 
@@ -26,7 +27,7 @@ class LogicalObservationHttpTests(unittest.IsolatedAsyncioTestCase):
         self.f.setUp()
         self.run = self.f.create()
         self.db, self.health = self.f.f.db, self.f.health
-        self.queries = RunQueries(self.db)
+        self.queries = run_queries(self.db)
         self.session = DesktopSession(self.health, Runtime(self.health), versions=VERSIONS,
             capabilities=("run.observe", CAPABILITY))
         self.logical = LogicalObservationApi(self.session, self.queries)

@@ -11,7 +11,8 @@ from contracts.api import validate_http_response
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.inputs import InputService
-from devflow.runtime.queries import QueryError, RunQueries
+from devflow.application.common.errors import QueryError
+from tests.support.run_queries import reopened_run_queries, run_queries
 from tests.runtime.support import NOW, RuntimeFixture
 
 
@@ -19,7 +20,7 @@ class ArtifactQueryTests(RuntimeFixture, unittest.TestCase):
     def setUp(self):
         self.setup_runtime()
         self.run = self.new_run()
-        self.queries = RunQueries(self.db)
+        self.queries = run_queries(self.db)
         self.registry = SqliteArtifactRegistry(self.db)
 
     def register(self, *, run_id=None, content=b"public display", kind="tool_result"):
@@ -70,7 +71,7 @@ class ArtifactQueryTests(RuntimeFixture, unittest.TestCase):
                         orphan.reference.artifact_id, raw_only.reference.artifact_id,
                         "private raw evidence", "public display", str(self.root)):
             self.assertNotIn(private, encoded)
-        self.assertEqual(RunQueries(SqliteDatabase(self.db.path)).artifacts(self.run["id"]), page)
+        self.assertEqual(run_queries(self.db).artifacts(self.run["id"]), page)
 
     def test_pages_are_bounded_and_preserve_registration_order(self):
         projections = [self.register(content=f"display {index}".encode())[1] for index in range(101)]
@@ -146,7 +147,7 @@ class ArtifactQueryTests(RuntimeFixture, unittest.TestCase):
         with self.assertRaisesRegex(QueryError, "INVALID_SNAPSHOT_CURSOR"):
             self.queries.artifacts(other["id"], cursor=cursor)
         with self.assertRaisesRegex(QueryError, "INVALID_SNAPSHOT_CURSOR"):
-            RunQueries(SqliteDatabase(self.db.path)).artifacts(self.run["id"], cursor=cursor)
+            reopened_run_queries(str(self.db.path)).artifacts(self.run["id"], cursor=cursor)
         with self.assertRaisesRegex(QueryError, "INVALID_SNAPSHOT_CURSOR"):
             self.queries.snapshot(self.run["id"], tools_cursor=cursor)
         with self.assertRaisesRegex(QueryError, "INVALID_SNAPSHOT_CURSOR"):
