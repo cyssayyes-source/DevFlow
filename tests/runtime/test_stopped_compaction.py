@@ -26,7 +26,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
+from devflow.agent.state.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.sources import RegisteredContext
 from devflow.runtime.stopped_compaction import StoppedCompactionPreparation

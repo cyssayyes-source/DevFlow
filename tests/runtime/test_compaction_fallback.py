@@ -20,7 +20,7 @@ from devflow.runtime.compaction_requests import CompactionModelRequests
 from devflow.runtime.compaction_context import CompactionContextService
 from devflow.runtime.compaction_model import ActiveCompactionPreparation
 from devflow.runtime.compaction_successor import CompactionSuccessorService
-from devflow.runtime.ports.role_preparation import StoppedRolePreparation
+from devflow.agent.state.role_preparation import StoppedRolePreparation
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.control import PauseCommand

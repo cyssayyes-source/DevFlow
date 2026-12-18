@@ -114,7 +114,6 @@ class ApplicationLayeringTests(unittest.TestCase):
             "devflow.runtime.ports.compaction_request",
             "devflow.runtime.ports.compaction_boundary",
             "devflow.runtime.ports.compaction_fallback",
-            "devflow.runtime.ports.role_preparation",
         )
         violations = []
         for source in agent_root.rglob("*.py"):
@@ -147,7 +146,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             "resource_boundary", "logical_model",
             "compaction_request", "compaction_boundary",
             "compaction_fallback",
-            "role_preparation", "compaction_candidate", "compaction_exchange",
+            "compaction_candidate", "compaction_exchange",
             "compaction_history", "compaction_response",
             "compaction_sources",
         }
@@ -239,7 +238,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.agent.state.compaction_successor import CompactionSuccessor
         from devflow.runtime.ports.compaction_fallback import CompactionFallback as LegacyCompactionFallback
         from devflow.agent.state.compaction_fallback import CompactionFallback
-        from devflow.runtime.ports.role_preparation import StoppedRolePreparation as LegacyRolePreparation
         from devflow.agent.state.role_preparation import StoppedRolePreparation
         from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL as LegacyControlledProtocol
         from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
@@ -261,7 +259,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyCompactionSources, PreparedCompactionSources)
         self.assertIs(LegacyLogicalModel, PreparedLogicalModel)
         self.assertIs(LegacyCompactionFallback, CompactionFallback)
-        self.assertIs(LegacyRolePreparation, StoppedRolePreparation)
         self.assertEqual(LegacyControlledProtocol, CONTROLLED_RUN_PROTOCOL)
 
     def test_api_and_application_dependencies(self):
