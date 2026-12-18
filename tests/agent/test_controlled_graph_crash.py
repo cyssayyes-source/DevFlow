@@ -17,7 +17,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.agent.run_graph import compile_controlled_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, ResumeIntent
 from tests.agent.test_controlled_run_graph import ControlledRuntime
 

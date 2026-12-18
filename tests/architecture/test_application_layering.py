@@ -106,7 +106,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         agent_root = SOURCE_ROOT / "agent"
         forbidden = (
             "devflow.runtime.ports.checkpoint_recovery",
-            "devflow.runtime.ports.controlled_run",
             "devflow.runtime.ports.graph_boundary",
             "devflow.runtime.ports.graph_continuation",
             "devflow.runtime.ports.resource_boundary",
@@ -141,7 +140,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         root = SOURCE_ROOT
         migrated = {
             "checkpoint_recovery",
-            "controlled_run", "graph_boundary", "graph_continuation",
+            "graph_boundary", "graph_continuation",
             "resource_boundary", "logical_model",
             "compaction_boundary",
             "compaction_fallback",
@@ -236,7 +235,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.runtime.ports.compaction_fallback import CompactionFallback as LegacyCompactionFallback
         from devflow.agent.state.compaction_fallback import CompactionFallback
         from devflow.agent.state.role_preparation import StoppedRolePreparation
-        from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL as LegacyControlledProtocol
         from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
         from devflow.agent.state.graph_recovery import UnenteredWaitProof
         from devflow.agent.state.resource import ResourceBoundary
@@ -255,7 +253,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacySourceVersion, SourceVersion)
         self.assertIs(LegacyLogicalModel, PreparedLogicalModel)
         self.assertIs(LegacyCompactionFallback, CompactionFallback)
-        self.assertEqual(LegacyControlledProtocol, CONTROLLED_RUN_PROTOCOL)
 
     def test_api_and_application_dependencies(self):
         from devflow.check_architecture import main

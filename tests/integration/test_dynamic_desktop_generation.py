@@ -15,7 +15,7 @@ from devflow.bootstrap import run_desktop
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceAlreadyRunning
 from devflow.runtime.queries import RunQueries
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from tests.api.test_desktop import HEADER, startup
 
 

@@ -13,7 +13,7 @@ from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.application.common.credentials import ProviderBinding, SecretValue
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.run_profiles import FrozenRunProfile
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.support import NOW, RuntimeFixture

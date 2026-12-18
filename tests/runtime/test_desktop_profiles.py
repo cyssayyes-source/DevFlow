@@ -11,7 +11,7 @@ from unittest.mock import patch
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProfileRegistry
 from devflow.runtime.desktop_profile_preset import LEGACY_POLICY_ID, POLICY_ID, build_desktop_read_profile
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError

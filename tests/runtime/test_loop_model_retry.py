@@ -11,7 +11,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition
 from devflow.runtime.ports.storage import StorageError
 from tests.runtime import test_attempt_gateway as support

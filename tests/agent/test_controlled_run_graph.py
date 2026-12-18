@@ -13,7 +13,7 @@ from devflow.agent.run_graph import (
     compile_run_graph, compile_tool_control_run_graph,
 )
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.controlled_run import (
+from devflow.agent.state.controlled_run import (
     CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_PROTOCOL, CONTROLLED_RUN_STATE_VERSION,
 )
 from devflow.runtime.ports.agent import ModelGraphError, ModelOutcome

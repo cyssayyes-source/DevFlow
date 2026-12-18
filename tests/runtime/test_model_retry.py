@@ -14,7 +14,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.tools.validation import canonical_bytes
