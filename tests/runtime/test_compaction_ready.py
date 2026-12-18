@@ -13,7 +13,7 @@ from devflow.runtime.compaction_ready import CompactionReadyService, ReadyCompac
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError
-from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.storage import StorageError

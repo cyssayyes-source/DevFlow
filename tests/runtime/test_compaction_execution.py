@@ -21,7 +21,7 @@ from devflow.runtime.model_dispatch import CompactionModelDispatch
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.role_candidates import RoleCandidateService

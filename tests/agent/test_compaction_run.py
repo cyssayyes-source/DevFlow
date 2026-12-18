@@ -14,7 +14,7 @@ from devflow.agent.role_preparation import compile_role_preparation_run_graph, S
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.ports.agent import ModelGraphError, ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
+from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel

@@ -110,7 +110,6 @@ class ApplicationLayeringTests(unittest.TestCase):
             "devflow.runtime.ports.graph_continuation",
             "devflow.runtime.ports.resource_boundary",
             "devflow.runtime.ports.logical_model",
-            "devflow.runtime.ports.compaction_boundary",
             "devflow.runtime.ports.compaction_fallback",
         )
         violations = []
@@ -142,7 +141,6 @@ class ApplicationLayeringTests(unittest.TestCase):
             "checkpoint_recovery",
             "graph_boundary", "graph_continuation",
             "resource_boundary", "logical_model",
-            "compaction_boundary",
             "compaction_fallback",
             "compaction_candidate", "compaction_exchange",
             "compaction_history", "compaction_response",
