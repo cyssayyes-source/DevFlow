@@ -13,6 +13,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_input import parse_compaction_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.repositories import model_steps
+from devflow.application.models.budget import token_charge
 from devflow.application.context.compaction_failure import is_invalid_summary_response
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_attempts import require_compaction_preparation
@@ -146,7 +147,7 @@ class StoppedCompactionFailure:
                 usage = canonical_bytes(result["usage"])
                 _require(initial["revision"] == 1 and canonical_bytes(loads(initial["usage"])) == usage
                     and initial["usage_hash"] == sha256(usage).hexdigest()
-                    and initial["charged_tokens"] == gateway.charge(result["usage"], attempt["reserved_tokens"]))
+                    and initial["charged_tokens"] == token_charge(result["usage"], attempt["reserved_tokens"]))
                 return {"request": request, "result": result, "retirement": dict(retirement),
                     "initial_usage": dict(initial), "reserved_tokens": attempt["reserved_tokens"],
                     "step_request_hash": step["request_hash"], "registration_sha256": record.request_sha256,

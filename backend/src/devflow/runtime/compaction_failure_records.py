@@ -19,6 +19,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
+from devflow.application.models.budget import token_charge
 from devflow.application.context.compaction_failure import is_invalid_summary_response
 from devflow.application.models.retry_policy import RETRYABLE_ERRORS
 from devflow.infrastructure.sqlite.repositories import compaction, model_steps
@@ -191,7 +192,6 @@ def _retry(tx: SqliteUnitOfWork, proof: StoppedCompactionResult, step: sqlite3.R
 
 
 def _facts(tx: SqliteUnitOfWork, record: CompactionRecord, proof: StoppedCompactionResult) -> dict[str, Any]:
-    from devflow.runtime.models import ModelGateway
 
     identity = record.request.identity
     step = _preparation(tx, record, proof)
@@ -215,7 +215,7 @@ def _facts(tx: SqliteUnitOfWork, record: CompactionRecord, proof: StoppedCompact
     usage = canonical_bytes(result["usage"])
     _same(loads(initial["usage"]), result["usage"])
     _require(initial["revision"] == 1 and initial["usage_hash"] == sha256(usage).hexdigest()
-        and initial["charged_tokens"] == ModelGateway._charge(result["usage"], attempt["reserved_tokens"]))
+        and initial["charged_tokens"] == token_charge(result["usage"], attempt["reserved_tokens"]))
     return {"request": request, "result": result, "retirement": dict(retirement), "initial_usage": dict(initial),
         "reserved_tokens": attempt["reserved_tokens"], "step_request_hash": step["request_hash"],
         "registration_sha256": record.request_sha256, "selection_sha256": record.selection_sha256}

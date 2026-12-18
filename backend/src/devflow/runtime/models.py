@@ -37,7 +37,10 @@ from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.compaction_link import PreparedCompactionLink
 from devflow.agent.state.compaction_fallback import PreparedCompactionFallback
 from devflow.application.models.ports import ModelProvider, ProviderCancelled
-from devflow.application.models.budget import require_attempt_capacity
+from devflow.application.models.budget import (
+    MAX_ACCOUNTING_INTEGER, require_attempt_capacity, revised_token_charge, token_charge,
+)
+from devflow.application.models.settlement import decide_settlement
 from devflow.application.models.protocol import ModelProtocol as ModelProtocol
 from devflow.application.models.retry import RetryAfter
 from devflow.application.models.retry_policy import RETRYABLE_ERRORS, retry_due, schedule_retry
@@ -66,7 +69,6 @@ if TYPE_CHECKING:
     from devflow.runtime.compaction_fallback_steps import FallbackStepPreparation
 
 
-_MAX = 9007199254740991
 _ROLE_SCHEMAS = {
     role: role_output_schema(cast(Role, role))
     for role, definition in {"planner": "PlannerOutput", "actor": "ActorOutput",
@@ -503,7 +505,7 @@ class ModelGateway:
             raise AdmissionDenied("COMPACTION_FALLBACK_PREPARATION_REQUIRED")
         expected_schema = compaction_output_schema() if compactor else _ROLE_SCHEMAS.get(role)
         if (role not in {"planner", "actor", "evaluator", "reporter"} and not compactor
-                or type(input_token_bound) is not int or not 0 <= input_token_bound <= _MAX
+                or type(input_token_bound) is not int or not 0 <= input_token_bound <= MAX_ACCOUNTING_INTEGER
                 or expected_output_schema != expected_schema
                 or request["expected_step_version"] != 1):
             raise ValueError("Invalid trusted model preparation")
@@ -1087,21 +1089,7 @@ class ModelGateway:
                 self.scheduler.health.storage_fault("MODEL_ATTEMPT_STATE_STORAGE_FAILED")
             raise
 
-    @staticmethod
-    def _charge(usage: dict[str, Any], reservation: int) -> int:
-        validate("modules.schema.json", usage, "ModelUsage", version=2)
-        if usage["cached_input_tokens"] is not None and usage["input_tokens"] is not None and usage["cached_input_tokens"] > usage["input_tokens"]:
-            raise ValueError("Cached tokens exceed total input tokens")
-        observed = (usage["input_tokens"] or 0) + (usage["output_tokens"] or 0)
-        amount = observed if usage["measurement_quality"] == "measured" else max(reservation, observed)
-        if amount > _MAX:
-            raise ValueError("Token accounting exceeds supported range")
-        return cast(int, amount)
-
-    @staticmethod
-    def charge(usage: dict[str, Any], reservation: int) -> int:
-        """Calculate bounded token usage for trusted runtime collaborators."""
-        return ModelGateway._charge(usage, reservation)
+    charge = staticmethod(token_charge)
 
     def _settle(self, identity: GraphIdentity, request: dict[str, Any], result: dict[str, Any], *,
                 elapsed: float, allow_adoption: bool, allow_retry: bool = False,
@@ -1142,9 +1130,7 @@ class ModelGateway:
             model_steps.insert_retirement(
                 tx, retirement, attempt["id"], attempt["execution_epoch"], attempt["worker_id"], now
             )
-            amount = self._charge(result["usage"], attempt["reserved_tokens"])
-            # Late cleanup may settle fees, but never reopen its unknown status.
-            status = result["status"] if attempt["status"] in {"reserved", "requesting"} else attempt["status"]
+            amount = token_charge(result["usage"], attempt["reserved_tokens"])
             current = False
             try:
                 self._current(tx, identity, step, starting=False)
@@ -1153,12 +1139,15 @@ class ModelGateway:
                 pass
             with self._ownership_lock:
                 current = current and not self._closed and identity not in self._stopped
-            adopted = (allow_adoption and current and status == "completed" and result["response_complete"]
-                       and step["current_attempt_id"] == attempt["id"] and step["accepted_attempt_id"] is None)
-            retryable = (current and not adopted and status != "completed" and result["error_code"] in RETRYABLE_ERRORS
-                         and attempt["status"] != "unknown" and allow_retry)
+            owns_step = step["current_attempt_id"] == attempt["id"]
+            decision = decide_settlement(
+                attempt_status=attempt["status"], result_status=result["status"],
+                error_code=result["error_code"], response_complete=result["response_complete"],
+                current=current, owns_step=owns_step, already_accepted=step["accepted_attempt_id"] is not None,
+                allow_adoption=allow_adoption, allow_retry=allow_retry,
+            )
             retry_ref, retry_at, delay = None, None, 0.0
-            if retryable:
+            if decision.step_status == "retry_wait":
                 retry_time, delay = schedule_retry(
                     settled_at=settled_at, attempt_no=attempt["attempt_no"], jitter=self._jitter(), retry_after=retry_after,
                 )
@@ -1166,7 +1155,7 @@ class ModelGateway:
             encoded_usage = _encode(result["usage"])
             response_ref = result["response_ref"]["artifact_id"] if result["response_ref"] else None
             model_steps.settle_attempt(
-                tx, attempt_id=attempt["id"], status=status, charged_tokens=amount,
+                tx, attempt_id=attempt["id"], status=decision.attempt_status, charged_tokens=amount,
                 measurement_quality=result["usage"]["measurement_quality"], usage=encoded_usage,
                 response_ref=response_ref, result=_encode(result), error_code=result["error_code"],
                 finished_at=now, retirement_id=retirement, retry_at=retry_at, retry_ref=retry_ref,
@@ -1181,15 +1170,15 @@ class ModelGateway:
             model_steps.settle_budget(
                 tx, identity.run_id, amount, attempt["reserved_tokens"], time_charge, attempt["reserved_seconds"]
             )
-            next_status = "completed" if adopted else "superseded" if not current else "retry_wait" if retryable else "failed"
-            if step["current_attempt_id"] == attempt["id"]:
+            if owns_step:
+                adopted = decision.step_status == "completed"
                 model_steps.settle_step(
-                    tx, step["id"], next_status,
+                    tx, step["id"], decision.step_status,
                     attempt["id"] if adopted else step["accepted_attempt_id"],
-                    result["response_ref"]["artifact_id"] if adopted else step["response_ref"],
+                    response_ref if adopted else step["response_ref"],
                 )
             context = request["step"]["context"]
-            payload = {"model_step_id": step["id"], "attempt_id": attempt["id"], "status": status,
+            payload = {"model_step_id": step["id"], "attempt_id": attempt["id"], "status": decision.attempt_status,
                        "measurement_quality": result["usage"]["measurement_quality"],
                        "context_revision": context["context_revision"], "based_input_seq": context["based_input_seq"]}
             if result["response_ref"] is not None:
@@ -1198,12 +1187,7 @@ class ModelGateway:
             self._budget_event(tx, identity.run_id)
             tx.commit()
         publish_model_evidence(self.database, self._telemetry, attempt["id"], 1)
-        if adopted:
-            return ModelOutcome(step["id"], "accepted", attempt["id"], result["response_ref"]["artifact_id"])
-        if retryable:
-            return ModelOutcome(step["id"], "retry_wait", attempt["id"], retry_ref=retry_ref, error_code=result["error_code"])
-        return ModelOutcome(step["id"], "stale" if not current else "fault", attempt["id"],
-                            error_code="MODEL_CONTEXT_SUPERSEDED" if not current else result["error_code"] or "MODEL_NOT_ADOPTED")
+        return decision.outcome(step["id"], attempt["id"], response_ref=response_ref, retry_ref=retry_ref)
 
     def record_usage(self, attempt_id: str, evidence_id: str, *, revision: int,
                      usage: dict[str, Any]) -> None:
@@ -1223,11 +1207,10 @@ class ModelGateway:
                     raise IdempotencyConflict("Usage evidence identity conflict")
                 return
             previous = model_steps.latest_usage_revision(tx, attempt_id)
-            if revision != previous + 1:
-                raise AdmissionDenied("MODEL_USAGE_REVISION_CONFLICT")
-            if attempt["measurement_quality"] == "measured" and usage["measurement_quality"] != "measured":
-                raise AdmissionDenied("MODEL_USAGE_QUALITY_REGRESSION")
-            amount = self._charge(usage, attempt["reserved_tokens"])
+            amount = revised_token_charge(
+                usage, attempt["reserved_tokens"], revision=revision, previous_revision=previous,
+                previous_quality=attempt["measurement_quality"],
+            )
             model_steps.insert_usage_revision(
                 tx, attempt_id, evidence_id, revision, document, _digest(document), amount,
                 utc_timestamp(self.clock()),
