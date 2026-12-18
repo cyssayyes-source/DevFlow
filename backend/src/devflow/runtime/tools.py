@@ -30,6 +30,12 @@ from devflow.tools.types import (
 )
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
+from devflow.application.tool_execution.native_read import (
+    authorize_native_read_arguments,
+    require_native_read_binding,
+    require_native_read_policy,
+    require_native_read_result_limit,
+)
 from devflow.application.tool_execution.prepare import PreparedToolCall as PreparedToolCall, ToolPreflight
 from devflow.application.tool_execution.reserve import reserve
 from devflow.application.tool_execution.settle import (
@@ -214,25 +220,18 @@ class ReadOnlyToolGateway:
         if binding is None:
             raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
         config = self._runs.configuration(identity.run_id)
-        if config["permission_preset"] != "ask" or config["execution_policy"]["rule_version"] not in {"readonly-v1", "approved-patch-v1", "approved-process-v1"}:
-            raise AdmissionDenied("POLICY_CHANGED")
+        require_native_read_policy(config["permission_preset"], config["execution_policy"]["rule_version"])
         registry = ToolRegistry(self._metadata.read_artifact, self._metadata.availability)
         registry.register(tool)
         definition = registry.resolve(config["catalog"], tool)
-        if (definition["recovery_class"] != "read_only" or definition["origin"] != {
-                "kind": "native", "handler_key": binding.handler_key, "implementation_digest": binding.implementation_digest}
-                or definition["cancellation"] != "cooperative"):
-            raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
+        require_native_read_binding(
+            definition=definition,
+            handler_key=binding.handler_key,
+            implementation_digest=binding.implementation_digest,
+        )
         validate_tool_arguments(binding.operation, 1, arguments)
         registry.schemas.validate(definition["input_schema"], arguments, definition["limits"]["max_argument_bytes"])
-        # C's frozen native validators also require real Python counters.
-        for name in ("start_line", "max_lines", "max_entries", "max_matches"):
-            if name in arguments and type(arguments[name]) is not int:
-                raise ContractError("Native counters must be integers")
-        if any(arguments.get(name, 0) > definition["limits"]["max_items"] for name in ("max_lines", "max_entries", "max_matches")):
-            raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
-        if not is_permitted_workspace_path(arguments["path"]):
-            raise AdmissionDenied("FILE_ACCESS_DENIED")
+        authorize_native_read_arguments(arguments, definition)
         root = PureWindowsPath(config["canonical_root"])
         data = PureWindowsPath(self._db.path.parent)
         if root == data or root in data.parents or data in root.parents:
@@ -243,8 +242,7 @@ class ReadOnlyToolGateway:
         self._store.read_internal(ArtifactRef(**source_ref), run_id=identity.run_id)
         if source_ref["classification"] != "restricted_raw":
             raise AdmissionDenied("TOOL_SOURCE_INVALID")
-        if definition["limits"]["max_result_bytes"] < 4096:
-            raise AdmissionDenied("TOOL_LIMIT_EXCEEDED")
+        require_native_read_result_limit(definition)
         request = {"identity": asdict(identity), "call_id": call_id, "tool": tool, "arguments": arguments,
                    "operation": binding.operation, "based_input_seq": based_input_seq,
                    "context_revision": context_revision, "source_ref": source_ref}

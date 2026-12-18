@@ -3,8 +3,15 @@
 import unittest
 from unittest.mock import AsyncMock, Mock
 
+from contracts.validation import ContractError
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
 from devflow.application.tool_execution.dispatch import dispatch_call
+from devflow.application.tool_execution.native_read import (
+    authorize_native_read_arguments,
+    require_native_read_binding,
+    require_native_read_policy,
+    require_native_read_result_limit,
+)
 from devflow.application.tool_execution.prepare import ToolPreflight
 from devflow.application.tool_execution.reserve import ReservationLedger, reserve
 from devflow.application.tool_execution.settle import CallReceipt, approval_denial_consumed, replay
@@ -81,3 +88,43 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         settle.assert_awaited_once()
         state, code = settle.await_args.args
         self.assertEqual(state.disposition(code), "cancelled")
+
+
+class NativeReadAuthorizationTests(unittest.TestCase):
+    def setUp(self):
+        self.definition = {
+            "recovery_class": "read_only",
+            "origin": {"kind": "native", "handler_key": "read_file", "implementation_digest": "a" * 64},
+            "cancellation": "cooperative",
+            "limits": {"max_items": 100, "max_result_bytes": 4096},
+        }
+        self.arguments = {"path": "src/module.py", "max_lines": 10}
+
+    def test_eligible_native_read_is_authorized(self):
+        require_native_read_policy("ask", "readonly-v1")
+        require_native_read_binding(definition=self.definition, handler_key="read_file",
+                                    implementation_digest="a" * 64)
+        authorize_native_read_arguments(self.arguments, self.definition)
+        require_native_read_result_limit(self.definition)
+
+    def test_policy_and_binding_changes_are_rejected(self):
+        with self.assertRaisesRegex(AdmissionDenied, "POLICY_CHANGED"):
+            require_native_read_policy("allow", "readonly-v1")
+        with self.assertRaisesRegex(AdmissionDenied, "EXECUTION_CAPABILITY_UNAVAILABLE"):
+            require_native_read_binding(definition=self.definition, handler_key="read_file",
+                                        implementation_digest="b" * 64)
+
+    def test_native_limits_and_path_policy_are_enforced(self):
+        with self.assertRaises(ContractError):
+            self.arguments["max_lines"] = True
+            authorize_native_read_arguments(self.arguments, self.definition)
+        self.arguments["max_lines"] = 101
+        with self.assertRaisesRegex(AdmissionDenied, "TOOL_LIMIT_EXCEEDED"):
+            authorize_native_read_arguments(self.arguments, self.definition)
+        self.arguments["max_lines"] = 10
+        self.arguments.update(path=".env")
+        with self.assertRaisesRegex(AdmissionDenied, "FILE_ACCESS_DENIED"):
+            authorize_native_read_arguments(self.arguments, self.definition)
+        self.definition["limits"]["max_result_bytes"] = 1024
+        with self.assertRaisesRegex(AdmissionDenied, "TOOL_LIMIT_EXCEEDED"):
+            require_native_read_result_limit(self.definition)
