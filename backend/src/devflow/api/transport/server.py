@@ -7,7 +7,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 import re
-from typing import Any
 from urllib.parse import urlsplit
 
 from contracts.desktop_v1 import desktop_to_json
@@ -39,12 +38,12 @@ from devflow.api.routes.local_index import LocalIndexRouteServices, dispatch_loc
 from devflow.api.routes.skills import SkillRouteServices, dispatch_skill_route
 from devflow.api.routes.memory import MemoryRouteServices, dispatch_memory_route
 from devflow.api.routes.lifecycle import dispatch_lifecycle_route, is_projection_path
+from devflow.api.transport.asgi import route_bounded_request
 from devflow.api.app import create_api_router
 from devflow.application.common.errors import QueryError
 from devflow.application.common.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
 from starlette.requests import Request as StarletteRequest
 from starlette.responses import Response as StarletteResponse
-from starlette.types import Message, Scope
 
 
 _HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+\Z")
@@ -307,45 +306,7 @@ class DesktopHttpServer:
 
     async def _route_api(self, request: _Request) -> tuple[int, bytes, bool]:
         """Adapt one bounded transport request to the Starlette ASGI router."""
-
-        state: dict[str, Any] = {"devflow_request": request}
-        scope: Scope = {
-            "type": "http",
-            "asgi": {"version": "3.0", "spec_version": "2.3"},
-            "http_version": "1.1",
-            "method": request.method,
-            "scheme": "http",
-            "path": request.path,
-            "raw_path": request.path.encode("ascii"),
-            "query_string": request.query.encode("ascii"),
-            "root_path": "",
-            "headers": [
-                (b"authorization", request.authorization.encode("ascii"))
-            ] if request.authorization is not None else [],
-            "client": ("127.0.0.1", 0),
-            "server": (self.host, self.port),
-            "state": state,
-        }
-        received = False
-        response_status = 500
-        response_body = b""
-
-        async def receive() -> Message:
-            nonlocal received
-            if received:
-                return {"type": "http.disconnect"}
-            received = True
-            return {"type": "http.request", "body": request.body, "more_body": False}
-
-        async def send(message: Message) -> None:
-            nonlocal response_status, response_body
-            if message["type"] == "http.response.start":
-                response_status = message["status"]
-            elif message["type"] == "http.response.body":
-                response_body = message["body"]
-
-        await self._api_router(scope, receive, send)
-        return response_status, response_body, state.get("devflow_safe_response", False)
+        return await route_bounded_request(self._api_router, request, host=self.host, port=self.port)
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         safe = False
