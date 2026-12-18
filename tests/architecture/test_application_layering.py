@@ -242,6 +242,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             ("devflow.infrastructure.sqlite", "from devflow.api.app import create_api_router"),
             ("devflow.tools.native", "from devflow.runtime.tools import ToolGateway"),
             ("devflow.tools.native", "from devflow.api.app import create_api_router"),
+            ("devflow.context", "from ..infrastructure.models.request_projection import project_wire_request"),
             ("devflow.runtime", "from devflow.api.desktop import DrainFacts"),
             ("devflow.application.runs", "from devflow.agent.state import ports"),
             ("devflow.application.runs", "from ... import api"),

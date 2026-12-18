@@ -8,7 +8,7 @@ import httpx
 
 from contracts.validation import loads
 from devflow.infrastructure.models import ProviderProtocolError
-from devflow.infrastructure.models.request_projection import build_request_payload, project_wire_request
+from devflow.application.models.request_projection import build_request_payload, project_wire_request
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from tests.models.provider_fixtures import PROVIDERS, RESPONSES, Schemas, continue_request, make_provider
 from tests.models.streaming_fixtures import make_streaming_provider

@@ -17,7 +17,7 @@ from devflow.context.documents import ContextDocumentError, encode_context_docum
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.context.projected_request import projected_request_bytes
 from devflow.application.models.documents_v2 import encode_model_document
-from devflow.infrastructure.models.request_projection import project_wire_request
+from devflow.application.models.request_projection import project_wire_request
 from devflow.context.ports import InputMeasurement, Role, ToolExposureSnapshot
 
 

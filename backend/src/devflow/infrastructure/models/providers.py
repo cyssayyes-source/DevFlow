@@ -28,11 +28,11 @@ from devflow.application.models.ports import (
     JsonObject, ModelArtifacts, ModelBinding, ModelCredentials, ModelToolSchemas,
     ProviderCancelled, ToolSchema,
 )
+from devflow.application.models.request_projection import build_request_payload
 
 from .sdk_transport import OpenAISDKTransport, ProviderTransportError, ResponseCancelled, _join_close
 from .retry_advice import encode_retry_advice
 from .documents import validate_model_binding
-from .request_projection import build_request_payload
 from .streaming import StreamCancelled, StreamProtocolError, StreamResponse, verify_stream_replay
 
 

@@ -19,7 +19,7 @@ import httpx
 
 from contracts.validation import ContractError, loads
 from devflow.application.models.ports import JsonObject, ModelBinding
-from .request_projection import project_wire_request
+from devflow.application.models.request_projection import project_wire_request
 from .sdk_transport import OpenAISDKTransport, ProviderTransportError, _CloseOnce, _close_joined
 from .streaming import StreamCancelled, StreamProtocolError, StreamReducer, StreamResponse
 

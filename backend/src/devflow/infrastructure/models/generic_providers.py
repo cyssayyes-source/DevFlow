@@ -15,6 +15,7 @@ from typing import cast
 
 from contracts.validation import loads
 from devflow.application.models.ports import JsonObject, ModelArtifacts, ModelBinding, ModelCredentials
+from devflow.application.models.request_projection import build_request_payload
 from devflow.tools.types import ArtifactRef, ModelToolExposure, ToolAvailability, ToolRef
 from devflow.tools.registry import ToolRegistry, VerifiedProviderExposure
 from devflow.tools.validation import canonical_bytes, read_artifact, validate_harness
@@ -22,7 +23,6 @@ from devflow.tools.validation import canonical_bytes, read_artifact, validate_ha
 from . import documents_v2
 from .documents import validate_model_binding
 from .providers import DeepSeekProvider, OpenAIProvider, ProviderProtocolError, ProviderTransport, _Provider
-from .request_projection import build_request_payload
 from .sdk_transport import OpenAISDKTransport
 from .streaming import StreamProtocolError, verify_stream_replay
 from .tool_projection import FixedToolProjection

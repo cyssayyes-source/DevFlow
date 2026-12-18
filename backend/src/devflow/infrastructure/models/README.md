@@ -79,10 +79,10 @@ rechecks it on every secret resolution. These bridges do not implement a
 business transaction, attempt retirement or authorization.
 
 `project_history(bundle, artifacts=...)` verifies already loaded continuations
-without I/O. `request_projection.build_request_payload` and
-`project_wire_request` share the provider mapping with capacity measurement.
-Their byte projection is checked against actual SDK serialization for both
-providers and transport modes; this is not a tokenizer accuracy claim.
+without I/O. The [application request projection](../../application/models/request_projection.py)
+provides `build_request_payload` and `project_wire_request` for both capacity
+measurement and dispatch. Tests compare the projected bytes with actual SDK
+serialization for both providers and transport modes.
 
 ## Verification
 

@@ -17,7 +17,7 @@ from contracts.modules_v2 import SCHEMA, validate_model_input
 from contracts.validation import ContractError, loads, validate
 from devflow.context.builder import ContextError, ValidatedRequestOverflow, canonical_bytes, freeze_tool_exposure
 from devflow.context.projected_request import projected_request_bytes
-from devflow.infrastructure.models.request_projection import project_wire_request
+from devflow.application.models.request_projection import project_wire_request
 from devflow.context.ports import InputMeasurement, ToolExposureSnapshot
 
 
