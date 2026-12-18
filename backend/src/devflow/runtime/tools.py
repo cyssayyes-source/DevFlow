@@ -29,6 +29,7 @@ from devflow.tools.types import (
 )
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
+from devflow.application.tool_execution.admission import validate_tool_call_material, validate_tool_run_state
 from devflow.application.tool_execution.native_read import (
     prepare_native_read,
     require_native_read_policy,
@@ -365,31 +366,28 @@ class ReadOnlyToolGateway:
         row = tool_ledger.run(tx, identity.run_id)
         if row is None:
             raise AdmissionDenied("RUN_NOT_READY")
+        claimed = runs.has_claim(tx, config["workspace_id"], identity.run_id) if reserved else False
         if reserved:
-            claim = runs.has_claim(tx, config["workspace_id"], identity.run_id)
-            if (row["execution_epoch"] != identity.execution_epoch or row["worker_id"] != self._scheduler.worker_id
-                    or row["graph_thread_id"] != identity.graph_thread_id or not claim):
-                raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
-            if row["cancel_requested_at"] is not None or row["stop_reason"] is not None or row["status"] != "running":
-                raise AdmissionDenied("RUN_STOPPING")
+            validate_tool_run_state(
+                request, row, reserved=True, worker_id=self._scheduler.worker_id, claimed=claimed,
+            )
             self._run_limits(tx, identity.run_id).require_time(self._scheduler.clock())
-        if not reserved and (row["received_input_seq"] != row["applied_input_seq"] or row["applied_input_seq"] != request["based_input_seq"]
-                or row["context_revision"] != request["context_revision"]
-                or row["blocking_approval_id"] is not None or row["blocking_question_id"] is not None):
-            raise AdmissionDenied("CONTEXT_SUPERSEDED")
+        else:
+            validate_tool_run_state(
+                request, row, reserved=False, worker_id=self._scheduler.worker_id, claimed=False,
+            )
         current = tool_ledger.policy(tx, identity.run_id)
-        if current is None or current["config_hash"] != digest(config) or current["execution_policy_digest"] != config["execution_policy_digest"]:
-            raise AdmissionDenied("POLICY_CHANGED")
         source = request["source_ref"]
         found = tool_ledger.source_artifact(tx, identity.run_id, source["artifact_id"])
-        if found is None or (found["content_hash"], found["size"], found["classification"]) != (source["sha256"], source["size_bytes"], source["classification"]):
-            raise AdmissionDenied("TOOL_SOURCE_INVALID")
         tool = request["tool"]
-        entry = next((item for item in config["tools"] if item["tool"] == tool), None)
         available = tool_catalog.tool_definition(tx, tool["tool_id"], tool["version"], config["catalog_owner_id"])
-        if (entry is None or available is None or loads(available["tool_ref"]) != tool
-                or available["status"] != "enabled" or available["revision"] != entry["availability_revision"]):
-            raise AdmissionDenied("TOOL_AVAILABILITY_CHANGED")
+        validate_tool_call_material(
+            request,
+            config,
+            policy=current,
+            source_artifact=found,
+            available_tool=available,
+        )
         if self._call_check is not None:
             self._call_check(tx, doc, reserved)
         activity = self._scheduler.activity_for(tx, identity)

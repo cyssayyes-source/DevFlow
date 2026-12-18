@@ -17,6 +17,11 @@ def canonical_json(value: Any) -> str:
     return encoded
 
 
+def canonical_digest(value: Any) -> str:
+    """Hash any value in the canonical JSON data model."""
+    return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
+
+
 def request_digest(request: Any) -> str:
     """Hash a parsed JSON request including its command and resource scope."""
-    return hashlib.sha256(canonical_json(request).encode("utf-8")).hexdigest()
+    return canonical_digest(request)
