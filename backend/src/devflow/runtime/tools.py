@@ -13,7 +13,6 @@ from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import uuid4
 
-from contracts.tools import validate_tool_arguments
 from contracts.validation import ContractError, loads, validate
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
@@ -31,10 +30,8 @@ from devflow.tools.types import (
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
 from devflow.application.tool_execution.native_read import (
-    authorize_native_read_arguments,
-    require_native_read_binding,
+    prepare_native_read,
     require_native_read_policy,
-    require_native_read_result_limit,
 )
 from devflow.application.tool_execution.prepare import PreparedToolCall as PreparedToolCall, ToolPreflight
 from devflow.application.tool_execution.reserve import reserve
@@ -222,16 +219,15 @@ class ReadOnlyToolGateway:
         config = self._runs.configuration(identity.run_id)
         require_native_read_policy(config["permission_preset"], config["execution_policy"]["rule_version"])
         registry = ToolRegistry(self._metadata.read_artifact, self._metadata.availability)
-        registry.register(tool)
-        definition = registry.resolve(config["catalog"], tool)
-        require_native_read_binding(
-            definition=definition,
+        definition = prepare_native_read(
+            registry,
+            catalog=config["catalog"],
+            tool=tool,
+            arguments=arguments,
             handler_key=binding.handler_key,
             implementation_digest=binding.implementation_digest,
+            operation=binding.operation,
         )
-        validate_tool_arguments(binding.operation, 1, arguments)
-        registry.schemas.validate(definition["input_schema"], arguments, definition["limits"]["max_argument_bytes"])
-        authorize_native_read_arguments(arguments, definition)
         root = PureWindowsPath(config["canonical_root"])
         data = PureWindowsPath(self._db.path.parent)
         if root == data or root in data.parents or data in root.parents:
@@ -242,7 +238,6 @@ class ReadOnlyToolGateway:
         self._store.read_internal(ArtifactRef(**source_ref), run_id=identity.run_id)
         if source_ref["classification"] != "restricted_raw":
             raise AdmissionDenied("TOOL_SOURCE_INVALID")
-        require_native_read_result_limit(definition)
         request = {"identity": asdict(identity), "call_id": call_id, "tool": tool, "arguments": arguments,
                    "operation": binding.operation, "based_input_seq": based_input_seq,
                    "context_revision": context_revision, "source_ref": source_ref}

@@ -8,6 +8,7 @@ from devflow.application.common.errors import AdmissionDenied, IdempotencyConfli
 from devflow.application.tool_execution.dispatch import dispatch_call
 from devflow.application.tool_execution.native_read import (
     authorize_native_read_arguments,
+    prepare_native_read,
     require_native_read_binding,
     require_native_read_policy,
     require_native_read_result_limit,
@@ -128,3 +129,24 @@ class NativeReadAuthorizationTests(unittest.TestCase):
         self.definition["limits"]["max_result_bytes"] = 1024
         with self.assertRaisesRegex(AdmissionDenied, "TOOL_LIMIT_EXCEEDED"):
             require_native_read_result_limit(self.definition)
+
+    def test_preparation_resolves_catalog_before_validating_arguments(self):
+        definition = {
+            **self.definition,
+            "input_schema": {},
+            "limits": {**self.definition["limits"], "max_argument_bytes": 4096},
+        }
+        registry = Mock()
+        registry.resolve.return_value = definition
+        prepare_native_read(
+            registry,
+            catalog={"catalog_id": "catalog"},
+            tool={"tool_id": "read_file", "version": 1},
+            arguments={**self.arguments, "start_line": 1},
+            handler_key="read_file",
+            implementation_digest="a" * 64,
+            operation="read_file",
+        )
+        registry.register.assert_called_once()
+        registry.resolve.assert_called_once()
+        registry.schemas.validate.assert_called_once_with({}, {**self.arguments, "start_line": 1}, 4096)

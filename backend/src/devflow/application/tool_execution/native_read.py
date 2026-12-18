@@ -3,11 +3,47 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Protocol
 
+from contracts.tools import validate_tool_arguments
 from contracts.validation import ContractError
 from devflow.application.common.errors import AdmissionDenied
 from devflow.workspaces.policy import is_permitted_workspace_path
+
+
+class NativeReadRegistry(Protocol):
+    """Catalog and schema capability needed to prepare one native read call."""
+
+    schemas: Any
+
+    def register(self, tool: Any) -> Any: ...
+
+    def resolve(self, catalog: Any, tool: Any) -> Mapping[str, Any]: ...
+
+
+def prepare_native_read(
+    registry: NativeReadRegistry,
+    *,
+    catalog: Any,
+    tool: Any,
+    arguments: dict[str, Any],
+    handler_key: str,
+    implementation_digest: str,
+    operation: str,
+) -> Mapping[str, Any]:
+    """Resolve the exact catalog binding and authorize bounded read arguments."""
+    registry.register(tool)
+    definition = registry.resolve(catalog, tool)
+    require_native_read_binding(
+        definition=definition,
+        handler_key=handler_key,
+        implementation_digest=implementation_digest,
+    )
+    validate_tool_arguments(operation, 1, arguments)
+    registry.schemas.validate(definition["input_schema"], arguments, definition["limits"]["max_argument_bytes"])
+    authorize_native_read_arguments(arguments, definition)
+    require_native_read_result_limit(definition)
+    return definition
 
 
 _COUNTERS = ("start_line", "max_lines", "max_entries", "max_matches")
