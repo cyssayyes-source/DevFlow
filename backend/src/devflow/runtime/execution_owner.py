@@ -643,7 +643,7 @@ class AgentExecutionOwner:
             if not drained:
                 return False
             if self._credential_store is not None:
-                self._credential_store._release_all()
+                self._credential_store.release_all()
             return True
         except (RunCreationError, IdempotencyConflict):
             raise
@@ -693,7 +693,7 @@ class AgentExecutionOwner:
                         return False
                 if self._handles.get(run_id) is handle:
                     if self._credential_store is not None:
-                        self._credential_store._release(run_id)
+                        self._credential_store.release(run_id)
                     self.sources.replay.release_run(run_id)
                     del self._handles[run_id]
                 return True

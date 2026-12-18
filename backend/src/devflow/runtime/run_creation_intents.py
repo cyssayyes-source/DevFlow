@@ -99,10 +99,6 @@ class RunCreationIntentService:
         return self._service.now()
 
     @staticmethod
-    def _identifier(value: str) -> None:
-        ApplicationRunCreationIntentService._identifier(value)
-
-    @staticmethod
     def _intent(row: sqlite3.Row) -> RunCreationIntent:
         return RunCreationIntent(row["id"], row["document_hash"], row["document"].encode("utf-8"))
 
@@ -128,7 +124,7 @@ class RunCreationIntentService:
     def require_unused(self, row: sqlite3.Row) -> None:
         self._service.require_unused(row)
 
-    def _confirmed(
+    def confirmed(
         self, reader: SqliteUnitOfWork | sqlite3.Connection, row: sqlite3.Row,
         document: dict[str, Any], confirmation_id: str,
     ) -> dict[str, Any]:

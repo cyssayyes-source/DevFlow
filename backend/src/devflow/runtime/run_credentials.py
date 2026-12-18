@@ -18,16 +18,14 @@ from devflow.application.common.credentials import ProviderBinding, SecretValue
 from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
-from devflow.application.common.time import utc_timestamp
+from devflow.application.runs.creation_intents import validate_intent_identifier
 from devflow.application.runs.credentials import (
     credential_state,
     require_consumed_intent,
     require_credential_capacity,
     require_credential_store_open,
     require_executable_run,
-    require_not_already_installed,
-    require_unstarted_queued_run,
+    stage_installation,
     validate_credential_scope,
     verify_credential_receipt,
 )
@@ -77,7 +75,7 @@ class RunCredentialStore:
         state/creation receipt can be read after an uncertain response instead.
         No hash or serialization operation below receives the secret value.
         """
-        self.intents._identifier(confirmation_id)
+        validate_intent_identifier(confirmation_id)
         if type(secret) is not SecretValue or len(secret.reveal()) > MAX_SECRET_BYTES:
             raise AdmissionDenied("RUN_CREDENTIAL_VALUE_INVALID")
         with self.scheduler.health.lifecycle.operation(), self._lock:
@@ -92,27 +90,21 @@ class RunCredentialStore:
                     row, document = self.intents.load_verified(tx, intent_id, digest=digest,
                         confirmation_scope=confirmation_scope)
                     require_consumed_intent(row["status"])
-                    self.intents._confirmed(tx, row, document, confirmation_id)
+                    self.intents.confirmed(tx, row, document, confirmation_id)
                     run_id = row["run_id"]
                     assert run_id is not None
-                    self.scheduler.authorize_run(tx, run_id, require_native=True)
-                    run = run_intents.credential_state(tx, run_id)
-                    require_unstarted_queued_run(run)
-                    scope = "run_credential:" + run_id
-                    require_not_already_installed(run_intents.has_receipt(tx, scope, "install"))
-                    profile = document["configuration"]["runtime_profile"]
-                    try:
-                        self._configurations.require_current(ProviderBinding(**profile["provider_binding"]))
-                    except (ValueError, TypeError, KeyError) as error:
-                        raise StorageError("RUN_CREDENTIAL_CONFIGURATION_CORRUPT") from error
-                    request = {"intent_id": intent_id, "digest": digest,
-                        "confirmation_scope": confirmation_scope, "confirmation_id": confirmation_id,
-                        "run_id": run_id, "profile_hash": _hash(_encode(profile))}
-                    response = {"version": "devflow.run-credential.v1", "run_id": run_id,
-                        "instance_id": self.intents.owner.instance_id, "worker_id": self.intents.owner.worker_id,
-                        "store_token": self._token, "slot_id": "credential_" + uuid4().hex}
-                    tx.store_receipt(scope, "install", request, 201, response, utc_timestamp(self.scheduler.clock()))
-                    self._entries[run_id] = _Entry(_encode(request).encode(), _encode(response).encode(), secret)
+                    request, response = stage_installation(
+                        tx, run_intents, intent_id=intent_id, digest=digest,
+                        confirmation_scope=confirmation_scope, confirmation_id=confirmation_id,
+                        run_id=run_id, profile=document["configuration"]["runtime_profile"],
+                        instance_id=self.intents.owner.instance_id, worker_id=self.intents.owner.worker_id,
+                        store_token=self._token, clock=self.scheduler.clock,
+                        require_native=lambda transaction, target: self.scheduler.authorize_run(
+                            transaction, target, require_native=True,
+                        ),
+                        require_current=self._configurations.require_current,
+                    )
+                    self._entries[run_id] = _Entry(request, response, secret)
                     inserted = True
                     self.scheduler.require_ready()
                     tx.commit()
@@ -134,7 +126,7 @@ class RunCredentialStore:
 
     def require_available(self, run_id: str) -> None:
         """Check original local installation before creating any execution claim."""
-        self.intents._identifier(run_id)
+        validate_intent_identifier(run_id)
         with self._lock:
             entry = self._entries.get(run_id)
             if self._closed or entry is None:
@@ -184,7 +176,7 @@ class RunCredentialStore:
 
     def state(self, run_id: str) -> str:
         """Secretless local availability, never a grant or a restart instruction."""
-        self.intents._identifier(run_id)
+        validate_intent_identifier(run_id)
         with self._lock:
             entry = self._entries.get(run_id)
             closed = self._closed
@@ -204,11 +196,11 @@ class RunCredentialStore:
         with self._lock:
             self._closed = True
 
-    def _release(self, run_id: str) -> None:
+    def release(self, run_id: str) -> None:
         with self._lock:
             self._entries.pop(run_id, None)
 
-    def _release_all(self) -> None:
+    def release_all(self) -> None:
         with self._lock:
             if not self._closed:
                 raise AdmissionDenied("RUN_CREDENTIAL_STORE_NOT_CLOSED")

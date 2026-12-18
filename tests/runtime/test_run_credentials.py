@@ -110,7 +110,7 @@ class RunCredentialTests(unittest.IsolatedAsyncioTestCase):
             secret=SecretValue("second-run-secret"))
         self.assertEqual(await self.resolve(self.spec(first["id"])), self.marker)
         self.assertEqual(await self.resolve(self.spec(second["id"])), "second-run-secret")
-        self.store._release(first["id"])
+        self.store.release(first["id"])
         with self.assertRaises(CredentialUnavailable):
             await self.resolve(self.spec(first["id"]))
         self.assertEqual(await self.resolve(self.spec(second["id"])), "second-run-secret")
@@ -152,7 +152,7 @@ class RunCredentialTests(unittest.IsolatedAsyncioTestCase):
         self.store.block()
         self.assertEqual(self.store.state(run["id"]), "blocked")
         self.assertIn(run["id"], self.store._entries)
-        self.store._release_all()
+        self.store.release_all()
         self.assertEqual(self.store.state(run["id"]), "unavailable")
         with self.assertRaisesRegex(AdmissionDenied, "RUN_CREDENTIAL_STORE_CLOSED"):
             self.install()

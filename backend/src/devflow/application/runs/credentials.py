@@ -1,8 +1,14 @@
 """Run-scoped credential receipt and profile binding policy."""
 
-from typing import Any
+from collections.abc import Callable
+from datetime import datetime
+from typing import Any, Protocol
+from uuid import uuid4
 
 from contracts.validation import loads
+from devflow.application.common.credentials import ProviderBinding
+from devflow.application.common.ports import BusinessUnitOfWork
+from devflow.application.common.time import utc_timestamp
 from devflow.application.common.errors import AdmissionDenied, StorageError
 from devflow.application.common.serialization import request_digest
 from devflow.application.runs.ports import RunRow
@@ -88,3 +94,37 @@ def validate_credential_scope(
             or request.get("intent_id") != configuration.get("creation_intent_id")
             or request.get("digest") != configuration.get("creation_intent_hash")):
         raise StorageError("RUN_CREDENTIAL_BINDING_CORRUPT")
+
+
+class InstallationStore[Tx](Protocol):
+    def credential_state(self, tx: Tx, run_id: str) -> RunRow | None: ...
+    def has_receipt(self, tx: Tx, scope: str, key: str) -> bool: ...
+
+
+def stage_installation[Tx: BusinessUnitOfWork](
+    tx: Tx, store: InstallationStore[Tx], *, intent_id: str, digest: str,
+    confirmation_scope: str, confirmation_id: str, run_id: str, profile: dict[str, Any],
+    instance_id: str, worker_id: str, store_token: str,
+    require_native: Callable[[Tx, str], None], require_current: Callable[[ProviderBinding], None],
+    clock: Callable[[], datetime],
+) -> tuple[bytes, bytes]:
+    """Stage a secretless receipt after the original intent confirmation in the same transaction."""
+    require_native(tx, run_id)
+    require_unstarted_queued_run(store.credential_state(tx, run_id))
+    scope = "run_credential:" + run_id
+    require_not_already_installed(store.has_receipt(tx, scope, "install"))
+    try:
+        require_current(ProviderBinding(**profile["provider_binding"]))
+    except (ValueError, TypeError, KeyError) as error:
+        raise StorageError("RUN_CREDENTIAL_CONFIGURATION_CORRUPT") from error
+    request = {
+        "intent_id": intent_id, "digest": digest, "confirmation_scope": confirmation_scope,
+        "confirmation_id": confirmation_id, "run_id": run_id, "profile_hash": snapshot_hash(encode_snapshot(profile)),
+    }
+    response = {
+        "version": "devflow.run-credential.v1", "run_id": run_id,
+        "instance_id": instance_id, "worker_id": worker_id, "store_token": store_token,
+        "slot_id": "credential_" + uuid4().hex,
+    }
+    tx.store_receipt(scope, "install", request, 201, response, utc_timestamp(clock()))
+    return encode_snapshot(request).encode(), encode_snapshot(response).encode()
