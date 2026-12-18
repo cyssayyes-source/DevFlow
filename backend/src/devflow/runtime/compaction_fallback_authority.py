@@ -6,7 +6,7 @@ from typing import Any
 
 from devflow.infrastructure.sqlite.repositories import compaction
 from devflow.infrastructure.sqlite.repositories.runs import configuration
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.dispatch import require_dispatch_position
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork

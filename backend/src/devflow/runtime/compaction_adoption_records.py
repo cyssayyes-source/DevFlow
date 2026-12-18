@@ -4,9 +4,9 @@ from hashlib import sha256
 from typing import cast
 
 from contracts.validation import loads, validate
-from devflow.agent.agent_documents import encode_agent_document
-from devflow.agent.compaction_link_documents import decode_compaction_link_document, encode_compaction_link_document
-from devflow.agent.graph_documents import decode_graph_document
+from devflow.agent.documents.agent import encode_agent_document
+from devflow.agent.documents.compaction_link import decode_compaction_link_document, encode_compaction_link_document
+from devflow.agent.documents.graph import decode_graph_document
 from devflow.context.builder import canonical_bytes
 from devflow.application.context.adoption import (
     AdoptedSuccessor as AdoptedSuccessor, CORRUPT as CORRUPT, FORMAT as FORMAT,

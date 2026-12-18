@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol, TypeVar, cast, runtime_checkable
 
 from contracts.validation import loads
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.context.builder import ContextError, canonical_bytes
 from devflow.infrastructure.sqlite.repositories import agent_roles, graph_segments, model_steps, validation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest

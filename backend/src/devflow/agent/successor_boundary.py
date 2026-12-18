@@ -8,7 +8,7 @@ from langgraph.types import StateSnapshot
 from devflow.agent.compaction_boundary import _active, verify_compaction_result_snapshot
 from devflow.agent.consumed_interrupt import _record
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.agent.successor_run import document, prepared_link, successor
 from devflow.agent.tool_interrupt_history import _previous, _transition

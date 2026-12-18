@@ -6,7 +6,7 @@ from typing import Any
 
 from contracts.validation import loads
 from devflow.infrastructure.sqlite.repositories import model_steps
-from devflow.agent.compaction_documents import compaction_request, compaction_retry
+from devflow.agent.documents.compaction import compaction_request, compaction_retry
 from devflow.agent.logical_model import preparation
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents import _bytes as bounded_document

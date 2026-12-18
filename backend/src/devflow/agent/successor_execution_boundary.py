@@ -6,9 +6,9 @@ from typing import Any
 from langgraph.types import StateSnapshot
 
 from devflow.agent.adopted_successor_run import adopted_model_fields
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.compaction_boundary import _active
-from devflow.agent.compaction_documents import compaction_retry
+from devflow.agent.documents.compaction import compaction_retry
 from devflow.agent.consumed_interrupt import _plain
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.successor_boundary import _child, _prepared

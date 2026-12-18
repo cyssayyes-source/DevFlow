@@ -14,13 +14,13 @@ from typing import Any, Literal, Mapping, cast
 
 from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.validation import loads, validate
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import (
     AcceptStep, DecisionBasis, FinalReport, LoopPolicy,
     LoopState, LoopUpdate, PlanDocument, PlanProposal, PlanRequirements,
     QuestionProposal, ReplanDecision, ReplanRequest, RoleDecision,
 )
-from devflow.agent.graph_documents import decode_graph_document
+from devflow.agent.documents.graph import decode_graph_document
 from devflow.agent.role_instructions import role_instruction
 from devflow.agent.role_output import question_comparison_digest
 from devflow.context.builder_v2 import GenericContextBuilder

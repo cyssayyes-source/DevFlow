@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import Any, cast
 
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, PlanDocument
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.application.runs.ports import GraphIdentity

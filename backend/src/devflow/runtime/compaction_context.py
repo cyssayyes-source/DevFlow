@@ -7,8 +7,8 @@ from hashlib import sha256
 from typing import Any
 
 from contracts.validation import loads, validate
-from devflow.agent.agent_documents import encode_agent_document
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.agent import encode_agent_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.decisions import DecisionBasis
 from devflow.context.builder import canonical_bytes
 from devflow.context.builder_v2 import GenericContextBuilder

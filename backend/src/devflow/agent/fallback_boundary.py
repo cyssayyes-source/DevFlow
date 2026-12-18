@@ -5,14 +5,14 @@ from dataclasses import asdict
 from langgraph.checkpoint.base import CheckpointTuple
 from langgraph.types import StateSnapshot
 
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.compaction_boundary import _active, verify_compaction_result_snapshot
 from devflow.agent.consumed_interrupt import _plain, _record
 from devflow.agent.fallback_run import (
     FALLBACK_OUTPUT_FIELDS, FALLBACK_ROUTE_FIELDS, document, fallback, model_fields, prepared_fallback,
 )
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.agent.successor_execution_boundary import _DYNAMIC_FIELDS, _state
 from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS

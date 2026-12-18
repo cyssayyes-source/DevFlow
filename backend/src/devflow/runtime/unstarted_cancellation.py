@@ -9,7 +9,7 @@ import sqlite3
 from typing import Any, cast
 
 from devflow.application.recovery.unstarted import require_absence, require_original_exit, require_version
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork

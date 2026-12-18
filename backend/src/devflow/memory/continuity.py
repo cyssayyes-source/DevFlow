@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import sqlite3
 
-from devflow.agent.graph_documents import decode_graph_document
+from devflow.agent.documents.graph import decode_graph_document
 from devflow.agent.state.ports import DrainEvidence, GraphIdentity, GraphPosition
 from devflow.infrastructure.sqlite.repositories.short_term_memory import (
     adopted_compaction_for_segment, latest_graph_segment,

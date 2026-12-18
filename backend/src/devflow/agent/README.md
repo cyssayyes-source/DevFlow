@@ -7,23 +7,35 @@ returned graph with `DurableGraphAdapter` and `open_checkpoint_store`; do not
 invoke it directly from an HTTP or desktop handler.
 
 The graph stores JSON-compatible identities, immutable references and cursors.
-Business facts remain in A's ledger. B owns the ordinary Python candidate port
-`runtime/ports/agent.py`; A consumes it without importing LangGraph. Graph modules
-re-export the values for existing callers. `AgentRuntime`, `HumanRuntime`,
+Business facts remain in A's ledger. The ordinary Python capability contracts
+live in [ports.py](ports.py). Runtime consumes them without importing LangGraph.
+Graph modules re-export the values for existing callers. `AgentRuntime`, `HumanRuntime`,
 `ModelCallRuntime` and `ToolCycleRuntime` are candidate capability requirements,
 not published A-owned implementations. Their methods must validate current
 execution identity, perform transactional admission and provide stable-key
 idempotency. No implementation here obtains a business database, SDK client or
 tool executor.
 
-The independent `contracts/schemas/graph-v1/graph.schema.json` and
-`contracts/schemas/agent-v1/agent.schema.json` files are the structural source
-for `graph_documents` and `agent_documents`. Their fixtures exercise typed
-round trips and semantic contradictions. `decode_agent_document` can bind the
-expected role and freshly verified basis; pass original `plan_requirements` for
-plan goal/constraint/capability checks. These documents do not establish artifact
-ownership, source freshness, wait-entry authorization or business acceptance.
-The shared release is frozen separately by A after consumer review.
+## Persisted documents
+
+Import codecs from [documents/](documents/). The legacy `*_documents.py`
+modules re-export the same functions and exceptions. Keep the old import in
+`runtime/agent_sources.py` until the next applicable
+[native tool release](../../../../docs/implementation/native-release-boundary.md)
+because that file contributes to the skill tool fingerprint.
+
+| Module | Responsibility |
+| --- | --- |
+| `documents.agent` | Agent values under `contracts/schemas/agent-v1/agent.schema.json` |
+| `documents.graph`, `documents.graph_recovery` | Graph facts under `graph-v1` and recovery proofs under `graph-recovery-v1` |
+| `documents.compaction`, `documents.compaction_link` | Compaction requests, retries and successor links |
+| `documents.compaction_fallback`, `documents.compaction_fault` | State 12 accepted summaries and state 13 accepted summaries or eligible model faults, respectively |
+
+`decode_agent_document` checks any supplied role and basis on each call, even
+when the structural validation result is cached. Pass the original
+`plan_requirements` for goal, constraint and capability checks. Runtime still
+verifies artifact ownership, source freshness, wait authorization and business
+acceptance.
 
 ## Adopted Role Outputs
 

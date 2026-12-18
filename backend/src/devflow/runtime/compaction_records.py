@@ -12,9 +12,9 @@ import sqlite3
 from typing import Any, Literal, TypeVar, cast
 
 from contracts.validation import loads, validate
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis
-from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
+from devflow.agent.documents.graph import decode_graph_document, encode_graph_document
 from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.compaction_formal import FORMAT as FORMAL_FACT_FORMAT

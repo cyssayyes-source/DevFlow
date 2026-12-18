@@ -8,14 +8,13 @@ import unittest
 from unittest.mock import patch
 
 from contracts.validation import ContractError, SCHEMA_ROOT, read_json, validate
-from devflow.agent import decisions
-from devflow.agent import agent_documents
+from devflow.agent import decisions, ports
+from devflow.agent.documents import agent as agent_documents
 from devflow.agent.agent_documents import (
     AGENT_DOCUMENT_SCHEMA, AGENT_SCHEMA_URI, MAX_DOCUMENT_BYTES,
     AgentDocumentError, decode_agent_document, encode_agent_document,
     verify_loop_update,
 )
-from devflow.runtime.ports import agent as ports
 
 
 FIXTURES = Path(__file__).with_name("fixtures") / "agent-v1"

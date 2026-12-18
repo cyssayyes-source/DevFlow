@@ -15,7 +15,7 @@ from typing import Any, TYPE_CHECKING, cast
 from contracts.validation import ContractError, loads
 from contracts.model_attempt_v1 import CONTRACT_VERSION as ATTEMPT_CONTRACT_VERSION
 from devflow.agent.decisions import DecisionBasis
-from devflow.agent.agent_documents import decode_agent_document
+from devflow.agent.documents.agent import decode_agent_document
 from devflow.context.builder import canonical_bytes, freeze_tool_exposure
 from devflow.context.documents import encode_context_document, decode_context_document as decode_common
 from devflow.context.documents_v2 import decode_context_document, validate_prepared_context

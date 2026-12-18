@@ -3,8 +3,8 @@
 from dataclasses import asdict
 from typing import Any
 
-from devflow.agent.agent_documents import encode_agent_document
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.agent import encode_agent_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.ports import ModelGraphError, ModelRoleRequest, PreparedModelStep
 from devflow.agent.state.ports import GraphIdentity
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel

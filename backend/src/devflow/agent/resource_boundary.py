@@ -7,7 +7,7 @@ from contracts.validation import ContractError
 from langgraph.types import StateSnapshot
 
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.resource_graph import ResourceState, _decision, _operation, _state
 from devflow.agent.stopped_boundary import inspect_boundary
 from devflow.agent.state.ports import GraphPosition

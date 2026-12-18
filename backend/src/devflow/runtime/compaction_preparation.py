@@ -9,8 +9,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 
-from devflow.agent.agent_documents import encode_agent_document
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.agent import encode_agent_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.context.builder import ContextError
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.agent_runtime import AgentRuntimeService

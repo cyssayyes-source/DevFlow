@@ -10,9 +10,9 @@ import sqlite3
 from typing import Any, cast
 
 from contracts.validation import loads
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource, PlanDocument
-from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
+from devflow.agent.documents.graph import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.repositories import (
     accounting, agent_ledger, agent_plans, compaction, context_sources, graph_segments, model_steps, role_candidates,

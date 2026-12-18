@@ -19,9 +19,9 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, StateSnapshot
 
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.dispatch import graph_dispatch, require_dispatch_position
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.application.workspace_protection.checkpoint import CheckpointSaver
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry
 from devflow.application.workspace_protection.checkpoint import CheckpointStoreBinding
@@ -393,7 +393,7 @@ class DurableGraphAdapter:
         self, identity: GraphIdentity, request: CompactionRequest, step: PreparedModelStep, *,
         outcome: ModelOutcome | None = None,
     ) -> GraphPosition:
-        from devflow.agent.compaction_documents import compaction_request
+        from devflow.agent.documents.compaction import compaction_request
 
         binding = compaction_request(asdict(request))
         if ((identity.graph_version, identity.state_schema_version) not in {
@@ -642,7 +642,7 @@ class DurableGraphAdapter:
             encode_agent_document(entry)
         except ValueError:
             raise GraphConflict("Invalid original wait facts") from None
-        from devflow.agent.graph_recovery_documents import encode_graph_recovery_document
+        from devflow.agent.documents.graph_recovery import encode_graph_recovery_document
 
         async def action() -> UnenteredWaitProof:
             snapshot = await self._snapshot()

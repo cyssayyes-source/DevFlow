@@ -4,8 +4,8 @@ from dataclasses import asdict
 from hashlib import sha256
 from typing import Any
 
-from devflow.agent.agent_documents import encode_agent_document
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.agent import encode_agent_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import compaction

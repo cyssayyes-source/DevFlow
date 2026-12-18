@@ -5,13 +5,13 @@ from importlib.metadata import version
 
 from langgraph.types import StateSnapshot
 
-from devflow.agent.agent_documents import encode_agent_document
-from devflow.agent.compaction_documents import (
+from devflow.agent.documents.agent import encode_agent_document
+from devflow.agent.documents.compaction import (
     COMPACTION_OUTPUTS, COMPACTION_RESET_FIELDS, compaction_request, compaction_retry,
 )
 from devflow.agent.consumed_interrupt import _record
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.dispatch import require_dispatch_position
 from devflow.agent.logical_model import preparation
 from devflow.agent.tool_interrupt_history import _previous, _transition

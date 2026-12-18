@@ -7,7 +7,7 @@ from hashlib import sha256
 from typing import Any, cast
 
 from contracts.validation import loads
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.decisions import DecisionBasis
 from devflow.agent.logical_model import preparation
 from devflow.context.builder import canonical_bytes

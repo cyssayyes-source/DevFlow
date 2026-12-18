@@ -12,7 +12,7 @@ from typing import Any, cast
 from uuid import uuid4
 
 from contracts.validation import loads, validate
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document, verify_loop_update
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document, verify_loop_update
 from devflow.agent.decisions import (
     AcceptStep, DecisionBasis, FinalReport, LoopEvent, LoopPolicy,
     LoopState, LoopUpdate, PlanDocument, PlanPointer, PlanProposal, PlanRequirements,

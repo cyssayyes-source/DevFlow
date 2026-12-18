@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from contracts.validation import loads
-from devflow.agent.compaction_documents import compaction_request, compaction_retry
+from devflow.agent.documents.compaction import compaction_request, compaction_retry
 from devflow.agent.logical_model import preparation
 from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_instruction import compaction_instruction

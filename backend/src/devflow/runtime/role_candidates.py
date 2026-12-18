@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from contracts.validation import loads
 from contracts.model_attempt_v1 import encode_attempt_document, validate_agent_attempt_result
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import (
     AcceptanceCriterion, DecisionBasis, DecisionSource, PlanPointer, PlanRequirements,
     QuestionProposal, RoleDecision, require_current_basis,

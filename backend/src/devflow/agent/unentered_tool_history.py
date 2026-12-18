@@ -6,10 +6,10 @@ from typing import Literal
 from langgraph.checkpoint.base import CheckpointTuple
 from langgraph.types import StateSnapshot
 
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.consumed_interrupt import _plain
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.ports import WaitEntry, WaitRequest
 from devflow.agent.state.ports import WaitBinding
 from devflow.agent.state.graph_recovery import HUMAN_WAIT_MARKER

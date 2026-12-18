@@ -18,7 +18,7 @@ from typing import Any, TYPE_CHECKING, cast
 
 from contracts.validation import ContractError, loads
 from contracts.model_attempt_v1 import validate_agent_attempt_result
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.context.tool_result_projection import MAX_INLINE_BYTES, result_preview
 from devflow.application.tool_execution import group_results

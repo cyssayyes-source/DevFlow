@@ -7,7 +7,7 @@ import hashlib
 import sqlite3
 from typing import Any
 
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.active_time import RunActiveTime
 from devflow.infrastructure.sqlite.repositories.events import append_accounting_update

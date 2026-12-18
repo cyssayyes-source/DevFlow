@@ -12,7 +12,7 @@ from devflow.application.runs.schedule import schedule as schedule_run
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.infrastructure.sqlite.repositories.runs import SqliteSchedulingLedger
 from contracts.validation import validate
-from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
+from devflow.agent.documents.graph import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate

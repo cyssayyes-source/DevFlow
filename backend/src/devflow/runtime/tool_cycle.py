@@ -12,7 +12,7 @@ from hashlib import sha256
 from typing import Any, cast
 
 from contracts.validation import loads
-from devflow.agent.agent_documents import decode_agent_document
+from devflow.agent.documents.agent import decode_agent_document
 from devflow.agent.decisions import DecisionBasis, ToolDecision
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork

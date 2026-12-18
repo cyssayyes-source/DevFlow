@@ -7,7 +7,7 @@ from hashlib import sha256
 from typing import Any
 
 from contracts.validation import loads
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents import ContextDocumentError, _bytes as bounded_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork

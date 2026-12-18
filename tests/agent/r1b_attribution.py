@@ -22,7 +22,7 @@ MODULES = (
     "devflow.runtime.agent_runtime", "devflow.runtime.finalization", "devflow.runtime.dispatch",
     "devflow.runtime.scheduler", "devflow.runtime.models",
     "devflow.runtime.activity", "devflow.runtime.supervision", "devflow.runtime.run_driver",
-    "devflow.agent.graph_adapter", "devflow.agent.agent_documents",
+    "devflow.agent.graph_adapter", "devflow.agent.documents.agent",
     "devflow.infrastructure.sqlite.database", "devflow.infrastructure.checkpoints.sqlite",
     "devflow.infrastructure.artifacts.store", "contracts.validation", "devflow.tools.validation",
 )

@@ -8,7 +8,7 @@ from typing import Any, TypeVar, cast
 
 from contracts.validation import ContractError, loads, validate
 from devflow.agent import role_output as common
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.decisions import (
     AcceptanceCriterion, DecisionBasis, DecisionSource, PlanPointer, PlanRequirements,
     RoleDecision, ToolDecision, require_current_basis, validate_role_decision,

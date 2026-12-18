@@ -7,7 +7,7 @@ import sqlite3
 from typing import Any
 
 from contracts.validation import loads
-from devflow.agent.compaction_link_documents import encode_compaction_link_document
+from devflow.agent.documents.compaction_link import encode_compaction_link_document
 from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.agent_runtime import AgentRuntimeService

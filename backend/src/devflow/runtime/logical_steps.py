@@ -6,8 +6,8 @@ import sqlite3
 from typing import Any
 
 from contracts.validation import loads
-from devflow.agent.agent_documents import encode_agent_document
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.agent import encode_agent_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.repositories import agent_roles, compaction, model_steps

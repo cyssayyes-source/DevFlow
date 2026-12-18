@@ -16,7 +16,7 @@ from typing import Any, Mapping, cast
 from contracts.modules import validate_module_request
 from contracts.questions import validate_question_publishability
 from contracts.validation import ContractError, loads, validate
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import (
     AcceptanceCriterion, AcceptStep, ContinueStep, DecisionBasis, DecisionSource,
     FinalReport, PlanDocument, PlanPointer, PlanProposal, PlanRequirements,

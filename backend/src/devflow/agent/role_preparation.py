@@ -6,10 +6,10 @@ from importlib.metadata import version
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import StateSnapshot
 
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.consumed_interrupt import _record
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.run_graph import RunState, _compile_run_graph
 from devflow.agent.stopped_boundary import _unstarted_child
 from devflow.agent.tool_interrupt_history import _previous, _transition
@@ -26,7 +26,7 @@ from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, CO
 from devflow.agent.state.compaction_link import (
     SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
 )
-from devflow.agent.compaction_documents import COMPACTION_RESET_FIELDS
+from devflow.agent.documents.compaction import COMPACTION_RESET_FIELDS
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION
 

@@ -4,7 +4,7 @@ from dataclasses import asdict
 from typing import cast
 
 from contracts.validation import loads
-from devflow.agent.graph_documents import decode_graph_document
+from devflow.agent.documents.graph import decode_graph_document
 from devflow.application.runs.graph import GraphIdentity, GraphPosition
 from devflow.application.common.errors import AdmissionDenied, StorageError
 from devflow.application.common.serialization import request_digest

@@ -10,7 +10,7 @@ from typing import Any, cast
 
 from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT, SCHEMA_URI as LOGICAL_RUN_SCHEMA
 from contracts.validation import loads, validate
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import LoopPolicy, PlanRequirements
 from devflow.agent.role_instructions import role_instruction
 from devflow.context.documents import encode_context_document

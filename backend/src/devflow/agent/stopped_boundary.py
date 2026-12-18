@@ -6,7 +6,7 @@ from typing import Any, Literal, cast
 from langgraph.checkpoint.base import CheckpointTuple
 from langgraph.types import Interrupt, StateSnapshot
 
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.consumed_interrupt import consumed_interrupt
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep

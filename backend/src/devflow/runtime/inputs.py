@@ -13,9 +13,9 @@ from uuid import uuid4
 
 from contracts.questions import validate_answer, validate_question_publishability
 from contracts.validation import loads, validate
-from devflow.agent.agent_documents import decode_agent_document
+from devflow.agent.documents.agent import decode_agent_document
 from devflow.agent.decisions import QuestionProposal
-from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
+from devflow.agent.documents.graph import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite.repositories import input_applications as input_repository, questions as question_repository, run_control
 from devflow.infrastructure.artifacts import LocalArtifactStore

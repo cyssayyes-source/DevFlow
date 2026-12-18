@@ -20,7 +20,7 @@ from uuid import uuid4
 from contracts import model_attempt_v1
 from contracts.modules_v2 import validate_model_input, validate_model_output, validate_module_request, validate_module_response
 from contracts.validation import loads, validate
-from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
+from devflow.agent.documents.agent import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.agent.role_output import role_output_schema
 from devflow.context.compaction_instruction import compaction_instruction

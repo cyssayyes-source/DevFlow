@@ -12,7 +12,7 @@ import stat
 import time
 from collections.abc import Iterator
 
-from devflow.agent.graph_documents import decode_graph_document
+from devflow.agent.documents.graph import decode_graph_document
 from devflow.infrastructure.sqlite.database import SqliteDatabase
 from devflow.agent.state.ports import GraphPosition
 from devflow.application.common.errors import MigrationError

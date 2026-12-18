@@ -8,7 +8,7 @@ from typing import Any
 from langgraph.checkpoint.base import CheckpointTuple
 from langgraph.types import Interrupt, StateSnapshot
 
-from devflow.agent.agent_documents import encode_agent_document
+from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.consumed_interrupt import (
     _config, _interrupts, _plain, _record, _version, _writes, verify_await_consumption,
 )

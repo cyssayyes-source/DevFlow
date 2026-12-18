@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.recovery.takeover import UnstartedTakeover
 from devflow.application.runs.ports import GraphIdentity

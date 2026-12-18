@@ -11,7 +11,7 @@ import sqlite3
 from typing import Any, Literal
 
 from contracts.validation import loads
-from devflow.agent.graph_documents import encode_graph_document
+from devflow.agent.documents.graph import encode_graph_document
 from devflow.context.builder import ContextError
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.agent_runtime import AgentRuntimeService

@@ -10,8 +10,8 @@ from uuid import uuid4
 
 from contracts.validation import loads, validate
 from devflow.agent.decisions import QuestionProposal
-from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
-from devflow.agent.graph_recovery_documents import encode_graph_recovery_document
+from devflow.agent.documents.graph import decode_graph_document, encode_graph_document
+from devflow.agent.documents.graph_recovery import encode_graph_recovery_document
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.application.common.errors import AdmissionDenied
