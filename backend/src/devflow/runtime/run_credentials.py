@@ -12,7 +12,6 @@ from devflow.infrastructure.credentials.persistent import PersistentCredentialRe
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import run_intents
-from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import ProviderBinding, SecretValue
@@ -21,12 +20,11 @@ from devflow.application.common.errors import StorageError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.common.time import utc_timestamp
+from devflow.application.runs.credentials import validate_credential_scope, verify_credential_receipt
 from devflow.runtime.scheduler import RunScheduler
 
 
 MAX_SECRET_BYTES = 4096
-_PROFILE_FIELDS = ("provider_binding", "model_binding", "tool_catalog", "max_output_tokens",
-                   "timeout_seconds", "streaming", "capacity", "estimate_policy")
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 
 
@@ -165,14 +163,8 @@ class RunCredentialStore:
                     raise AdmissionDenied("RUN_CREDENTIAL_NOT_EXECUTABLE")
                 configuration = self.intents.runs.configuration(run_id)
                 profile = configuration["runtime_profile"]
-                if (any(_encode(profile[key]) != _encode(value[key]) for key in _PROFILE_FIELDS)
-                        or reference != profile["provider_binding"]["credential_ref"]):
-                    raise AdmissionDenied("RUN_CREDENTIAL_SCOPE_MISMATCH")
                 request = loads(entry.request)
-                if (request["profile_hash"] != _hash(_encode(profile))
-                        or request["intent_id"] != configuration["creation_intent_id"]
-                        or request["digest"] != configuration["creation_intent_hash"]):
-                    raise StorageError("RUN_CREDENTIAL_BINDING_CORRUPT")
+                validate_credential_scope(profile, value, request, configuration, reference)
                 self._verify_receipt(tx, run_id, entry)
             with self._lock:
                 if self._closed or self._entries.get(run_id) is not entry:
@@ -185,10 +177,7 @@ class RunCredentialStore:
     @staticmethod
     def _verify_receipt(reader: SqliteUnitOfWork | sqlite3.Connection, run_id: str, entry: _Entry) -> None:
         row = run_intents.credential_receipt(reader, run_id)
-        if (row is None or row["response_status"] != 201
-                or row["request_hash"] != request_digest(loads(entry.request))
-                or row["response_body"].encode() != entry.response):
-            raise StorageError("RUN_CREDENTIAL_RECEIPT_CORRUPT")
+        verify_credential_receipt(row, run_id, entry.request, entry.response)
 
     def state(self, run_id: str) -> str:
         """Secretless local availability, never a grant or a restart instruction."""
