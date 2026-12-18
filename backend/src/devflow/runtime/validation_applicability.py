@@ -1,23 +1,28 @@
 """Read current scope applicability without changing historical validation facts."""
 
 from __future__ import annotations
-from devflow.application.common.errors import ArtifactError
 
-from dataclasses import asdict, dataclass
 from hashlib import sha256
 import sqlite3
 import time
-from typing import Any, Literal
+from typing import Any
 
 from contracts.validation import loads, validate
 from devflow.infrastructure.sqlite.repositories import validation
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.application.common.errors import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied, ArtifactError, StorageError
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.tool_execution.ports import ExecutionError
 from devflow.agent.state.ports import GraphIdentity
-from devflow.application.common.errors import StorageError
+from devflow.application.workspace_validation.applicability import (
+    ValidationApplicability as ValidationApplicability,
+    ValidationStatus as ValidationStatus,
+    assess_observation,
+    compare_observations,
+    context_reasons,
+    verified_outcome,
+)
 from devflow.tools.validation_facts import (
     EnvironmentSelection, EvidenceDocument, InputManifest, ManifestEntry, ManifestSelection,
     ValidationFactsError, ValidationLimits,
@@ -31,24 +36,6 @@ from devflow.tools.unittest_report import parse_unittest_report
 from devflow.tools.validation_documents import canonical_document
 from devflow.tools.validation_environment import PythonEnvironmentCollector, environment_from_document
 from devflow.runtime.validation_child_environment import capture_child_environment, expected_environment
-
-
-ValidationStatus = Literal["passed", "failed", "inconclusive"]
-
-
-@dataclass(frozen=True, slots=True)
-class ValidationApplicability:
-    validation_id: str
-    call_id: str
-    scope_id: str
-    result_ref: ArtifactRef
-    test_outcome: ValidationStatus
-    current_status: ValidationStatus
-    reasons: tuple[str, ...]
-    observed_at: str
-    input_fingerprint: str | None
-    environment_fingerprint: str | None
-    atomic_snapshot: bool = False
 
 
 class ValidationApplicabilityService:
@@ -166,24 +153,7 @@ class ValidationApplicabilityService:
                 or options["execution_policy_digest"] != config["execution_policy_digest"]
                 or call["result"] is None or loads(call["result"]) != observed["effective_result"]):
             raise StorageError("VALIDATION_ORIGINAL_CALL_MISMATCH")
-        reasons = set(observed["uncertainty_reasons"])
-        if any(type(reason) is not str or not reason for reason in reasons):
-            raise StorageError("VALIDATION_REASONS_CORRUPT")
-        if original["requirements_ref"] != asdict(requirements):
-            reasons.add("VALIDATION_REQUIREMENTS_CHANGED")
-        if (request["execution_epoch"], options["based_input_seq"], options["context_revision"]) != (
-                identity.execution_epoch, run["applied_input_seq"], run["context_revision"]):
-            reasons.add("VALIDATION_CONTEXT_CHANGED")
-        if run["received_input_seq"] != run["applied_input_seq"]:
-            reasons.add("VALIDATION_INPUTS_PENDING")
-        related = state["related"]
-        superseded = {row["supersedes_id"] for row in related if row["supersedes_id"] is not None}
-        if record["id"] in superseded:
-            reasons.add("VALIDATION_SUPERSEDED")
-        if any(row["id"] is None for row in related):
-            reasons.add("VALIDATION_RERUN_PENDING")
-        if sum(row["id"] is not None and row["id"] not in superseded for row in related) > 1:
-            reasons.add("VALIDATION_RERUN_AMBIGUOUS")
+        reasons = context_reasons(state, observed, options, requirements, identity.execution_epoch)
         limits = ValidationLimits(**original["limits"])
         self._original_documents(material, value, limits)
         expected = expected_environment(value, config["canonical_root"])
@@ -199,16 +169,13 @@ class ValidationApplicabilityService:
             reasons.add("VALIDATION_CURRENT_FACTS_UNAVAILABLE")
         with self.database.snapshot() as db:
             final = self._state(db, identity, record["id"])
-            if any(final[key] != state[key] for key in ("record", "request", "capture")):
-                raise StorageError("VALIDATION_RECORD_CHANGED")
-            if final != state:
-                reasons.add("VALIDATION_STATE_CHANGED_DURING_OBSERVATION")
+            compare_observations(state, final, reasons)
         health = self.scheduler.health.snapshot()
-        if health.status != "healthy" or health.maintenance_reasons:
-            reasons.add("VALIDATION_BACKEND_NOT_READY")
-        status: ValidationStatus = "inconclusive" if reasons else outcome
-        return ValidationApplicability(record["id"], call["id"], request["scope_id"], result_ref,
-            outcome, status, tuple(sorted(reasons)), utc_timestamp(self.scheduler.clock()), *fingerprints)
+        return assess_observation(
+            state, backend_ready=health.status == "healthy" and not health.maintenance_reasons,
+            result_ref=result_ref, outcome=outcome, reasons=reasons,
+            observed_at=utc_timestamp(self.scheduler.clock()), fingerprints=fingerprints,
+        )
 
     @staticmethod
     def _original_documents(material: dict[str, bytes], request: dict[str, Any], limits: ValidationLimits) -> None:
@@ -266,27 +233,8 @@ class ValidationApplicabilityService:
         evidence = loads(material["evidence"])
         if evidence["report_sha256"] != sha256(material["report"]).hexdigest() or evidence["report_verified"] is not True:
             raise StorageError("VALIDATION_EVIDENCE_MISMATCH")
-        reasons.update(evidence["uncertainty_reasons"])
-        for stage in ("before", "after"):
-            manifest = loads(material["manifest_" + stage])
-            if manifest["coverage"] != "complete":
-                reasons.add("VALIDATION_ORIGINAL_COVERAGE_INCOMPLETE")
-        if evidence["observed_changes"]:
-            reasons.add("VALIDATION_INPUT_CHANGED_DURING_EXECUTION")
-        if report.skipped or report.expected_failures:
-            reasons.add("VALIDATION_CASES_NOT_PASSED")
-        physical = observed["physical"]
-        failed = bool(report.failures or report.errors or report.unexpected_successes)
-        if (physical is None or physical["observation"]["state"] != "stopped"
-                or physical["observation"]["tree_stopped"] is not True
-                or physical["observation"]["writers_drained"] is not True
-                or physical["observation"]["active_processes"] != 0
-                or physical["observation"]["exit_code"] != int(failed)
-                or observed["effective_result"]["kind"] != "completed"
-                or observed["effective_result"]["outcome"] not in {"succeeded", "failed"}
-                or observed["disposed"] is not True):
-            reasons.add("VALIDATION_PROCESS_UNVERIFIED")
-        return "failed" if failed else "inconclusive" if report.skipped or report.expected_failures else "passed"
+        coverage = [loads(material["manifest_" + stage])["coverage"] for stage in ("before", "after")]
+        return verified_outcome(observed, evidence, coverage == ["complete", "complete"], reasons)
 
     def _current(self, config: dict[str, Any], request: dict[str, Any], material: dict[str, bytes],
                  reasons: set[str], limits: ValidationLimits) -> tuple[str, str]:

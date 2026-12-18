@@ -16,7 +16,8 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.application.common.time import utc_timestamp
-from devflow.runtime.validation_applicability import ValidationApplicability, ValidationApplicabilityService
+from devflow.application.workspace_validation.applicability import ValidationApplicability
+from devflow.runtime.validation_applicability import ValidationApplicabilityService
 from devflow.runtime.validation_records import ValidationRequest, _encoded
 from devflow.tools.input_manifest import validate_manifest_selection
 from devflow.tools.validation_environment import PythonEnvironmentCollector
