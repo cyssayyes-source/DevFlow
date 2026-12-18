@@ -18,7 +18,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict
-from devflow.runtime.ports.validation_facts import EnvironmentSelection, ManifestSelection
+from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection
 from devflow.runtime.validation_requirements import ValidationAssessment, ValidationScopeAssessment
 from devflow.runtime.workspace_validation import (
     UnittestScope, WorkspaceValidationPolicies, _decode, policy_document,

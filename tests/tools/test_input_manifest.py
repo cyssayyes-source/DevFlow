@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.validation_facts import (
+from devflow.tools.validation_facts import (
     EvidenceDocument, ManifestSelection, ValidationFactsError, ValidationLimits,
 )
 from devflow.runtime.ports.workspace import WorkspaceError

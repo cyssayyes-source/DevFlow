@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from devflow.runtime.ports.validation_facts import EnvironmentSelection, ValidationFactsError, ValidationLimits
+from devflow.tools.validation_facts import EnvironmentSelection, ValidationFactsError, ValidationLimits
 from devflow.tools.unittest_report import parse_unittest_report
 from devflow.tools.unittest_runner import runner_path
 from devflow.tools.validation_documents import canonical_document, read_document

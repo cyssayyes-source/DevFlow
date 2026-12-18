@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from devflow.runtime.ports.validation_facts import EnvironmentSelection, EvidenceDocument, ValidationFactsError, ValidationLimits
+from devflow.tools.validation_facts import EnvironmentSelection, EvidenceDocument, ValidationFactsError, ValidationLimits
 from devflow.tools.validation_documents import canonical_document, read_document
 from devflow.tools.validation_environment import PythonEnvironmentCollector, environment_from_document, verify_environment
 from devflow.tools.validation_environment import _Capture

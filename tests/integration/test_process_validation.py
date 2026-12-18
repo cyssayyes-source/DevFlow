@@ -21,7 +21,7 @@ from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.storage import IdempotencyConflict
-from devflow.runtime.ports.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
+from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
 from devflow.runtime.processes import ProcessJournal
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.runtime.validation_records import ValidationArtifactLimits, ValidationJournal, ValidationRequest

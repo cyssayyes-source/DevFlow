@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from contracts.validation import loads
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
-from devflow.runtime.ports.validation_facts import EnvironmentSelection, ValidationFactsError, ValidationLimits
+from devflow.tools.validation_facts import EnvironmentSelection, ValidationFactsError, ValidationLimits
 from devflow.runtime.validation_child_environment import bound_environment, capture_child_environment, expected_environment
 from devflow.tools.validation_documents import canonical_document
 from devflow.tools.validation_evidence import new_report_request

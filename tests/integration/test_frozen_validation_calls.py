@@ -35,7 +35,7 @@ from devflow.runtime.validation_applicability import ValidationApplicabilityServ
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.runtime.workspace_validation import UnittestScope, WorkspaceValidationPolicies
-from devflow.runtime.ports.validation_facts import EnvironmentSelection, ManifestSelection
+from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection
 from devflow.tools.validation import canonical_bytes
 from tests.integration.test_process_validation import ValidationProcessFixture
 from tests.models.generic_fixtures import tool_response
