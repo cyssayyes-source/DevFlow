@@ -37,6 +37,7 @@ from devflow.application.tool_execution.invocation import build_reserved_invocat
 from devflow.application.tool_execution.retirement import validate_retirement_facts
 from devflow.application.tool_execution.validation_calls import validate_settlement_retry
 from devflow.application.tool_execution.results import validate_native_observation, successful_observation_result
+from devflow.application.tool_execution.gate import candidate_is_claimable, run_requires_stop
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
     validate_tool_call_material,
@@ -844,25 +845,37 @@ class ReadOnlyToolGateway:
             claimed = False
 
             def claim(self, candidate: ReservedInvocation) -> bool:
-                if self.claimed or candidate != invocation or self.stopped(candidate):
+                if self.claimed or self.stopped(candidate):
                     return False
                 with gateway._db.transaction() as tx:
                     gateway._basis(tx, doc, reserved=True)
                     row = tool_ledger.tool_call(tx, call_id)
-                    valid = row is not None and row["status"] == "started" and loads(row["invocation"]) == candidate
+                    valid = candidate_is_claimable(
+                        candidate,
+                        invocation,
+                        already_claimed=self.claimed,
+                        stopped=False,
+                        row=None if row is None else {
+                            "status": row["status"], "invocation": loads(row["invocation"]),
+                        },
+                    )
                 self.claimed = valid
                 return valid
 
             def stopped(self, candidate: ReservedInvocation) -> bool:
-                if stop.is_set():
-                    return True
                 try:
                     gateway._scheduler.lease.require_held()
-                    if gateway._scheduler.health.snapshot().status != "healthy":
-                        return True
+                    healthy = gateway._scheduler.health.snapshot().status == "healthy"
                     with gateway._db.snapshot() as connection:
                         row = tool_ledger.run(connection, run_id)
-                    return row is None or row["execution_epoch"] != invocation["execution_epoch"] or row["worker_id"] != gateway._scheduler.worker_id or row["cancel_requested_at"] is not None or row["status"] != "running" or row["stop_reason"] is not None
+                    return run_requires_stop(
+                        row,
+                        invocation,
+                        worker_id=gateway._scheduler.worker_id,
+                        healthy=healthy,
+                        lease_held=True,
+                        local_stop=stop.is_set(),
+                    )
                 except Exception:
                     return True
 
