@@ -25,7 +25,7 @@ jobs:
       - run: uv run --no-sync python -m devflow.check_architecture
       - run: uv run --no-sync python -m devflow.check --suite architecture --workers 2
       - run: uv run --no-sync pytest tests/api/test_server.py
-      - run: uv run --no-sync ruff check backend/src/devflow/api backend/src/devflow/check_architecture.py backend/src/devflow/application backend/src/devflow/tools/contracts.py
+      - run: uv run --no-sync ruff check backend/src/devflow backend/src/devflow/check_architecture.py
       - run: uv run --no-sync python -m devflow.check --suite adapter_contracts --workers 2
       - run: uv run --no-sync python -m devflow.check --suite agent --suite context --suite models --suite checkpoints --workers 2
       - run: uv run --no-sync python -m tests.models.langchain_transport_contract

@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from devflow.agent.state.ports import GraphIdentity, GraphPosition
+from devflow.agent.state.ports import GraphIdentity, GraphPosition, TaskPosition
 from devflow.tools.types import ArtifactRef, ManagedProcessRef, ReservedInvocation
 
 
@@ -84,17 +84,6 @@ class ResourceGraphRuntime(Protocol):
         Never replay unknown effects. No autonomous retries or model calls.
         """
         ...
-
-"""Original stopped resource facts; runtime still owns every admission decision."""
-
-from dataclasses import dataclass
-from typing import Literal, Protocol
-
-from devflow.agent.state.ports import GraphPosition, TaskPosition
-from devflow.agent.state.resource import (
-    ResourceBoundary, ResourceDecision, ResourceOperation, ResourceOperationResult,
-)
-
 
 @dataclass(frozen=True, slots=True)
 class StoppedResourceFacts:

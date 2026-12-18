@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
-from devflow.application.memory.policy import MemoryConflict, MemoryScopeError
+from devflow.application.memory.policy import MemoryConflict
 from devflow.application.memory.models import WorkspaceBinding, WorkspaceVersion
 from devflow.infrastructure.sqlite.repositories.workspace_memory import binding as workspace_binding
 from devflow.workspaces.models import WorkspaceError

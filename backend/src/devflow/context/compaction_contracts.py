@@ -1,15 +1,15 @@
-"""Pure compactor input candidates, without source or publication authority."""
+"""Compaction candidates that carry facts, without granting authority."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 from devflow.application.common.artifacts import ArtifactRef
-
-
-
-from typing import Literal
+from devflow.context.compaction_fact_ports import ParsedFactualCompactionSummary
+from devflow.context.compaction_history_port import PreparedCompactionHistory
 
 
 CompactionAttemptProtocol = Literal["model.v2", "model-attempt.v1"]
+
 
 @dataclass(frozen=True, slots=True)
 class PreparedCompactionData:
@@ -37,16 +37,6 @@ class ParsedCompactionInput:
     message_index: int
     sha256: str
 
-"""Original model-response bindings; neither adoption nor summary publication."""
-
-from dataclasses import dataclass
-from typing import Literal
-
-from devflow.application.common.artifacts import ArtifactRef
-from devflow.context.compaction_fact_ports import ParsedFactualCompactionSummary
-
-
-
 
 @dataclass(frozen=True, slots=True)
 class ParsedCompactionResponse:
@@ -64,13 +54,6 @@ class ParsedCompactionResponse:
     summary: ParsedFactualCompactionSummary
     sha256: str
 
-"""Loaded compaction exchange facts, without business acceptance or publication."""
-
-from dataclasses import dataclass
-
-
-
-
 
 @dataclass(frozen=True, slots=True)
 class ParsedCompactionExchange:
@@ -83,13 +66,6 @@ class ParsedCompactionExchange:
     input: ParsedCompactionInput
     response: ParsedCompactionResponse
     sha256: str
-
-"""Bound summary bytes, without a ready receipt or authority to replace history."""
-
-from dataclasses import dataclass
-
-
-from devflow.context.compaction_history_port import PreparedCompactionHistory
 
 
 @dataclass(frozen=True, slots=True)
