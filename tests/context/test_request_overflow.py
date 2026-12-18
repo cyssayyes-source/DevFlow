@@ -11,7 +11,7 @@ from devflow.context.builder import (
 )
 from devflow.context.builder_v2 import GenericContextBuilder
 from devflow.context.projected_request import projected_request_bytes
-from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, SourceVersion
+from devflow.context.ports import CapacityPolicy, ContextUnit, SourceVersion
 from tests.context.test_builder_v2 import NOW, build_arguments
 from tests.context.test_meter import exposure as legacy_exposure, meter as legacy_meter
 from tests.context.test_meter_v2 import meter as generic_meter

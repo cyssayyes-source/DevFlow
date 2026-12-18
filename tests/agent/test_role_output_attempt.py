@@ -25,7 +25,7 @@ from devflow.infrastructure.models.attempt_providers import (
 )
 from devflow.infrastructure.models import documents_v2
 from devflow.runtime.ports.agent import ToolGroup
-from devflow.runtime.ports.context import SourceGuard
+from devflow.context.ports import SourceGuard
 from tests.agent import test_role_output as frozen
 from tests.agent import test_role_output_v2 as generic_roles
 from tests.models import generic_fixtures

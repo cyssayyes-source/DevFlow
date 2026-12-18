@@ -21,7 +21,7 @@ from devflow.context.builder import DeterministicContextBuilder, canonical_bytes
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite.database import _UnitOfWorkCursor
 from devflow.runtime import sources
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from tests.runtime.support import RuntimeFixture, NOW
 from tests.runtime.test_sources import Meter
 

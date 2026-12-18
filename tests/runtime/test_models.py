@@ -18,7 +18,7 @@ from devflow.context.builder import DeterministicContextBuilder, freeze_tool_exp
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.models import ModelGateway, _ROLE_SCHEMAS
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, InputMeasurement, SourceGuard, SourceVersion
+from devflow.context.ports import CapacityPolicy, ContextUnit, InputMeasurement, SourceGuard, SourceVersion
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.model import ProviderCancelled
 from devflow.application.common.errors import IdempotencyConflict

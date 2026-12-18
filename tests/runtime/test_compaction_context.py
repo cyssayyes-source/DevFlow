@@ -21,7 +21,7 @@ from devflow.runtime.compaction_context import CompactionContextService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch, measure_dispatch
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
-from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, PreparedContext, ToolExposureSnapshot
+from devflow.context.ports import CapacityPolicy, InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.application.common.errors import StorageError
 from tests.runtime.test_compaction_preparation import _HistoricalContextFixture
 

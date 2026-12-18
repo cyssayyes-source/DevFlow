@@ -13,7 +13,7 @@ from devflow.agent.decisions import PlanRequirements
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
 from devflow.application.common.errors import IdempotencyConflict, StorageError

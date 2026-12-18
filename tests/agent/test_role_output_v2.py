@@ -12,7 +12,7 @@ from devflow.agent.role_output_v2 import (
     bind_generic_role_output, decode_tool_candidate, encode_tool_candidate, prepare_generic_role_output,
 )
 from devflow.runtime.ports.agent import ToolGroup
-from devflow.runtime.ports.context import SourceGuard
+from devflow.context.ports import SourceGuard
 from tests.agent import test_role_output as frozen
 from tests.agent.test_role_output import canonical, reference
 from tests.models.generic_fixtures import make_generic_provider

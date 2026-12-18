@@ -46,7 +46,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModel
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.role_candidates import RoleCandidateService

@@ -11,7 +11,7 @@ from devflow.runtime.compaction_policy import COMPACTION_POLICY_ID, CompactionPo
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
 from devflow.agent.state.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION

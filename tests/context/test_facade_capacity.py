@@ -10,7 +10,7 @@ from devflow.context.builder import ContextError
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture

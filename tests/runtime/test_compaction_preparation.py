@@ -20,7 +20,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_preparation import CompactionPreparationService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.application.common.errors import StorageError
 from devflow.runtime.sources import RegisteredContext

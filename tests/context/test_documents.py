@@ -15,7 +15,7 @@ from devflow.context.documents import (
     ContextDocumentError, MAX_DOCUMENT_BYTES, SCHEMA_URI, decode_context_document,
     encode_context_document, validate_context_document, validate_prepared_context,
 )
-from devflow.runtime.ports.context import SourceGuard
+from devflow.context.ports import SourceGuard
 from tests.context import test_builder as builder_fixtures
 from tests.context.test_builder import catalog, digest, entry, unit, wrapper
 

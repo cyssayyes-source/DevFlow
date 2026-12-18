@@ -19,7 +19,7 @@ from devflow.infrastructure.models import DeepSeekProvider, OpenAIProvider
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.runtime.inputs import InputService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.runtime.sources import ContextSourceService, EMPTY_EVIDENCE_DIGEST
 from tests.models.provider_fixtures import Schemas
 from tests.models.test_gateway_integration import GatewayProviderChecks

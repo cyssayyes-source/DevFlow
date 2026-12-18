@@ -22,7 +22,7 @@ from devflow.memory import (
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.memory.service import verify_search_index
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
-from devflow.runtime.ports.context import CapacityPolicy, SourceVersion
+from devflow.context.ports import CapacityPolicy, SourceVersion
 from tests.memory.candidate_fixture import CandidateRunFixture, STAMP
 from tests.context.test_builder import CONTEXT, PROFILE, FixtureMeter, exposure, unit, wrapper
 

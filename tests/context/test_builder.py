@@ -11,7 +11,7 @@ from devflow.context.builder import (
     ContextError, DeterministicContextBuilder, canonical_bytes, freeze_tool_exposure,
     resolve_exposed_tool, select_session_history, verify_source_guard,
 )
-from devflow.runtime.ports.context import (
+from devflow.context.ports import (
     CapacityPolicy, ContextUnit, HistoryMessage, InputMeasurement, SourceVersion,
 )
 

@@ -20,7 +20,7 @@ from devflow.memory import MemoryAccess, MemoryDetails, MemoryScope
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.agent_sources import AgentSourceService
-from devflow.runtime.ports.context import SourceVersion
+from devflow.context.ports import SourceVersion
 from devflow.runtime.sources import AcquiredSource
 from devflow.workspaces.policy import is_permitted_workspace_path
 from tests.memory.candidate_fixture import CandidateRunFixture

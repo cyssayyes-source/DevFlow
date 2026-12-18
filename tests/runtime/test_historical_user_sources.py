@@ -18,7 +18,7 @@ from devflow.context.builder import DeterministicContextBuilder, canonical_bytes
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.runtime.sources import ContextSourceService, EMPTY_EVIDENCE_DIGEST
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from tests.runtime.support import RuntimeFixture

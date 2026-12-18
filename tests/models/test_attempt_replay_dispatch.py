@@ -27,7 +27,7 @@ from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.role_candidates import RoleCandidateContext, RoleCandidateService
 from devflow.runtime.sources_v2 import GenericContextSourceService

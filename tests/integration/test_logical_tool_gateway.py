@@ -35,7 +35,7 @@ from devflow.runtime.native_patch_catalog import NativePatchCatalog
 from devflow.runtime.native_process_catalog import NativeProcessCatalog
 from devflow.runtime.patches import PatchJournal
 from devflow.runtime.ports.agent import ToolCallState
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding

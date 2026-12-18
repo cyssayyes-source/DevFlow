@@ -19,7 +19,7 @@ from devflow.agent.role_output import (
     bind_role_output, prepare_role_output, role_output_schema,
 )
 from devflow.runtime.ports.agent import ToolGroup
-from devflow.runtime.ports.context import SourceGuard
+from devflow.context.ports import SourceGuard
 from tests.models.provider_fixtures import PROVIDERS, make_provider
 
 

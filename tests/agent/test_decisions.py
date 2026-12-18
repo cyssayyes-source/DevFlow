@@ -11,7 +11,7 @@ from devflow.agent.decisions import (
     SummaryCandidate, ToolDecision, loop_limits_reached, record_loop_event, require_current_basis,
     validate_plan, validate_role_decision,
 )
-from devflow.runtime.ports.context import SourceGuard, SourceVersion
+from devflow.context.ports import SourceGuard, SourceVersion
 
 
 def basis() -> DecisionBasis:

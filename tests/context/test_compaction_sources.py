@@ -12,7 +12,7 @@ from devflow.context.compaction_sources import (
     prepare_compaction_sources,
 )
 from devflow.context.compaction_source_ports import CompactionLeafSource, SourceExcerpt, SourceQuotation
-from devflow.runtime.ports.context import SourceGuard, SourceVersion
+from devflow.context.ports import SourceGuard, SourceVersion
 
 
 NOW = datetime(2026, 12, 8, tzinfo=timezone.utc)

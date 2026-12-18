@@ -14,7 +14,7 @@ from devflow.context.builder import ContextError, canonical_bytes, verify_source
 from devflow.context.builder_v2 import GenericContextBuilder
 from devflow.context.documents_v2 import validate_prepared_context
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
-from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, SourceVersion
+from devflow.context.ports import CapacityPolicy, ContextUnit, SourceVersion
 from devflow.runtime.ports.model import ModelBinding
 from tests.context.test_meter_v2 import exposure, frames, meter
 from tests.models.generic_fixtures import continue_generic, make_generic_provider, tool_response

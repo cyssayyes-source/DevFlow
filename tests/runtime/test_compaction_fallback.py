@@ -24,7 +24,7 @@ from devflow.agent.state.role_preparation import StoppedRolePreparation
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_compaction_replacement as support
 from tests.runtime import test_stopped_compaction as source_support

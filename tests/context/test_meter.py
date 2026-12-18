@@ -14,7 +14,7 @@ from contracts.validation import ContractError, loads
 from devflow.context.builder import ContextError, DeterministicContextBuilder, canonical_bytes, freeze_tool_exposure
 from devflow.context.meter import ByteEstimatePolicy, FrozenV2RequestMeter
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
-from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, SourceVersion, ToolExposureSnapshot
+from devflow.context.ports import CapacityPolicy, ContextUnit, SourceVersion, ToolExposureSnapshot
 from tests.context.test_builder import catalog, entry
 from tests.models.provider_fixtures import PROVIDERS, RESPONSES, continue_request, make_provider, wrapper
 from tests.models.streaming_fixtures import WireStream, chunks

@@ -21,7 +21,7 @@ from unittest.mock import patch
 import httpx
 
 from devflow.agent.decisions import DecisionBasis, DecisionSource
-from devflow.runtime.ports.context import SourceGuard
+from devflow.context.ports import SourceGuard
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.role_candidates import ToolCallMapping
 from devflow.runtime.scheduler import RunScheduler
@@ -43,7 +43,7 @@ from tests.runtime import test_role_candidates as role_tests
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.sources_v2 import GenericContextSourceService

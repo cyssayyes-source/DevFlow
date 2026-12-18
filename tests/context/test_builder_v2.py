@@ -14,7 +14,7 @@ from devflow.context.builder import ContextError, canonical_bytes, verify_source
 from devflow.context.builder_v2 import GenericContextBuilder, historical_result_unit
 from devflow.context.documents_v2 import validate_prepared_context
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
-from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, SourceVersion
+from devflow.context.ports import CapacityPolicy, ContextUnit, SourceVersion
 from devflow.context.historical import HistoricalRunResult
 from devflow.runtime.ports.model import ModelBinding
 from tests.context.test_meter_v2 import exposure, frames, meter

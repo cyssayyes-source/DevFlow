@@ -9,7 +9,7 @@ from devflow.context.meter import ByteEstimatePolicy
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.context import CapacityPolicy
+from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import CredentialBindingRejected, CredentialUnavailable, ProviderBinding, SecretValue
 from devflow.runtime.ports.model import ModelBinding
 from devflow.application.common.errors import StorageError
