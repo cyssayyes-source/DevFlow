@@ -36,6 +36,7 @@ from devflow.application.tool_execution.planning import persist_tool_plan
 from devflow.application.tool_execution.invocation import build_reserved_invocation, reservation_document
 from devflow.application.tool_execution.retirement import validate_retirement_facts
 from devflow.application.tool_execution.validation_calls import validate_settlement_retry
+from devflow.application.tool_execution.results import validate_native_observation, successful_observation_result
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
     validate_tool_call_material,
@@ -938,19 +939,24 @@ class ReadOnlyToolGateway:
                 return self._failure(request, "cancelled" if error.code == "TOOL_CANCELLED" else "failed", error.code, put=put)
             if cancelled:
                 return self._failure(request, "cancelled", "TOOL_CANCELLED", put=put)
-            if type(observation.data) is not dict:
-                raise ContractError("Successful native observation requires data")
-            native_schema = {"list_files": "ListFilesData", "read_file": "ReadFileData", "search_text": "SearchTextData"}
             if request["operation"] == "observe":
                 if self._observations is None:
                     raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
                 self._observations.validate_result(doc, observation)
             else:
-                validate("tools.schema.json", observation.data, native_schema[request["operation"]])
+                validate_native_observation(
+                    request["operation"],
+                    observation,
+                    output_validator=lambda value: validate(
+                        "tools.schema.json", value,
+                        {"list_files": "ListFilesData", "read_file": "ReadFileData", "search_text": "SearchTextData"}[request["operation"]],
+                    ),
+                    max_result_bytes=definition["limits"]["max_result_bytes"],
+                    max_artifact_bytes=definition["limits"]["max_artifact_bytes"],
+                )
             data = await asyncio.to_thread(put, canonical_bytes({"data": observation.data, "error_code": None}), "tool_data")
             evidence = await asyncio.to_thread(put, canonical_bytes(observation.evidence), "tool_evidence")
-            return {"kind": "completed", "call_id": call_id, "tool": request["tool"], "outcome": "succeeded",
-                    "data_ref": data, "evidence_ref": evidence, "error_code": None, "truncated": observation.truncated}
+            return successful_observation_result(call_id, request["tool"], observation, data, evidence)
 
         registry = ToolRegistry(self._metadata.read_artifact, self._metadata.availability)
         await asyncio.to_thread(registry.register, request["tool"])
