@@ -30,7 +30,8 @@ from devflow.application.common.credentials import SecretValue
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.models.generic_fixtures import tool_response
 from tests.runtime.support import NOW, RuntimeFixture
 
@@ -45,7 +46,7 @@ class DesktopAgentCompositionTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
         self.workspace = Path(directory.name)
         (self.workspace / "note.txt").write_bytes(b"before\n")
         self.observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
-        workspace = WorkspaceService(self.db, observe_root=self.observe).create(name="Combined", root=str(self.workspace))
+        workspace = workspace_registration_service(self.db, observe_root=self.observe).create(name="Combined", root=str(self.workspace))
         self.session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Combined")["id"]
         self.saver = await self.enterAsyncContext(open_checkpoint_store(self.root / "checkpoints.sqlite3"))
         self.probe = WindowsBackendProcessProbe()

@@ -37,7 +37,8 @@ from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.readonly import ReadOnlyTools
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.runtime.test_role_candidates import RoleCandidateChecks
 from tests.runtime import test_agent_sources as agent_source_support
 from tests.integration.test_input_application import application_graph
@@ -59,7 +60,7 @@ def native_fixture(case, provider):
     f.arguments = {"path": "hello.txt", "start_line": 1, "max_lines": 20}
     def observe(path):
         return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
-    workspace = WorkspaceService(f.db, observe_root=observe).create(name="actual", root=str(f.repo))
+    workspace = workspace_registration_service(f.db, observe_root=observe).create(name="actual", root=str(f.repo))
     session = ConversationService(f.db).create_session(workspace_id=workspace["id"], title="actual")
     f.native = NativeReadCatalog(f.db, f.store)
     installed = f.native.install(created_at=f.now.isoformat())

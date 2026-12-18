@@ -42,7 +42,8 @@ from devflow.runtime.runs import RunService
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.models.generic_fixtures import tool_response
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 
@@ -97,7 +98,7 @@ class ToolControlRuntimeTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestC
             tx.commit()
         def observe(path):
             return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
-        workspace = WorkspaceService(self.db, observe_root=observe).create(name="Candidate patch", root=str(self.repo))
+        workspace = workspace_registration_service(self.db, observe_root=observe).create(name="Candidate patch", root=str(self.repo))
         self.session_id = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Original approval")["id"]
         self.service = CandidateRunService(self.db, self.catalog_manager.metadata,
             observe_root=observe, patch_tools=(installed.tool,))

@@ -45,7 +45,8 @@ from devflow.runtime.text_patch_catalog import NativeTextPatchCatalog
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.text_write import TextWritePreflight
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.agent.test_human import compile_root
 
 
@@ -79,7 +80,7 @@ class TextWriteGatewayTests(unittest.IsolatedAsyncioTestCase):
                     evidence_ref=self.installed.snapshot["manifest_ref"], occurred_at=self.now.isoformat())
                 tx.commit()
         observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
-        workspace = WorkspaceService(self.db, observe_root=observe).create(name="Text workspace", root=str(self.repo))
+        workspace = workspace_registration_service(self.db, observe_root=observe).create(name="Text workspace", root=str(self.repo))
         session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Text writes")
         binding = ProviderBinding("text_writer", 1, "openai", "openai.responses.v1", "https://example.invalid/v1", "unused")
         SqliteProviderConfigurations(self.db).register(binding, expected_version=None)

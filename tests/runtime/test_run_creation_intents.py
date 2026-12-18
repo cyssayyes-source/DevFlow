@@ -21,7 +21,7 @@ from devflow.workspaces.models import FileIdentity
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_profiles import TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError
-from devflow.workspaces.service import WorkspaceRoot
+from devflow.workspaces.models import WorkspaceRoot
 from tests.runtime import test_profiled_runs
 
 

@@ -12,7 +12,8 @@ from contracts.validation import ContractError, validate
 from devflow.conversations.service import ConversationService
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.workspaces.models import FileIdentity, WorkspaceError
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 
 
 class WorkspaceRegistrationTests(unittest.TestCase):
@@ -23,7 +24,7 @@ class WorkspaceRegistrationTests(unittest.TestCase):
         self.database.initialize()
 
     def service(self, root="C:/project", file_id=1):
-        return WorkspaceService(self.database, observe_root=lambda _: WorkspaceRoot(root, FileIdentity(1, file_id)))
+        return workspace_registration_service(self.database, observe_root=lambda _: WorkspaceRoot(root, FileIdentity(1, file_id)))
 
     def test_registration_and_session_are_persistent_contract_values(self):
         workspace = self.service().create(name="Project", root="C:/project")
@@ -73,7 +74,7 @@ class WorkspaceRegistrationTests(unittest.TestCase):
                 return WorkspaceRoot(root, FileIdentity(1, index + 1))
 
             try:
-                WorkspaceService(self.database, observe_root=observe).create(name="Project", root=root)
+                workspace_registration_service(self.database, observe_root=observe).create(name="Project", root=root)
                 return "created"
             except WorkspaceError as error:
                 return error.code
@@ -85,7 +86,7 @@ class WorkspaceRegistrationTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             self.service().create(name="", root="C:/project")
         with self.assertRaises(WorkspaceError):
-            WorkspaceService(self.database, observe_root=lambda _: None).create(name="Project", root="C:/project")
+            workspace_registration_service(self.database, observe_root=lambda _: None).create(name="Project", root="C:/project")
         with self.assertRaises(WorkspaceError):
             ConversationService(self.database).create_session(workspace_id="missing", title="Repair")
         with self.database.snapshot() as connection:
@@ -104,7 +105,7 @@ class WorkspaceRegistrationTests(unittest.TestCase):
             adapter = WindowsWorkspace(root)
             return WorkspaceRoot(str(adapter.root), adapter.root_identity)
 
-        service = WorkspaceService(self.database, observe_root=observe)
+        service = workspace_registration_service(self.database, observe_root=observe)
         record = service.create(name="Project", root=str(project))
         self.assertEqual(record["canonical_root"], str(project))
         with self.assertRaises(WorkspaceError):

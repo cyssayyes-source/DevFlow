@@ -67,8 +67,8 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
         asyncio.get_running_loop().slow_callback_duration = 10
 
     def setUp(self):
-        from devflow.workspaces.service import WorkspaceService
-        original_create = WorkspaceService.create
+        from devflow.application.workspaces.registration import WorkspaceRegistrationService
+        original_create = WorkspaceRegistrationService.create
 
         def register_workspace(service, *, name, root):
             Path(root, "reports").mkdir()
@@ -97,7 +97,7 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
             self.frozen = policies.freeze_run(run_id)
             return schedule(scheduler, run_id)
 
-        with patch.object(WorkspaceService, "create", register_workspace), \
+        with patch.object(WorkspaceRegistrationService, "create", register_workspace), \
              patch.object(RunScheduler, "schedule", freeze_before_schedule):
             self.setup_process()
         self.validation_calls = ValidationToolCalls(WorkspaceValidationPolicyAdapter(self.policies), self.gateway)

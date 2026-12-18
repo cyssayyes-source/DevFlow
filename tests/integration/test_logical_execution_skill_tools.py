@@ -18,7 +18,8 @@ from devflow.runtime.runs import RunService
 from devflow.skills.loader import LocalSkillLoader
 from devflow.skills.registry import SkillSourceRegistry
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.integration import test_logical_execution_owner as logical
 from tests.models.generic_fixtures import tool_response
 from tests.runtime.support import RuntimeFixture
@@ -74,7 +75,7 @@ class LogicalSkillToolExecutionTests(RuntimeFixture, unittest.IsolatedAsyncioTes
         tools = self.installed.tools
         self.skill_tool = tools[self.skill_operation]
         observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
-        workspace = WorkspaceService(self.db, observe_root=observe).create(name="Skill tool workspace", root=str(self.repo))
+        workspace = workspace_registration_service(self.db, observe_root=observe).create(name="Skill tool workspace", root=str(self.repo))
         self.runs = RunService(self.db, self.catalog_manager.metadata, observe_root=observe,
             health=self.health, patch_tools=tuple(tools[name] for name in ("apply_patch", "write_file", "edit_file")),
             process_tools=(tools["execute_process"],))

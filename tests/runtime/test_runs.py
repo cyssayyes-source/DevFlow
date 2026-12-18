@@ -23,7 +23,7 @@ from devflow.application.common.errors import IdempotencyConflict
 from devflow.workspaces.models import FileIdentity
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.tools.validation import canonical_bytes, digest
-from devflow.workspaces.service import WorkspaceRoot
+from devflow.workspaces.models import WorkspaceRoot
 
 
 NOW = "2026-12-06T00:00:00Z"

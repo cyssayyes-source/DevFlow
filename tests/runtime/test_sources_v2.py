@@ -36,7 +36,7 @@ from devflow.workspaces.models import FileIdentity
 from devflow.runtime.runs import RunService
 from devflow.runtime.sources import ContextSourceService, EMPTY_EVIDENCE_DIGEST
 from devflow.runtime.sources_v2 import GenericContextSourceService
-from devflow.workspaces.service import WorkspaceRoot
+from devflow.workspaces.models import WorkspaceRoot
 from tests.models.provider_fixtures import Credentials, FixtureTransport, MemoryArtifacts, RESPONSES
 from tests.runtime.support import RuntimeFixture
 

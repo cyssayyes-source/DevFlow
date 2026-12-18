@@ -48,7 +48,8 @@ from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.directory_search import DirectorySearchTools
 from devflow.tools.native_types import NativeObservation
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 
 
 @unittest.skipUnless(os.name == "nt", "Actual Windows workspace and registered original backend")
@@ -83,7 +84,7 @@ class ObservationGatewayTests(unittest.IsolatedAsyncioTestCase):
                 status="enabled", evidence_ref=self.catalog.snapshot["manifest_ref"], occurred_at=self.now.isoformat())
             tx.commit()
         observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
-        workspace = WorkspaceService(self.db, observe_root=observe).create(name="Observed workspace", root=str(self.repo))
+        workspace = workspace_registration_service(self.db, observe_root=observe).create(name="Observed workspace", root=str(self.repo))
         session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Observation")
         binding = ProviderBinding("observer", 1, "openai", "openai.responses.v1", "https://example.invalid/v1", "unused")
         SqliteProviderConfigurations(self.db).register(binding, expected_version=None)

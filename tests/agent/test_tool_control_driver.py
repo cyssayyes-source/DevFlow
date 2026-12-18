@@ -26,7 +26,8 @@ from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CO
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.agent import test_tool_control_runtime as actual
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 
@@ -66,7 +67,7 @@ class ToolControlDriverTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCa
         self.repo = Path(directory.name)
         (self.repo / "note.txt").write_bytes(b"original\n")
         observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
-        workspace = WorkspaceService(self.db, observe_root=observe).create(name="Profiled patch", root=str(self.repo))
+        workspace = workspace_registration_service(self.db, observe_root=observe).create(name="Profiled patch", root=str(self.repo))
         self.session_id = ConversationService(self.db).create_session(
             workspace_id=workspace["id"], title="Retained original approval")["id"]
         self.service = RunService(self.db, self.catalog_manager.metadata,

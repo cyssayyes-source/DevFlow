@@ -23,7 +23,8 @@ from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.capture import RuntimeCapture
 from devflow.tools.readonly import ReadOnlyTools
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.integration import test_execution_owner as owner_fixture
 
 
@@ -178,7 +179,7 @@ class ExecutionShutdownTests(unittest.IsolatedAsyncioTestCase):
         repo = Path(temporary.name)
         (repo / "note.txt").write_text("not executed", encoding="utf-8")
         observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
-        workspace = WorkspaceService(f.db, observe_root=observe).create(name="external", root=str(repo))
+        workspace = workspace_registration_service(f.db, observe_root=observe).create(name="external", root=str(repo))
         session = ConversationService(f.db).create_session(workspace_id=workspace["id"], title="Planned")["id"]
         f.run = f.create_run(f.profiled, "planned-exit", session)
         owner = self.partial_owner()

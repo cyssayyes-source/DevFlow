@@ -19,7 +19,8 @@ from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.application.common.errors import QueryError
 from tests.support.workbench_queries import reopened_workbench_queries, workbench_queries
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.runtime.support import NOW, RuntimeFixture
 
 
@@ -35,7 +36,7 @@ class WorkbenchQueryTests(unittest.TestCase):
         self.conversations = ConversationService(self.db, health=self.health)
 
     def workspace(self, index):
-        service = WorkspaceService(self.db, health=self.health, observe_root=lambda _: WorkspaceRoot(
+        service = workspace_registration_service(self.db, health=self.health, observe_root=lambda _: WorkspaceRoot(
             f"C:/project{index}", FileIdentity(1, index)))
         return service.create(name=f"Project {index}", root=f"C:/project{index}")
 
@@ -114,7 +115,7 @@ class WorkbenchQueryTests(unittest.TestCase):
 
     def test_lifecycle_and_health_gate_reject_before_workspace_observation(self):
         observed = []
-        service = WorkspaceService(self.db, health=self.health, observe_root=lambda path: observed.append(path))
+        service = workspace_registration_service(self.db, health=self.health, observe_root=lambda path: observed.append(path))
         with self.health.lifecycle.hold_ingress():
             with self.assertRaisesRegex(AdmissionDenied, "LIFECYCLE_INGRESS_CLOSED"):
                 service.create(name="Project", root="C:/project")
@@ -137,7 +138,7 @@ class WorkbenchQueryTests(unittest.TestCase):
             self.health.hold("test-maintenance")
             return WorkspaceRoot(path, FileIdentity(1, 1))
 
-        service = WorkspaceService(self.db, health=self.health, observe_root=observe)
+        service = workspace_registration_service(self.db, health=self.health, observe_root=observe)
         with self.assertRaisesRegex(AdmissionDenied, "ADMISSION_CLOSED"):
             service.create(name="Project", root="C:/project")
         self.assertEqual(self.queries.workspaces()["items"], [])

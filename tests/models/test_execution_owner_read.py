@@ -22,7 +22,8 @@ from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.run_profiles import FrozenRunProfile
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.integration import test_execution_owner as owner_fixture
 from tests.models.test_owned_graph_stop import CountedTransport
 from tests.runtime.support import RuntimeFixture
@@ -49,7 +50,7 @@ class ExecutionReadContract(RuntimeFixture):
         original = self.run
         self.repo = Path(workspace.name)
         observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
-        registered = WorkspaceService(self.db, observe_root=observe).create(name="native read", root=str(self.repo))
+        registered = workspace_registration_service(self.db, observe_root=observe).create(name="native read", root=str(self.repo))
         self.session = ConversationService(self.db).create_session(
             workspace_id=registered["id"], title="Production native read")["id"]
         self.fixture_contents = b"first\nverified second\n"

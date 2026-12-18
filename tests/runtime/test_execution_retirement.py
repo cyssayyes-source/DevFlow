@@ -15,7 +15,8 @@ from devflow.application.common.credentials import ProviderBinding
 from devflow.application.tool_execution.ports import ExecutionError
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.readonly import ReadOnlyTools
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.integration.test_patch_gateway import PatchFixture
 from tests.integration.test_process_gateway import ProcessFixture
 from tests.integration.test_readonly_gateway import GatewayFixture
@@ -285,7 +286,7 @@ class ToolRetirementTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
         second_repo = self.repo.parent / "second"
         second_repo.mkdir()
         (second_repo / "hello.txt").write_bytes(b"another workspace\n")
-        workspace = WorkspaceService(self.db, observe_root=lambda path: WorkspaceRoot(
+        workspace = workspace_registration_service(self.db, observe_root=lambda path: WorkspaceRoot(
             str(second_repo), WindowsWorkspace(path).root_identity)).create(name="second", root=str(second_repo))
         session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="second")
         config = self.runs.configuration(self.run["id"])

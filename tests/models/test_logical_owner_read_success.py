@@ -28,7 +28,8 @@ from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL
 from devflow.application.models.ports import ModelBinding
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.integration import test_logical_execution_owner as support
 from tests.models import test_execution_owner_read as native
 from tests.models.generic_fixtures import tool_response
@@ -54,7 +55,7 @@ class DeepSeekLogicalReadSuccessTests(unittest.IsolatedAsyncioTestCase):
             # Tool execution excludes the control data directory and descendants.
             f.repo = Path(workspace.name)
             observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
-            registered = WorkspaceService(f.db, observe_root=observe).create(name="Logical read", root=str(f.repo))
+            registered = workspace_registration_service(f.db, observe_root=observe).create(name="Logical read", root=str(f.repo))
             f.session = ConversationService(f.db).create_session(
                 workspace_id=registered["id"], title="Logical read success")["id"]
             f.legacy_profile = profile

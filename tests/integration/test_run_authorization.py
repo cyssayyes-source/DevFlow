@@ -20,7 +20,7 @@ from devflow.runtime.run_profiles import TrustedRunProfiles
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.executor import ToolExecutor
 from devflow.tools.readonly import ReadOnlyTools
-from devflow.workspaces.service import WorkspaceService
+from tests.support.workspace_registration import workspace_registration_service
 from tests.integration import test_execution_owner
 
 
@@ -37,7 +37,7 @@ class AuthorizationExecutionTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(external.cleanup)
         self.repo = Path(external.name)
         (self.repo / "note.txt").write_text("original native bytes", encoding="utf-8")
-        workspace = WorkspaceService(f.db, observe_root=f.runs._observe_root).create(name="external", root=str(self.repo))
+        workspace = workspace_registration_service(f.db, observe_root=f.runs._observe_root).create(name="external", root=str(self.repo))
         session = ConversationService(f.db).create_session(workspace_id=workspace["id"], title="Confirmed")["id"]
         config = f.runs.configuration(f.run["id"])
         request = {"text": "Explain the original requirement", "execution_mode": "controlled_local",

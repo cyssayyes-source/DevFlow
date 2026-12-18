@@ -30,7 +30,7 @@ from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.models.ports import ModelBinding
 from devflow.runtime.runs import RunService
-from devflow.workspaces.service import WorkspaceRoot
+from devflow.workspaces.models import WorkspaceRoot
 from tests.context import test_compaction_exchange as exchange_support
 from tests.context import test_compaction_replacement_composition as replay_support
 from tests.models.generic_fixtures import tool_response

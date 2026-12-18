@@ -36,7 +36,8 @@ from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.runtime import test_agent_runtime as agent_fixture
 from tests.runtime.support import RuntimeFixture
 
@@ -89,7 +90,7 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.repo.mkdir()
         def observe(value):
             return WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
-        workspace = WorkspaceService(self.db, observe_root=observe).create(name="owner workspace", root=str(self.repo))
+        workspace = workspace_registration_service(self.db, observe_root=observe).create(name="owner workspace", root=str(self.repo))
         self.session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Owner Run")["id"]
         self.runs = RunService(self.db, self.catalog_manager.metadata, observe_root=observe, health=self.health)
         self.profile = {"provider_id": "openai", "model_id": "offline", "api_profile": "openai.responses.v1",

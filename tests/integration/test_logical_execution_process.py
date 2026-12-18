@@ -25,7 +25,8 @@ from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.tools import NativeReadBinding
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from tests.integration import test_logical_execution_owner as logical
 from tests.integration import test_logical_execution_patch as patch_consumer
 from tests.models.generic_fixtures import tool_response
@@ -59,7 +60,7 @@ class LogicalExecutionProcessTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
                 status="enabled", evidence_ref=self.catalog["manifest_ref"], occurred_at=self.now.isoformat())
             tx.commit()
         self.observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
-        workspace = WorkspaceService(self.db, observe_root=self.observe).create(name="Process", root=str(self.repo))
+        workspace = workspace_registration_service(self.db, observe_root=self.observe).create(name="Process", root=str(self.repo))
         session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Original process")
         self.runs = RunService(self.db, self.catalog_manager.metadata, observe_root=self.observe,
             health=self.health, process_tools=(installed.tool,))

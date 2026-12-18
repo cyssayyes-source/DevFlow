@@ -25,7 +25,8 @@ from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.readonly import ReadOnlyTools
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from tests.support.workspace_registration import workspace_registration_service
 from devflow.conversations.service import ConversationService
 
 
@@ -62,7 +63,7 @@ class GatewayFixture:
         def observe(path):
             return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
 
-        workspace = WorkspaceService(self.db, observe_root=observe).create(name="workspace", root=str(self.repo))
+        workspace = workspace_registration_service(self.db, observe_root=observe).create(name="workspace", root=str(self.repo))
         session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="session")
         binding = ProviderBinding("provider", 1, "openai", "openai.responses.v1", "https://example.invalid/v1", "credential")
         SqliteProviderConfigurations(self.db).register(binding, expected_version=None)

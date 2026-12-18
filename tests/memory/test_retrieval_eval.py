@@ -425,7 +425,7 @@ class RetrievalEvaluation(CandidateRunFixture, RuntimeFixture, unittest.TestCase
         from devflow.runtime.agent_sources import _PREFIX
         from devflow.runtime.role_candidates import RoleCandidateService
         from devflow.runtime.runs import RunService
-        from devflow.workspaces.service import WorkspaceRoot
+        from devflow.workspaces.models import WorkspaceRoot
 
         scope = MemoryScope("workspace", "eval_one")
         access = MemoryAccess(workspace_ids=frozenset({scope.id}))

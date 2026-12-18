@@ -55,7 +55,9 @@ from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.application.workspaces.registration import WorkspaceRegistrationService
+from devflow.infrastructure.sqlite.repositories.workspace_registration import SqliteWorkspaceRegistrationStore
+from devflow.workspaces.models import WorkspaceRoot
 from tests.models.live_probe import read_probe_secret
 
 
@@ -96,7 +98,10 @@ class ProbeRuntime:
         self.credentials_resolver = PersistentCredentialResolver(configurations, secret_reader=lambda _: self._secret)
         def observe(path):
             return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
-        workspace = WorkspaceService(self.db, observe_root=observe).create(name="Runtime probe", root=str(self.workspace))
+        workspaces = WorkspaceRegistrationService(
+            SqliteWorkspaceRegistrationStore(self.db), observe_root=observe,
+        )
+        workspace = workspaces.create(name="Runtime probe", root=str(self.workspace))
         session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Read marker")
         service = RunService(self.db, native.metadata, observe_root=observe)
         creation = {"text": (

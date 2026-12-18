@@ -15,20 +15,20 @@ from devflow.api.server import DesktopHttpServer
 from devflow.api.workbench import WorkbenchApi
 from devflow.conversations.service import ConversationService
 from tests.support.workbench_queries import workbench_queries
-from devflow.workspaces.service import WorkspaceService
+from tests.support.workspace_registration import workspace_registration_service
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import SqliteUnitOfWork
 from devflow.runtime.health import HealthGate
 from devflow.application.common.errors import AdmissionDenied
 from devflow.workspaces.models import FileIdentity
-from devflow.workspaces.service import WorkspaceRoot
+from devflow.workspaces.models import WorkspaceRoot
 from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, Runtime, startup
 
 
 class WorkbenchHttpTests(unittest.IsolatedAsyncioTestCase):
     def compose_api(self, database, observe):
         return WorkbenchApi(
-            workspaces=WorkspaceService(database, observe_root=observe, health=self.health),
+            workspaces=workspace_registration_service(database, observe_root=observe, health=self.health),
             conversations=ConversationService(database, health=self.health),
             queries=workbench_queries(database, health=self.health),
         )

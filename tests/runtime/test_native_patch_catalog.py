@@ -59,7 +59,7 @@ class PatchCatalogTests(PatchFixture, unittest.TestCase):
         create_request = {"text": request["content"], "execution_mode": "controlled_local",
                           "model": config["model"], "budget": config["budget"]}
         from devflow.application.common.credentials import ProviderBinding
-        from devflow.workspaces.service import WorkspaceRoot
+        from devflow.workspaces.models import WorkspaceRoot
         from devflow.infrastructure.workspace.windows import WindowsWorkspace
         observe = lambda path: WorkspaceRoot(path, WindowsWorkspace(path).root_identity)
         for allowed in ((), (self.installed.tool,)):

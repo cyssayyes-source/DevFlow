@@ -45,7 +45,7 @@ from devflow.runtime.runs import RunService
 from devflow.runtime.sources import EMPTY_EVIDENCE_DIGEST
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.tools.readonly import ReadOnlyTools
-from devflow.workspaces.service import WorkspaceRoot
+from devflow.workspaces.models import WorkspaceRoot
 from tests.models.generic_fixtures import tool_response
 from tests.models.streaming_fixtures import WireStream, event
 from tests.agent.test_workflows import compile_workflow_root
