@@ -343,6 +343,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
             from devflow.infrastructure.workspace.windows import WindowsWorkspace
             from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
+            from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
             from devflow.runtime.desktop_execution import compose_desktop_execution
             from devflow.runtime.models import ModelProtocol
             logical_execution = execution_options.model_protocol == ModelProtocol.ATTEMPT_V1
@@ -373,6 +374,8 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             with database.read_session():
                 execution = compose_desktop_execution(execution_options, database=database, health=health,
                     lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
+                    configurations=(profile_registry.configurations if profile_registry is not None
+                                    else SqliteProviderConfigurations(database)),
                     protection=protection, skill_sources=skill_registry,
                     backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier),
                     instance_id=lifecycle._instance_id, profile_registry=profile_registry,

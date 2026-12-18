@@ -41,8 +41,8 @@ def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: D
         index.select_build_tool(installed.tools["build_index"])
     registry = DesktopProfileRegistry(database, health, lease, installed, manager.metadata,
         logical=True, compaction=compaction)
-    with registry._source(), database.read_session():
-        registry._ready()
+    with registry.source(), database.read_session():
+        registry.require_ready()
         states = tuple(manager.metadata.availability(tool) for tool in installed.tools.values())
         if any(state["status"] != "enabled" and (state["status"], state["revision"]) != ("disabled", 1)
                 for state in states):
@@ -63,7 +63,7 @@ def prepare_desktop_agent(database: SqliteDatabase, health: HealthGate, lease: D
             # initial set in one transaction after verifying every state above.
             with database.transaction() as tx:
                 lease.require_held()
-                registry._ready()
+                registry.require_ready()
                 for state in initial:
                     manager.metadata.set_availability(tx, state["tool"], expected_revision=1,
                         status="enabled", evidence_ref=reference, occurred_at=now)

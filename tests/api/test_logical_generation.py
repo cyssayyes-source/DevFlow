@@ -11,6 +11,7 @@ from unittest.mock import patch
 from contracts import desktop_generation_v2 as codec
 from contracts import desktop_generation_v3 as automatic
 from contracts.desktop_v1 import desktop_to_json
+from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.api.desktop import DesktopSession, DrainFacts
 from devflow.api.generation import CAPABILITY, LOGICAL_CAPABILITY, GenerationApi
 from devflow.api.server import DesktopHttpServer
@@ -47,7 +48,8 @@ class LogicalGenerationHttpTests(unittest.IsolatedAsyncioTestCase):
         f.hold_close = True
         session = conversation_service(f.db).create_session(workspace_id=f.run["workspace_id"], title="Logical send")
         self.intents = RunCreationIntentService(f.runs, TrustedRunProfiles((f.profiled,)), f.backend)
-        self.credentials = RunCredentialStore(f.scheduler, self.intents)
+        self.credentials = RunCredentialStore(f.scheduler, self.intents,
+            configurations=SqliteProviderConfigurations(f.scheduler.database))
         self.owner = f.build(secret_reader=None, credential_store=self.credentials)
         self.shutdown = ExecutionShutdown(self.owner)
 
@@ -247,7 +249,8 @@ class LogicalGenerationHttpTests(unittest.IsolatedAsyncioTestCase):
         replacement = GenerationService(self.owner, self.intents, self.shutdown,
             instance_id="new_connection", contract_version=codec.CONTRACT_VERSION)
         self.assertEqual(replacement.resolve(ref)["run"], receipt)
-        lost_memory = RunCredentialStore(self.f.scheduler, self.intents)
+        lost_memory = RunCredentialStore(self.f.scheduler, self.intents,
+            configurations=SqliteProviderConfigurations(self.f.scheduler.database))
         self.assertEqual(lost_memory.state(receipt["id"]), "unavailable")
         with self.assertRaisesRegex(AdmissionDenied, "RUN_CREDENTIAL_UNAVAILABLE"):
             lost_memory.require_available(receipt["id"])

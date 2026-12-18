@@ -51,12 +51,14 @@ class RunCredentialStore:
     Python/HTTP/SDK string copies are not claimed to be physically zeroed.
     """
 
-    def __init__(self, scheduler: RunScheduler, intents: RunCreationIntentService) -> None:
-        if (scheduler.owner is not intents.owner or scheduler.database is not intents.database
+    def __init__(self, scheduler: RunScheduler, intents: RunCreationIntentService, *,
+                 configurations: SqliteProviderConfigurations) -> None:
+        if (not configurations.uses_database(scheduler.database)
+                or scheduler.owner is not intents.owner or scheduler.database is not intents.database
                 or scheduler.health is not intents.runs.health):
             raise ValueError("Run credentials require the original registered owner")
         self.scheduler, self.intents = scheduler, intents
-        self._configurations = SqliteProviderConfigurations(scheduler.database)
+        self._configurations = configurations
         self._token = "credentials_" + uuid4().hex
         self._lock = RLock()
         self._entries: dict[str, _Entry] = {}

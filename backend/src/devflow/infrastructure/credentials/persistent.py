@@ -48,6 +48,9 @@ class SqliteProviderConfigurations:
     def __init__(self, database: SqliteDatabase) -> None:
         self._database = database
 
+    def uses_database(self, database: SqliteDatabase) -> bool:
+        return self._database is database
+
     def register(self, binding: ProviderBinding, *, expected_version: int | None) -> None:
         _validate_registration(binding, expected_version)
         with self._database.transaction() as tx:

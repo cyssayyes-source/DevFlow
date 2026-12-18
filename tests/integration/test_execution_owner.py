@@ -13,6 +13,7 @@ import httpx
 
 from contracts.validation import loads
 from tests.support.skills import skill_registry
+from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.context.meter import ByteEstimatePolicy
 from tests.support.conversations import conversation_service
@@ -144,7 +145,8 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         return transport
 
     def construct(self, **kwargs):
-        options = {"skill_sources": skill_registry(self.db), "bindings": self.bindings, "secret_reader": self.secret,
+        options = {"configurations": SqliteProviderConfigurations(self.db),
+                   "skill_sources": skill_registry(self.db), "bindings": self.bindings, "secret_reader": self.secret,
             "projection_policy": ApprovalRedactionPolicy("execution_owner_test_v1", 1),
             "http_transport_factory": self.transport, "poll_interval": 0.05, "drain_timeout": 0.05}
         options.update(kwargs)
@@ -238,10 +240,13 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
     async def test_composition_rejects_other_store_and_unregistered_or_missing_original_owner(self):
         before = self.durable()
         other = await self.enterAsyncContext(open_checkpoint_store(self.root / "unrelated.sqlite3"))
-        options = {"skill_sources": skill_registry(self.db), "bindings": self.bindings, "secret_reader": self.secret,
+        options = {"configurations": SqliteProviderConfigurations(self.db),
+                   "skill_sources": skill_registry(self.db), "bindings": self.bindings, "secret_reader": self.secret,
             "projection_policy": ApprovalRedactionPolicy("execution_owner_test_v1", 1)}
         with self.assertRaisesRegex(ValueError, "original stores"):
             AgentExecutionOwner(self.scheduler, self.runs, self.store, other, **options)
+        with self.assertRaisesRegex(ValueError, "original stores"):
+            self.construct(configurations=SqliteProviderConfigurations(SqliteDatabase(self.db.path)))
         with self.assertRaisesRegex(ValueError, "Skill sources"):
             self.construct(skill_sources=skill_registry(SqliteDatabase(self.db.path)))
         foreign_runs = RunService(SqliteDatabase(self.db.path), self.catalog_manager.metadata,

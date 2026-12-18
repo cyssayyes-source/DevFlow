@@ -87,7 +87,7 @@ class DesktopProfileRegistry:
         return type(self.catalog) is InstalledAgentCatalog
 
     @contextmanager
-    def _source(self) -> Iterator[None]:
+    def source(self) -> Iterator[None]:
         try:
             self.lease.require_held()
             yield
@@ -98,13 +98,7 @@ class DesktopProfileRegistry:
                 self.health.storage_fault("DESKTOP_PROFILE_STORAGE_FAILED")
             raise
 
-    @contextmanager
-    def source(self) -> Iterator[None]:
-        """Guard a profile API operation with the original storage domain."""
-        with self._source():
-            yield
-
-    def _ready(self) -> None:
+    def require_ready(self) -> None:
         self.lease.require_held()
         state = self.health.snapshot()
         if state.status != "healthy" or state.maintenance_reasons:
@@ -249,12 +243,12 @@ class DesktopProfileRegistry:
             raise TypeError("An exact desktop proposal is required")
         _id(idempotency_key)
         request = asdict(proposal)
-        with self._source(), self.health.lifecycle.operation():
+        with self.source(), self.health.lifecycle.operation():
             with self.database.snapshot() as reader:
                 prior = self._receipt(reader, "register", idempotency_key, request)
                 if prior is not None:
                     return prior
-            self._ready()
+            self.require_ready()
             self._catalog()
             binding = proposal.binding()
             profile = self._profile(proposal)
@@ -262,7 +256,7 @@ class DesktopProfileRegistry:
                 prior = self._receipt(tx, "register", idempotency_key, request)
                 if prior is not None:
                     return prior
-                self._ready()
+                self.require_ready()
                 head = self._head(tx, proposal.config_id)
                 if head is not None:
                     if self._record(tx, proposal.config_id, head["config_version"]) is None:
@@ -283,7 +277,7 @@ class DesktopProfileRegistry:
                 result = ProfileMutationReceipt("register", idempotency_key, binding.config_id,
                                                 binding.config_version, profile.sha256, now)
                 tx.store_receipt("desktop_profile:register", idempotency_key, request, 201, asdict(result), now)
-                self._ready()
+                self.require_ready()
                 tx.commit()
                 return result
 
@@ -292,11 +286,11 @@ class DesktopProfileRegistry:
         _id(idempotency_key)
         _version(expected_version)
         request = {"config_id": config_id, "expected_version": expected_version}
-        with self._source(), self.health.lifecycle.operation(), self.database.transaction() as tx:
+        with self.source(), self.health.lifecycle.operation(), self.database.transaction() as tx:
             prior = self._receipt(tx, "revoke", idempotency_key, request)
             if prior is not None:
                 return prior
-            self._ready()
+            self.require_ready()
             head = self._head(tx, config_id)
             if head is None or head["config_version"] != expected_version:
                 raise AdmissionDenied("DESKTOP_PROFILE_VERSION_CONFLICT")
@@ -314,7 +308,7 @@ class DesktopProfileRegistry:
             result = ProfileMutationReceipt("revoke", idempotency_key, config_id, expected_version,
                                             record.profile.sha256, now)
             tx.store_receipt("desktop_profile:revoke", idempotency_key, request, 200, asdict(result), now)
-            self._ready()
+            self.require_ready()
             tx.commit()
             return result
 
@@ -322,7 +316,7 @@ class DesktopProfileRegistry:
         if type(proposal) is not DesktopProfileProposal:
             raise TypeError("An exact desktop proposal is required")
         _id(idempotency_key)
-        with self._source(), self.database.snapshot() as reader:
+        with self.source(), self.database.snapshot() as reader:
             return self._receipt(reader, "register", idempotency_key, asdict(proposal))
 
     def resolve_revoke(self, config_id: str, *, expected_version: int,
@@ -330,7 +324,7 @@ class DesktopProfileRegistry:
         _id(config_id)
         _id(idempotency_key)
         _version(expected_version)
-        with self._source(), self.database.snapshot() as reader:
+        with self.source(), self.database.snapshot() as reader:
             return self._receipt(reader, "revoke", idempotency_key,
                                  {"config_id": config_id, "expected_version": expected_version})
 
@@ -338,7 +332,7 @@ class DesktopProfileRegistry:
         _id(config_id)
         if version is not None:
             _version(version)
-        with self._source(), self.database.snapshot() as reader:
+        with self.source(), self.database.snapshot() as reader:
             head = self._head(reader, config_id)
             selected = version if version is not None else None if head is None else head["config_version"]
             record = None if selected is None else self._record(reader, config_id, selected)
@@ -358,7 +352,7 @@ class DesktopProfileRegistry:
             raise ValueError("A configuration ID or empty initial position is required")
         if after:
             _id(after)
-        with self._source(), self.database.snapshot() as reader:
+        with self.source(), self.database.snapshot() as reader:
             rows = profile_repository.page_current(reader, after, limit)
             result = []
             for row in rows:
@@ -374,7 +368,7 @@ class DesktopProfileRegistry:
         self._limit(limit)
         if type(after_version) is not int or not 0 <= after_version <= _MAX_VERSION:
             raise ValueError("Invalid history position")
-        with self._source(), self.database.snapshot() as reader:
+        with self.source(), self.database.snapshot() as reader:
             rows = profile_repository.history(reader, config_id, after_version, limit)
             result = []
             for row in rows:
@@ -386,8 +380,8 @@ class DesktopProfileRegistry:
 
     def snapshot(self) -> TrustedRunProfiles:
         """Load current exact presets; no activation, credential lookup or grant."""
-        with self._source():
-            self._ready()
+        with self.source():
+            self.require_ready()
             self._catalog()
             with self.database.snapshot() as reader:
                 profiles: list[FrozenRunProfile] = []
@@ -429,5 +423,5 @@ class DesktopProfileRegistry:
                                 continue
                         raise AdmissionDenied("DESKTOP_PROFILE_PRESET_CHANGED")
                     profiles.append(record.profile)
-                self._ready()
+                self.require_ready()
                 return TrustedRunProfiles(tuple(profiles))

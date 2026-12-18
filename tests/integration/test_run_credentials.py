@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from tests.support.conversations import conversation_service
+from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import SecretValue
@@ -35,7 +36,8 @@ class RunCredentialExecutionTests(unittest.IsolatedAsyncioTestCase):
                                            confirmation_scope="original_document")
         f.run = self.intents.confirm(self.intent.id, digest=self.intent.sha256,
             confirmation_scope="original_document", confirmation_id="original_confirmation")
-        self.credentials = RunCredentialStore(f.scheduler, self.intents)
+        self.credentials = RunCredentialStore(f.scheduler, self.intents,
+            configurations=SqliteProviderConfigurations(f.scheduler.database))
         self.owner = f.build(secret_reader=None, credential_store=self.credentials)
 
     def install(self):

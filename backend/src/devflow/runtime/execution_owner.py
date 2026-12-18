@@ -48,11 +48,14 @@ from devflow.runtime.patches import NativePatchBinding, PatchJournal
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRecord, ArtifactRegistrar
 from devflow.application.common.credentials import ProviderBinding
-from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
+from devflow.application.runs.execution_profiles import (
+    GRAPH_VERSION as GRAPH_VERSION, STATE_SCHEMA_VERSION as STATE_SCHEMA_VERSION, require_execution_profile,
+)
+from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.application.tool_execution.ports import ExecutionError
 from devflow.agent.state.ports import GraphIdentity, GraphPort
-from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION
 from devflow.application.models.ports import ModelBinding, ModelProvider
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.integrations.telemetry.ports_product import RunTelemetryObserver
@@ -77,8 +80,6 @@ if TYPE_CHECKING:
     from devflow.runtime.compaction_owner import CompactionModelRouter, CompactionOwnerServices
 
 
-GRAPH_VERSION = "devflow-run-graph-v1"
-STATE_SCHEMA_VERSION = 3
 _TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 _ControlResult = TypeVar("_ControlResult")
 
@@ -109,6 +110,7 @@ class AgentExecutionOwner:
                  observation_bindings: tuple[ObservationBinding, ...] = (),
                  index_runtime: LocalIndexRuntime | None = None,
                  index_build_tool: ToolRef | None = None,
+                 configurations: SqliteProviderConfigurations,
                  secret_reader: Callable[[str], str] | None = None,
                  credential_store: RunCredentialStore | None = None,
                  http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
@@ -128,7 +130,8 @@ class AgentExecutionOwner:
         if credential_store is not None and (type(credential_store) is not RunCredentialStore
                 or credential_store.scheduler is not scheduler or credential_store.intents.runs is not runs):
             raise ValueError("Credentials require the original Run and execution services")
-        if (scheduler.owner is None or scheduler.owner.checkpoints is not saver
+        if (not configurations.uses_database(scheduler.database)
+                or scheduler.owner is None or scheduler.owner.checkpoints is not saver
                 or scheduler.activity is not None or runs.database is not scheduler.database
                 or runs.health is not scheduler.health or runs.metadata.database is not scheduler.database
                 or store.registry.database is not scheduler.database
@@ -198,7 +201,7 @@ class AgentExecutionOwner:
             except (StorageError, sqlite3.DatabaseError, ArtifactError):
                 self.report_storage_fault()
                 raise
-            self.configurations = SqliteProviderConfigurations(scheduler.database)
+            self.configurations = configurations
             self.resolver = (None if secret_reader is None else
                 PersistentCredentialResolver(self.configurations, secret_reader=secret_reader))
             metadata = runs.metadata
@@ -309,20 +312,12 @@ class AgentExecutionOwner:
         self._require_original()
 
     def _profile(self, run_id: str) -> dict[str, Any]:
-        profile = self.runs.runtime_profile(run_id)
-        profile.require_current_instructions()
-        value = profile.document()
-        logical = self.models.protocol == ModelProtocol.ATTEMPT_V1
-        versions = ({(2, LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
-                     (3, FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)} if logical else
-                    {(1, GRAPH_VERSION, STATE_SCHEMA_VERSION), (1, CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
-        if ((value["version"], value["graph_version"], value["state_schema_version"]) not in versions
-                or not set(value["capabilities"]) <= self._capabilities):
-            raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
-        try:
-            self.configurations.require_current(ProviderBinding(**value["provider_binding"]))
-        except (ValueError, TypeError, KeyError) as error:
-            raise StorageError("EXECUTION_CONFIGURATION_CORRUPT") from error
+        value = require_execution_profile(
+            self.runs.runtime_profile(run_id),
+            logical=self.models.protocol == ModelProtocol.ATTEMPT_V1,
+            capabilities=self._capabilities,
+            require_current=self.configurations.require_current,
+        )
         registry = ToolRegistry(self.runs.metadata.read_artifact, self.runs.metadata.availability)
         tools = tuple(entry["tool"] for entry in value["actor_tools"])
         if tools:

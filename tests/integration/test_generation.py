@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from contracts.desktop_v1 import desktop_to_json
 from contracts.validation import loads
+from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.api.desktop import DesktopSession, DrainFacts
 from devflow.api.generation import CAPABILITY
 from tests.support.conversations import conversation_service
@@ -36,7 +37,8 @@ class GenerationFixture:
         session = conversation_service(f.db).create_session(workspace_id=f.run["workspace_id"], title="Native generation")
         config = f.runs.configuration(f.run["id"])
         self.intents = RunCreationIntentService(f.runs, TrustedRunProfiles((f.profiled,)), f.backend)
-        self.credentials = RunCredentialStore(f.scheduler, self.intents)
+        self.credentials = RunCredentialStore(f.scheduler, self.intents,
+            configurations=SqliteProviderConfigurations(f.scheduler.database))
         self.owner = f.build(secret_reader=None, credential_store=self.credentials)
         self.shutdown = ExecutionShutdown(self.owner)
 

@@ -34,7 +34,7 @@ def prepare_desktop_readonly(database: SqliteDatabase, health: HealthGate, lease
     with database.read_session():
         installed = manager.install(created_at=now)
     registry = DesktopProfileRegistry(database, health, lease, installed, manager.metadata, logical=logical)
-    with registry._source(), database.read_session():
+    with registry.source(), database.read_session():
         states = tuple(manager.metadata.availability(tool) for tool in installed.tools.values())
         if any(state["status"] != "enabled" and (state["status"], state["revision"]) != ("disabled", 1)
                 for state in states):

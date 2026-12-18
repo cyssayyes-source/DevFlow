@@ -5,6 +5,7 @@ import os
 import unittest
 from unittest.mock import patch
 
+from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
@@ -29,7 +30,8 @@ class RunCredentialTests(unittest.IsolatedAsyncioTestCase):
         await self.f.asyncSetUp()
         self.scheduler = RunScheduler(self.f.f.db, self.f.health, self.f.lease,
             worker_id=self.f.owner.worker_id, owner=self.f.owner)
-        self.store = RunCredentialStore(self.scheduler, self.f.intents)
+        self.store = RunCredentialStore(self.scheduler, self.f.intents,
+            configurations=SqliteProviderConfigurations(self.scheduler.database))
         self.intent = self.f.prepare()
         self.marker = "only-in-memory-marker-91b73"
         self.secret = SecretValue(self.marker)
@@ -72,7 +74,8 @@ class RunCredentialTests(unittest.IsolatedAsyncioTestCase):
         before = self.facts()
         with self.assertRaisesRegex(AdmissionDenied, "RUN_CREDENTIAL_ALREADY_INSTALLED"):
             self.install(secret=SecretValue("replacement"))
-        rebuilt = RunCredentialStore(self.scheduler, self.f.intents)
+        rebuilt = RunCredentialStore(self.scheduler, self.f.intents,
+            configurations=SqliteProviderConfigurations(self.scheduler.database))
         self.assertEqual(rebuilt.state(run["id"]), "unavailable")
         with self.assertRaisesRegex(AdmissionDenied, "RUN_CREDENTIAL_ALREADY_INSTALLED"):
             self.install(rebuilt)

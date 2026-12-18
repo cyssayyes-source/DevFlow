@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
 from uuid import uuid4
 
 import httpx
@@ -21,7 +20,7 @@ from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.application.skills.ports import SkillCatalogSource
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_profiles import DesktopProfileRegistry
-from devflow.runtime.execution_owner import AgentExecutionOwner, GRAPH_VERSION, STATE_SCHEMA_VERSION
+from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.health import HealthGate
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
@@ -35,11 +34,7 @@ from devflow.runtime.processes import NativeProcessBinding
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.tool_execution.backend_process import BackendProcessProbe
-from devflow.application.common.credentials import ProviderBinding
-from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
-from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
-from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
-from devflow.application.common.errors import StorageError
+from devflow.application.runs.execution_profiles import require_execution_profile
 from devflow.integrations.telemetry.ports_product import RunTelemetryObserver
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
@@ -91,7 +86,7 @@ class DesktopExecution:
 
 def compose_desktop_execution(options: DesktopExecutionOptions, *, database: SqliteDatabase,
         health: HealthGate, lease: DataDirectoryLease, store: LocalArtifactStore,
-        protection: WorkspaceProtectionService,
+        protection: WorkspaceProtectionService, configurations: SqliteProviderConfigurations,
         saver: TrackedSqliteSaver, probe: BackendProcessProbe,
         observe_root: Callable[[str], WorkspaceRoot], instance_id: str,
         backend_factory: ExecutionBackendFactory | None = None,
@@ -109,6 +104,8 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     """
     if type(options) is not DesktopExecutionOptions:
         raise TypeError("Trusted desktop execution options are required")
+    if not configurations.uses_database(database):
+        raise ValueError("Provider configurations require the original desktop database")
     if not skill_sources.uses_database(database):
         raise ValueError("Skill sources require the original desktop database")
     if protection is None:
@@ -128,7 +125,6 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         raise ValueError("Empty profiles require an original dynamic registry")
     metadata = (NativeReadCatalog(database, store).metadata if agent_catalog is None
                 else NativeAgentCatalog(database, store).metadata)
-    configurations = SqliteProviderConfigurations(database)
     registry = ToolRegistry(metadata.read_artifact, metadata.availability)
     bindings: dict[bytes, NativeReadBinding | NativePatchBinding | NativeProcessBinding | ObservationBinding] = {
         canonical_bytes(loads(binding.tool)): binding for binding in options.bindings}
@@ -144,20 +140,11 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
             bindings[canonical_bytes(loads(extra_binding.tool))] = extra_binding
         capabilities.update(("workspace_write", "process_execute"))
     for profile in options.profiles.profiles:
-        profile.require_current_instructions()
-        value: dict[str, Any] = profile.document()
-        versions = ({(2, LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION),
-                     (3, FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION)} if logical else {
-            (1, GRAPH_VERSION, STATE_SCHEMA_VERSION), (1, CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION)})
-        if ((value["version"], value["graph_version"], value["state_schema_version"]) not in versions
-                or not set(value["capabilities"]) <= capabilities):
-            raise AdmissionDenied("EXECUTION_PROFILE_UNSUPPORTED")
-        if agent_catalog is not None and value["tool_catalog"] != agent_catalog.snapshot:
-            raise AdmissionDenied("EXECUTION_TOOL_BINDING_MISMATCH")
-        try:
-            configurations.require_current(ProviderBinding(**value["provider_binding"]))
-        except (ValueError, TypeError, KeyError) as error:
-            raise StorageError("EXECUTION_CONFIGURATION_CORRUPT") from error
+        value = require_execution_profile(
+            profile, logical=logical, capabilities=capabilities,
+            require_current=configurations.require_current,
+            expected_catalog=None if agent_catalog is None else agent_catalog.snapshot,
+        )
         model = value["model_binding"]["profile"]
         selection = {key: model[key] for key in ("provider_id", "model_id", "api_profile")}
         selection["configuration_ref"] = value["provider_binding"]["config_id"]
@@ -184,7 +171,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         process_tools=() if agent_catalog is None else (agent_catalog.tools["execute_process"],))
     intents = RunCreationIntentService(runs, options.profiles, backend,
         profile_loader=None if profile_registry is None else profile_registry.snapshot)
-    credentials = RunCredentialStore(scheduler, intents)
+    credentials = RunCredentialStore(scheduler, intents, configurations=configurations)
     owner = AgentExecutionOwner(scheduler, runs, store, saver, bindings=options.bindings,
         patch_binding=None if agent_catalog is None else agent_catalog.patch_binding,
         backend_factory=backend_factory,
@@ -195,7 +182,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         index_runtime=index_runtime,
         index_build_tool=None if agent_catalog is None or not agent_catalog.index_bindings else
             agent_catalog.tools["build_index"],
-        projection_policy=options.projection_policy, credential_store=credentials,
+        configurations=configurations, projection_policy=options.projection_policy, credential_store=credentials,
         http_transport_factory=http_transport_factory, model_protocol=options.model_protocol,
         telemetry=telemetry, skill_sources=skill_sources, experiences=experiences)
     return DesktopExecution(owner, intents, ExecutionShutdown(owner), protection)
