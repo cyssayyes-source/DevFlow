@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from devflow.infrastructure.credentials import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.credentials import CredentialBindingRejected, ProviderBinding
+from devflow.application.common.credentials import CredentialBindingRejected, ProviderBinding
 from devflow.runtime.ports.storage import StorageError
 
 

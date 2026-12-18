@@ -17,7 +17,7 @@ from devflow.agent.graph_documents import decode_graph_document
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.graph import AppliedInputs, GraphPosition, ResumeIntent
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding

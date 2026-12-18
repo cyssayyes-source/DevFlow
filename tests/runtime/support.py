@@ -19,7 +19,7 @@ from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
 from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepository
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.health import HealthGate
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.workspace import FileIdentity
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler

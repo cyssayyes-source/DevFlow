@@ -8,7 +8,7 @@ from unittest.mock import patch
 from devflow.conversations.service import ConversationService
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.credentials import SecretValue
+from devflow.application.common.credentials import SecretValue
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.run_authorization_service import RunAuthorizationService
 from devflow.runtime.run_creation_intents import RunCreationIntentService

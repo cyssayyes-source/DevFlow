@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.integrations.telemetry.composition import compose_telemetry
 from devflow.integrations.telemetry.settings import TelemetrySettings, TelemetrySettingsFile
-from devflow.runtime.ports.credentials import CredentialBindingRejected, SecretValue
+from devflow.application.common.credentials import CredentialBindingRejected, SecretValue
 from tests.telemetry.test_product_consumer import MemoryTelemetry
 from tests.integrations.telemetry.test_binding import binding
 

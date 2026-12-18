@@ -18,7 +18,7 @@ from devflow.runtime.desktop_profile_preset import build_desktop_agent_profile
 from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.local_index_service import LocalIndexService
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.credentials import SecretValue
+from devflow.application.common.credentials import SecretValue
 from devflow.runtime.run_profiles import TrustedRunProfiles
 from devflow.tools.local_embeddings import SemanticSearchSettings
 from devflow.tools.validation import canonical_bytes

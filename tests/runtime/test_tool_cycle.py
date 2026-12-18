@@ -19,7 +19,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ToolCallState
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService

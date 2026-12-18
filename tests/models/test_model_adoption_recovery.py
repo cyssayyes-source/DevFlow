@@ -35,7 +35,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.scheduler import RunScheduler

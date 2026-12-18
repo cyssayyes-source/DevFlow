@@ -20,7 +20,7 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway

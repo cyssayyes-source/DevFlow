@@ -9,7 +9,7 @@ import unittest
 
 from devflow.infrastructure.credentials import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 
 
 class DesktopProfileMigrationTests(unittest.TestCase):

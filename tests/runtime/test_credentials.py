@@ -4,7 +4,7 @@ from threading import Event, Thread
 import unittest
 
 from devflow.infrastructure.credentials import TrustedCredentialResolver
-from devflow.runtime.ports.credentials import (
+from devflow.application.common.credentials import (
     CredentialBindingRejected, CredentialUnavailable, ProviderBinding,
     SecretValue, canonicalize_endpoint,
 )

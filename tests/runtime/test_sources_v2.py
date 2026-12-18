@@ -30,7 +30,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from devflow.runtime.ports.workspace import FileIdentity
 from devflow.runtime.runs import RunService

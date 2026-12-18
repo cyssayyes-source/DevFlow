@@ -20,7 +20,7 @@ from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.generation import GenerationService
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.credentials import SecretValue
+from devflow.application.common.credentials import SecretValue
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
 from devflow.runtime.run_profiles import TrustedRunProfiles

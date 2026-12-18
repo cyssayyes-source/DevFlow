@@ -30,7 +30,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.context import SourceGuard
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from tests.agent.test_workflows import compile_workflow_root
 from tests.models.provider_fixtures import Schemas, wrapper

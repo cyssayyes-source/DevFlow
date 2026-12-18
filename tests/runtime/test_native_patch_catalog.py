@@ -58,7 +58,7 @@ class PatchCatalogTests(PatchFixture, unittest.TestCase):
         request = deepcopy(self.runs.input_snapshot(self.run["id"])["trigger_message"])
         create_request = {"text": request["content"], "execution_mode": "controlled_local",
                           "model": config["model"], "budget": config["budget"]}
-        from devflow.runtime.ports.credentials import ProviderBinding
+        from devflow.application.common.credentials import ProviderBinding
         from devflow.workspaces.service import WorkspaceRoot
         from devflow.infrastructure.workspace.windows import WindowsWorkspace
         observe = lambda path: WorkspaceRoot(path, WindowsWorkspace(path).root_identity)

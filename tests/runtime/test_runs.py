@@ -18,7 +18,7 @@ from devflow.infrastructure.credentials.persistent import SqliteProviderConfigur
 from tests.support.sqlite import fresh_database
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.ports.workspace import FileIdentity
 from devflow.runtime.runs import RunCreationError, RunService

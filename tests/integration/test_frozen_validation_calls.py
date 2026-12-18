@@ -44,7 +44,7 @@ from devflow.context.meter import ByteEstimatePolicy
 from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
 from devflow.runtime.ports.context import CapacityPolicy
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.runtime.tool_cycle import ToolCallVerifier

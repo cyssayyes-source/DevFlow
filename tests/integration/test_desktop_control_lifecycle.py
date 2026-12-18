@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.desktop_controls import DesktopControls
-from devflow.runtime.ports.credentials import SecretValue
+from devflow.application.common.credentials import SecretValue
 from tests.integration.test_generation import GenerationFixture
 
 

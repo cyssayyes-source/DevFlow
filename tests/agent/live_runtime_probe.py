@@ -47,7 +47,7 @@ from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.runs import RunService

@@ -27,7 +27,7 @@ from devflow.runtime.pause import RunPauseService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import SourceGuard
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes

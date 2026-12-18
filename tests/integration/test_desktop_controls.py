@@ -126,7 +126,7 @@ class DesktopControlsTests(GenerationFixture, unittest.IsolatedAsyncioTestCase):
         f = self.f
         self.credentials.install(self.reference["intent_id"], digest=self.reference["sha256"],
             confirmation_scope=self.reference["confirmation_scope"], confirmation_id="confirmation_original",
-            secret=__import__("devflow.runtime.ports.credentials", fromlist=["SecretValue"]).SecretValue("offline-control"))
+            secret=__import__("devflow.application.common.credentials", fromlist=["SecretValue"]).SecretValue("offline-control"))
         driver = self.owner.start_confirmed(self.run["id"])
         await asyncio.wait_for(f.entered.wait(), 90)
         version = f.runs.get(self.run["id"])["version"]

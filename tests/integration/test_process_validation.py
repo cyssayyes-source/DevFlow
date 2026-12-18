@@ -18,7 +18,7 @@ from devflow.conversations.service import ConversationService
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.execution import ExecutionError
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.ports.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits

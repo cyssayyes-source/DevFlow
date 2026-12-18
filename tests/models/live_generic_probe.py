@@ -37,7 +37,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.context import ToolExposureSnapshot
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.tools.readonly import ReadOnlyTools
 from devflow.tools.registry import ToolRegistry

@@ -6,7 +6,7 @@ import unittest
 
 from contracts.validation import ContractError
 from devflow.runtime.desktop_controls import DesktopControls
-from devflow.runtime.ports.credentials import SecretValue
+from devflow.application.common.credentials import SecretValue
 from tests.integration.test_generation import GenerationFixture
 
 

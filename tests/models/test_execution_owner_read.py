@@ -18,7 +18,7 @@ from devflow.conversations.service import ConversationService
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.run_profiles import FrozenRunProfile
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.tools.validation import canonical_bytes

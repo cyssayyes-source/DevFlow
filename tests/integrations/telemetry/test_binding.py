@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from devflow.integrations.telemetry.worker import TelemetryBinding, build_bound_telemetry
-from devflow.runtime.ports.credentials import CredentialBindingRejected, SecretValue
+from devflow.application.common.credentials import CredentialBindingRejected, SecretValue
 from devflow.runtime.ports.telemetry import NoopTelemetry
 
 

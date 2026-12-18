@@ -10,7 +10,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
-from devflow.runtime.ports.credentials import CredentialBindingRejected, CredentialUnavailable, ProviderBinding, SecretValue
+from devflow.application.common.credentials import CredentialBindingRejected, CredentialUnavailable, ProviderBinding, SecretValue
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.run_credentials import RunCredentialStore

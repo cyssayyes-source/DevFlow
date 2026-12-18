@@ -10,7 +10,7 @@ import unittest
 
 from devflow.infrastructure.credentials import PersistentCredentialResolver, SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.credentials import CredentialBindingRejected, CredentialUnavailable, ProviderBinding
+from devflow.application.common.credentials import CredentialBindingRejected, CredentialUnavailable, ProviderBinding
 
 
 class ProviderConfigurationTests(unittest.TestCase):

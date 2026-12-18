@@ -25,7 +25,7 @@ from devflow.infrastructure.models import DeepSeekProvider, OpenAIProvider
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.runtime.ports.artifacts import ArtifactRecord, ArtifactRef
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from tests.models.provider_fixtures import Schemas, wrapper
 

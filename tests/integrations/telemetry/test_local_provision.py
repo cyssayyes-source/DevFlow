@@ -17,7 +17,7 @@ from devflow.integrations.telemetry.composition import compose_local_telemetry
 from devflow.integrations.telemetry.local_credentials import WindowsTelemetryCredentials, _document, _secret
 from devflow.integrations.telemetry.provision import SETTINGS_NAME, load_local_telemetry, main, provision_local_telemetry
 from devflow.integrations.telemetry.settings import TelemetrySettings, TelemetrySettingsFile
-from devflow.runtime.ports.credentials import CredentialBindingRejected, CredentialUnavailable, SecretValue
+from devflow.application.common.credentials import CredentialBindingRejected, CredentialUnavailable, SecretValue
 from tests.integrations.telemetry.test_binding import binding
 
 
