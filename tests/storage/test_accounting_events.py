@@ -131,13 +131,21 @@ class AccountingEventStorageTests(RuntimeFixture, unittest.TestCase):
 
 class AccountingEventMigrationTests(RuntimeFixture, unittest.TestCase):
     def setUp(self):
-        original = SqliteDatabase._migrations
-        with patch.object(SqliteDatabase, "_migrations", lambda database: original(database)[:37]):
+        def version_37(path):
+            database = SqliteDatabase(path)
+            migrations = database._migrations()
+            with patch.object(database, "_migrations", return_value=migrations[:37]):
+                self.assertEqual(database.initialize(), 37)
+            return database
+
+        # Historical upgrades must neither consume nor populate the latest schema cache.
+        with patch("tests.runtime.support.fresh_database", version_37):
             self.setup_runtime()
-            self.run = self.new_run()
-            with self.db.transaction() as tx:
-                append_accounting_update(tx, self.run["id"], NOW)
-                tx.commit()
+        self.enterContext(patch.object(self.db, "_migrations", return_value=self.db._migrations()[:38]))
+        self.run = self.new_run()
+        with self.db.transaction() as tx:
+            append_accounting_update(tx, self.run["id"], NOW)
+            tx.commit()
 
     def facts(self):
         with self.db.snapshot() as reader:
