@@ -17,7 +17,7 @@ from devflow.context.compaction_response import parse_compaction_response
 from devflow.context.compaction_sources import prepare_compaction_sources
 from devflow.infrastructure.models.documents import MAX_DOCUMENT_BYTES
 from devflow.infrastructure.models.documents_v2 import encode_model_document
-from devflow.runtime.ports.compaction_sources import CompactionLeafSource, SourceQuotation
+from devflow.context.compaction_source_ports import CompactionLeafSource, SourceQuotation
 from tests.context import test_compaction_facts as facts_support
 from tests.context.test_compaction_response import fixture as response_fixture, reference
 from tests.context.test_compaction_sources import fixture as source_fixture

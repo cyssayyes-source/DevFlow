@@ -20,7 +20,7 @@ from devflow.context.compaction_sources import prepare_compaction_sources
 from devflow.context.compaction_summary import (
     CompactionSummaryError, compaction_summary_schema, parse_compaction_summary,
 )
-from devflow.runtime.ports.compaction_sources import CompactionLeafSource, SourceQuotation
+from devflow.context.compaction_source_ports import CompactionLeafSource, SourceQuotation
 from tests.context import test_compaction_exchange as exchange_support
 from tests.context import test_compaction_summary as summary_support
 from tests.context.test_compaction_input import fixture as input_fixture, with_bundle

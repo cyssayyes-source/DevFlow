@@ -16,7 +16,7 @@ from devflow.context.compaction_history import (
 )
 from devflow.context.compaction_sources import prepare_compaction_sources
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION, create_attempt_provider
-from devflow.runtime.ports.compaction_sources import CompactionLeafSource, SourceExcerpt, SourceQuotation
+from devflow.context.compaction_source_ports import CompactionLeafSource, SourceExcerpt, SourceQuotation
 from tests.context import test_compaction_facts as factual
 from tests.context.test_compaction_exchange import frames, response
 from tests.context.test_compaction_sources import fixture as source_fixture

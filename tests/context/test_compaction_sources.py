@@ -11,7 +11,7 @@ from devflow.context.compaction_sources import (
     CompactionSourceError, MAX_EXCERPT_BYTES, MAX_ORIGINAL_BYTES, MAX_QUOTATION_BYTES,
     prepare_compaction_sources,
 )
-from devflow.runtime.ports.compaction_sources import CompactionLeafSource, SourceExcerpt, SourceQuotation
+from devflow.context.compaction_source_ports import CompactionLeafSource, SourceExcerpt, SourceQuotation
 from devflow.runtime.ports.context import SourceGuard, SourceVersion
 
 

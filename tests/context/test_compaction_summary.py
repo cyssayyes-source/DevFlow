@@ -11,7 +11,7 @@ from devflow.context.compaction_sources import prepare_compaction_sources
 from devflow.context.compaction_summary import (
     CompactionSummaryError, MAX_BODY_BYTES, parse_compaction_summary,
 )
-from devflow.runtime.ports.compaction_sources import CompactionLeafSource, SourceExcerpt, SourceQuotation
+from devflow.context.compaction_source_ports import CompactionLeafSource, SourceExcerpt, SourceQuotation
 from devflow.context.compaction_summary_port import CompactionFactReference
 from tests.context.test_compaction_sources import fixture as source_fixture
 
