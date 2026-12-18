@@ -105,7 +105,6 @@ class ApplicationLayeringTests(unittest.TestCase):
     def test_agent_uses_canonical_state_ports_for_migrated_contracts(self):
         agent_root = SOURCE_ROOT / "agent"
         forbidden = (
-            "devflow.runtime.ports.checkpoint_backup",
             "devflow.runtime.ports.checkpoint_recovery",
             "devflow.runtime.ports.controlled_run",
             "devflow.runtime.ports.graph_boundary",
@@ -146,7 +145,7 @@ class ApplicationLayeringTests(unittest.TestCase):
     def test_migrated_runtime_ports_are_not_used_by_production_modules(self):
         root = SOURCE_ROOT
         migrated = {
-            "checkpoint_backup", "checkpoint_recovery",
+            "checkpoint_recovery",
             "controlled_run", "graph_boundary", "graph_continuation",
             "resource_boundary", "tool_control", "logical_model",
             "compaction_request", "compaction_boundary",

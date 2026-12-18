@@ -12,7 +12,7 @@ from unittest.mock import patch
 from langgraph.checkpoint.base import empty_checkpoint
 
 from devflow.infrastructure.checkpoints.sqlite import CheckpointStoreInUse, open_checkpoint_store
-from devflow.runtime.ports.checkpoint_backup import CheckpointBackupError
+from devflow.application.workspace_protection.checkpoint import CheckpointBackupError
 from tests.checkpoints import test_absence
 
 
