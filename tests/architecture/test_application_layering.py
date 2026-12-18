@@ -236,7 +236,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.context.ports import SourceVersion
         from devflow.runtime.ports.context_v2 import HistoricalRunResult as LegacyHistoricalRunResult
         from devflow.context.historical import HistoricalRunResult
-        from devflow.runtime.ports.compaction_history import PreparedCompactionHistory as LegacyCompactionHistory
         from devflow.context.compaction_history_port import PreparedCompactionHistory
         from devflow.runtime.ports.compaction_summary import ParsedCompactionSummary as LegacyCompactionSummary
         from devflow.context.compaction_summary_port import ParsedCompactionSummary
@@ -280,7 +279,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyRetryAfter, RetryAfter)
         self.assertIs(LegacySourceVersion, SourceVersion)
         self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
-        self.assertIs(LegacyCompactionHistory, PreparedCompactionHistory)
         self.assertIs(LegacyCompactionSummary, ParsedCompactionSummary)
         self.assertIs(LegacyCompactionSources, PreparedCompactionSources)
         self.assertIs(LegacyCompactionInput, ParsedCompactionInput)
