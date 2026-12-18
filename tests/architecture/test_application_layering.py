@@ -110,7 +110,6 @@ class ApplicationLayeringTests(unittest.TestCase):
             "devflow.runtime.ports.controlled_run",
             "devflow.runtime.ports.graph_boundary",
             "devflow.runtime.ports.graph_continuation",
-            "devflow.runtime.ports.graph_recovery",
             "devflow.runtime.ports.resource_boundary",
             "devflow.runtime.ports.tool_control",
             "devflow.runtime.ports.logical_model",
@@ -148,12 +147,12 @@ class ApplicationLayeringTests(unittest.TestCase):
         root = SOURCE_ROOT
         migrated = {
             "checkpoint_backup", "checkpoint_recovery",
-            "controlled_run", "graph_boundary", "graph_continuation", "graph_recovery",
+            "controlled_run", "graph_boundary", "graph_continuation",
             "resource_boundary", "tool_control", "logical_model",
             "compaction_request", "compaction_boundary",
             "compaction_link", "compaction_adopted", "compaction_fallback",
             "role_preparation", "compaction_candidate", "compaction_exchange",
-            "compaction_history", "compaction_instruction", "compaction_response",
+            "compaction_history", "compaction_response",
             "compaction_sources", "compaction_summary",
         }
         violations = []
@@ -240,7 +239,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.runtime.ports.compaction_sources import PreparedCompactionSources as LegacyCompactionSources
         from devflow.context.compaction_source_ports import PreparedCompactionSources
         from devflow.context.compaction_contracts import ParsedCompactionInput
-        from devflow.runtime.ports.compaction_instruction import CompactionInstruction as LegacyCompactionInstruction
         from devflow.context.compaction_instruction_port import CompactionInstruction
         from devflow.context.compaction_fact_ports import LoadedCompactionFact
         from devflow.context.compaction_selection_port import CompactionSourceSelection
@@ -253,7 +251,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.agent.state.role_preparation import StoppedRolePreparation
         from devflow.runtime.ports.controlled_run import CONTROLLED_RUN_PROTOCOL as LegacyControlledProtocol
         from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
-        from devflow.runtime.ports.graph_recovery import UnenteredWaitProof as LegacyUnenteredWaitProof
         from devflow.agent.state.graph_recovery import UnenteredWaitProof
         from devflow.agent.state.resource import ResourceBoundary
 
@@ -274,12 +271,10 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
         self.assertIs(LegacyCompactionSummary, ParsedCompactionSummary)
         self.assertIs(LegacyCompactionSources, PreparedCompactionSources)
-        self.assertIs(LegacyCompactionInstruction, CompactionInstruction)
         self.assertIs(LegacyLogicalModel, PreparedLogicalModel)
         self.assertIs(LegacyCompactionFallback, CompactionFallback)
         self.assertIs(LegacyRolePreparation, StoppedRolePreparation)
         self.assertEqual(LegacyControlledProtocol, CONTROLLED_RUN_PROTOCOL)
-        self.assertIs(LegacyUnenteredWaitProof, UnenteredWaitProof)
 
     def test_api_and_application_dependencies(self):
         from devflow.check_architecture import main
