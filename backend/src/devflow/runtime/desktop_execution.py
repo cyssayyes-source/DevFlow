@@ -49,7 +49,7 @@ from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import NativeReadBinding
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.service import WorkspaceRoot
+from devflow.workspaces.models import WorkspaceRoot
 from devflow.application.workspace_protection.service import WorkspaceProtectionService
 
 

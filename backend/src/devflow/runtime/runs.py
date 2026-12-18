@@ -35,7 +35,7 @@ from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALL
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.types import ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.tools.registry import ToolRegistry
-from devflow.workspaces.service import WorkspaceRoot
+from devflow.workspaces.models import WorkspaceRoot
 
 if TYPE_CHECKING:
     from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
