@@ -98,19 +98,22 @@ class ContextDocumentTests(unittest.TestCase):
 
     def test_manifest_source_scope_selection_and_budget_are_bound(self):
         mutations = (
-            lambda value: value["candidate_sources"][0].update(workspace_id="workspace_other"),
-            lambda value: value["units"][0].update(source_ids=["source_missing"]),
-            lambda value: value.update(sources=[]),
-            lambda value: value["units"].append(deepcopy(value["units"][0])),
-            lambda value: value.update(input_budget_tokens=801),
-            lambda value: value["measurement"].update(input_tokens=801),
-            lambda value: value["measurement"].update(profile_sha256="0" * 64),
-            lambda value: value["measurement"].update(request_bytes=1_048_577),
+            (
+                "candidate workspace scope",
+                lambda value: value["candidate_sources"][0].update(workspace_id="workspace_other"),
+            ),
+            ("missing source reference", lambda value: value["units"][0].update(source_ids=["source_missing"])),
+            ("empty source manifest", lambda value: value.update(sources=[])),
+            ("duplicate unit", lambda value: value["units"].append(deepcopy(value["units"][0]))),
+            ("input budget", lambda value: value.update(input_budget_tokens=801)),
+            ("measured input tokens", lambda value: value["measurement"].update(input_tokens=801)),
+            ("profile digest", lambda value: value["measurement"].update(profile_sha256="0" * 64)),
+            ("request size", lambda value: value["measurement"].update(request_bytes=1_048_577)),
         )
-        for mutation in mutations:
+        for name, mutation in mutations:
             document = self.manifest()
             mutation(document)
-            with self.subTest(mutation=mutation), self.assertRaises(ContextDocumentError):
+            with self.subTest(mutation=name), self.assertRaises(ContextDocumentError):
                 validate_context_document("ContextManifest", document)
 
     def test_duplicate_unit_reason_requires_retained_identical_evidence(self):
