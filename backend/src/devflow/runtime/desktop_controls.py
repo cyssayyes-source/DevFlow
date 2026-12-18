@@ -18,7 +18,8 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.runs.control import PauseCommand
 from devflow.agent.state.ports import GraphIdentity, WaitBinding
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.queued_cancellation import cancel_never_started_in
+from devflow.application.runs.queued_cancellation import cancel_queued
+from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
 from devflow.runtime.run_authorization import require_run_authorization
 from devflow.application.common.errors import RunCreationError
 from devflow.application.runs.projections import run_projection
@@ -136,7 +137,8 @@ class DesktopControls:
                 if row["version"] != request["expected_run_version"]:
                     raise AdmissionDenied("RUN_VERSION_CONFLICT")
                 if row["status"] == "queued":
-                    cancel_never_started_in(tx, row, now=utc_timestamp(self.scheduler.clock()), messages=self.shutdown.cancellation.messages)
+                    ledger = SqliteQueuedCancellationLedger(tx, self.shutdown.cancellation.messages)
+                    cancel_queued(ledger, row, utc_timestamp(self.scheduler.clock()))
                 elif row["status"] not in _TERMINAL:
                     self.shutdown.cancellation.request_cancel_in(tx, self._identity(row),
                         expected_run_version=request["expected_run_version"], idempotency_key=key)

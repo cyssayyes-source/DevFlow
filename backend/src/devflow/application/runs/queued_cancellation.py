@@ -31,8 +31,16 @@ def never_started(row: RunRow, has_history: Callable[[str], bool]) -> bool:
 
 
 def cancel_queued(ledger: QueuedCancellationLedger, row: RunRow, now: str) -> dict[str, Any]:
-    if not never_started(row, ledger.has_history):
+    result = try_cancel_queued(ledger, row, now)
+    if result is None:
         raise AdmissionDenied("CANCELLATION_EXECUTION_HISTORY_PRESENT")
+    return result
+
+
+def try_cancel_queued(ledger: QueuedCancellationLedger, row: RunRow, now: str) -> dict[str, Any] | None:
+    """Leave ineligible Runs untouched so shutdown can use the active Run path."""
+    if not never_started(row, ledger.has_history):
+        return None
     run_id = row["id"]
     ledger.cancel_inputs_and_run(run_id, "RUN_CANCELLED_BEFORE_START", now)
     content, message_id = "Cancelled before execution started.", "message_" + uuid4().hex

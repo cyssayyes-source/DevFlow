@@ -17,7 +17,8 @@ from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.application.common.errors import MigrationError
-from devflow.runtime.queued_cancellation import cancel_never_started_in
+from devflow.application.runs.queued_cancellation import cancel_queued
+from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
 
 
 class CheckpointPreflightTests(unittest.IsolatedAsyncioTestCase):
@@ -91,7 +92,7 @@ class OwnedBackendTests(unittest.IsolatedAsyncioTestCase):
         await memory("candidate-propose", status=404, **scope, **proposal)
         with database.transaction() as tx:
             run = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
-            terminal = cancel_never_started_in(tx, run, now=timestamp, messages=MessageRepository(database))
+            terminal = cancel_queued(SqliteQueuedCancellationLedger(tx, MessageRepository(database)), run, timestamp)
             tx.commit()
 
         await memory("candidate-propose", status=401, token="b" * 64, **scope, **proposal)

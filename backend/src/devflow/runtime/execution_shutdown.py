@@ -17,7 +17,8 @@ from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
+from devflow.application.runs.queued_cancellation import try_cancel_queued
+from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
 from devflow.runtime.runs import RunCreationError
 from devflow.infrastructure.sqlite.repositories import run_cancellation
 from devflow.application.common.time import utc_timestamp
@@ -134,9 +135,9 @@ class ExecutionShutdown:
             assert self.owner.scheduler.owner is not None
             self.owner.scheduler.owner.require_current(tx)
             now = utc_timestamp(self.owner.scheduler.clock())
+            queued = SqliteQueuedCancellationLedger(tx, self.cancellation.messages)
             for row in run_cancellation.active_runs(tx):
-                if never_started_in(tx, row):
-                    cancel_never_started_in(tx, row, now=now, messages=self.cancellation.messages)
+                if try_cancel_queued(queued, row, now) is not None:
                     continue
                 identity = self.owner.owned_identity(row["id"])
                 if identity is not None:

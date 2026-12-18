@@ -13,7 +13,8 @@ from devflow.runtime.cancellation import RunCancellationService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.queued_cancellation import cancel_never_started_in
+from devflow.application.runs.queued_cancellation import cancel_queued
+from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.common.time import utc_timestamp
@@ -73,7 +74,8 @@ class RunAuthorizationService:
                         now = utc_timestamp(self.scheduler.clock())
                         cancellation_key = None
                         if run["status"] == "queued":
-                            response = cancel_never_started_in(tx, run, now=now, messages=self.cancellation.messages)
+                            ledger = SqliteQueuedCancellationLedger(tx, self.cancellation.messages)
+                            response = cancel_queued(ledger, run, now)
                         elif run["status"] in _TERMINAL:
                             response = {"run_id": run["id"], "status": run["status"], "run_version": run["version"],
                                         "result_message_id": run["result_message_id"]}

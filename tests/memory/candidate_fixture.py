@@ -3,7 +3,8 @@
 from hashlib import sha256
 
 from devflow.conversations.messages import MessageRepository
-from devflow.runtime.queued_cancellation import cancel_never_started_in
+from devflow.application.runs.queued_cancellation import cancel_queued
+from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
 from devflow.runtime.scheduler import _event
 from devflow.memory import MemoryScope
 
@@ -25,7 +26,7 @@ class CandidateRunFixture:
             )
             if status == "cancelled":
                 row = tx.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
-                cancel_never_started_in(tx, row, now=STAMP, messages=MessageRepository(self.db))
+                cancel_queued(SqliteQueuedCancellationLedger(tx, MessageRepository(self.db)), row, STAMP)
             if status in {"succeeded", "failed"} and with_event:
                 content = f"Original {status} result"
                 message_id = "message_" + run_id

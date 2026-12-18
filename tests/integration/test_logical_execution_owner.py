@@ -26,7 +26,8 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.models.ports import ModelBinding
-from devflow.runtime.queued_cancellation import cancel_never_started_in
+from devflow.application.runs.queued_cancellation import cancel_queued
+from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.scheduler import _stamp
 from devflow.workspaces.policy import is_permitted_workspace_path
@@ -100,7 +101,7 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         path.write_text("Original requirement fixture", encoding="utf-8")
         with self.db.transaction() as tx:
             row = tx.execute("SELECT * FROM runs WHERE id=?", (self.run["id"],)).fetchone()
-            cancel_never_started_in(tx, row, now=_stamp(self.scheduler.clock()), messages=MessageRepository(self.db))
+            cancel_queued(SqliteQueuedCancellationLedger(tx, MessageRepository(self.db)), row, _stamp(self.scheduler.clock()))
             tx.commit()
         version = versions.capture(scope.id, (path.name,))
         candidates = MemoryCandidateService(SqliteMemoryCandidateStore(self.db), access=access)

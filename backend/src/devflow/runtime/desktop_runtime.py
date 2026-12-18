@@ -18,7 +18,8 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
 from devflow.application.common.errors import StorageError
-from devflow.runtime.queued_cancellation import cancel_never_started_in, never_started_in
+from devflow.application.runs.queued_cancellation import try_cancel_queued
+from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.application.common.time import utc_timestamp
 
@@ -137,9 +138,9 @@ class DesktopLifecycle:
         messages = MessageRepository(self.database)
         with self.database.transaction() as tx:
             self.lease.require_held()
+            queued = SqliteQueuedCancellationLedger(tx, messages)
             for row in runs.active_runs(tx):
-                if never_started_in(tx, row):
-                    cancel_never_started_in(tx, row, now=now, messages=messages)
+                if try_cancel_queued(queued, row, now) is not None:
                     continue
                 target = "cancelling"
                 if row["status"] == target and row["cancel_requested_at"] is not None:

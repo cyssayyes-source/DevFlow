@@ -2,7 +2,7 @@ from unittest import TestCase
 from unittest.mock import Mock
 
 from devflow.application.common.errors import AdmissionDenied
-from devflow.application.runs.queued_cancellation import QueuedCancellationLedger, cancel_queued
+from devflow.application.runs.queued_cancellation import QueuedCancellationLedger, cancel_queued, try_cancel_queued
 
 
 class QueuedCancellationTests(TestCase):
@@ -46,9 +46,17 @@ class QueuedCancellationTests(TestCase):
         self.ledger.cancel_inputs_and_run.assert_not_called()
         self.ledger.finish.assert_not_called()
 
+    def test_shutdown_leaves_ineligible_run_for_active_cancellation(self):
+        self.ledger.has_history.return_value = True
+        self.assertIsNone(try_cancel_queued(self.ledger, self.row, "now"))
+        self.ledger.has_history.assert_called_once_with("run")
+        self.ledger.cancel_inputs_and_run.assert_not_called()
+        self.ledger.finish.assert_not_called()
+
     def test_final_message_matches_receipt(self):
         response = cancel_queued(self.ledger, self.row, "now")
         self.ledger.cancel_inputs_and_run.assert_called_once_with("run", "RUN_CANCELLED_BEFORE_START", "now")
+        self.ledger.has_history.assert_called_once_with("run")
         message, now = self.ledger.finish.call_args.args
         self.assertEqual(now, "now")
         self.assertEqual(message["content"], "Cancelled before execution started.")
