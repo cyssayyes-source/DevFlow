@@ -11,7 +11,7 @@ from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.model_dispatch import FallbackModelDispatch
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.models import ModelGateway
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback,
 )

@@ -9,7 +9,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.models.test_owned_graph_stop import OwnedGraphStopContract
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

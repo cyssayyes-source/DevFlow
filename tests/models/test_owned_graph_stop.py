@@ -12,7 +12,7 @@ from langgraph.types import StateSnapshot
 
 from contracts.validation import loads
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from tests.models.streaming_fixtures import WireStream, event
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture

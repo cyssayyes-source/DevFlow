@@ -22,7 +22,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.local_index_download import DownloadResponse, LocalIndexDownloader, _safe_url
 from devflow.runtime.local_index_management import LocalIndexManagement, LocalIndexReceiptReader
 from devflow.runtime.local_index_service import LocalIndexService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.application.common.errors import StorageError
 from devflow.tools.executor import ExecutionControl

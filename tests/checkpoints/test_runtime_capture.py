@@ -10,7 +10,7 @@ from unittest.mock import patch
 from contracts.validation import loads
 from devflow.infrastructure.write_barrier import WriteBarrierError
 from devflow.runtime.capture import RuntimeCapture
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.integration.test_run_supervision import SupervisorFixture
 
 

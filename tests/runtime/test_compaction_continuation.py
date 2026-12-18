@@ -13,7 +13,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.runtime.compaction_continuation import ActiveCompactionContinuation
 from devflow.runtime.compaction_fallback import CompactionFallbackService
 from devflow.runtime.compaction_successor import CompactionSuccessorService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.errors import StorageError

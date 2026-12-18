@@ -23,7 +23,7 @@ from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.inputs import InputService
 from devflow.runtime.owners import BackendOwner
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.tool_execution.backend_process import BackendProcessIdentity, BackendProcessObservation
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import GraphIdentity

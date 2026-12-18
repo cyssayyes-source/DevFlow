@@ -7,7 +7,7 @@ from unittest.mock import patch
 from devflow.runtime.compaction_successor_context import SuccessorContextVerifier
 from devflow.runtime.compaction_successor_steps import ActiveSuccessorPreparation, SuccessorStepPreparation
 from devflow.runtime.models import _ROLE_SCHEMAS
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.runtime import test_compaction_replacement as support
 from tests.runtime import test_compaction_successor as successor_support
 

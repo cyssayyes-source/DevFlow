@@ -27,7 +27,7 @@ from devflow.infrastructure.models.runtime_bindings import RunModelArtifacts
 from devflow.infrastructure.models.sdk_transport import ProviderTransportError
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.model_dispatch import GenericModelDispatch, measure_dispatch
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.tools.validation import canonical_bytes

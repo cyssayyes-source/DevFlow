@@ -20,7 +20,7 @@ from devflow.infrastructure.models.generic_providers import GenericOpenAIProvide
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.agent_sources import AgentSourceService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.tools.readonly import ReadOnlyTools

@@ -9,7 +9,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.agent_sources import AgentSourceService
 from tests.integration.test_input_application import application_graph
 from tests.runtime import test_agent_sources as source_support

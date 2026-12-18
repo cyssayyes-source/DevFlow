@@ -10,7 +10,7 @@ from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.models import ModelProtocol
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition
 from devflow.application.common.errors import StorageError

@@ -22,7 +22,7 @@ import httpx
 
 from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.runtime.ports.context import SourceGuard
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.role_candidates import ToolCallMapping
 from devflow.runtime.scheduler import RunScheduler
 from devflow.application.tool_execution.validation_calls import ValidationToolCalls, selector_arguments

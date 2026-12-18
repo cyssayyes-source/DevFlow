@@ -26,7 +26,7 @@ from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.models import ModelGateway
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.context import SourceGuard
 from devflow.runtime.ports.control import PauseCommand

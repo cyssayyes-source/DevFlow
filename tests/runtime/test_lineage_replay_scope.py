@@ -6,7 +6,7 @@ from datetime import timedelta
 import unittest
 from unittest.mock import patch
 
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.runtime import test_agent_sources as source_support
 
 

@@ -5,7 +5,7 @@ import os
 import unittest
 
 from devflow.agent.decisions import record_loop_event
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from tests.runtime import test_tool_progress as progress_support
 

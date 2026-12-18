@@ -15,7 +15,7 @@ from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, L
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.runtime import model_dispatch
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from tests.models.test_generic_source_sdk import GenericSourceSDKChecks
 

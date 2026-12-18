@@ -4,7 +4,7 @@ import asyncio
 import unittest
 
 from devflow.runtime.lifecycle_gate import LifecycleGate
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 
 
 class LifecycleGateTests(unittest.IsolatedAsyncioTestCase):

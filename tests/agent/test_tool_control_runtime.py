@@ -33,7 +33,7 @@ from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.native_patch_catalog import NativePatchCatalog
 from devflow.runtime.patches import PatchJournal
 from devflow.runtime.pause import RunPauseService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import DrainEvidence
 from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION

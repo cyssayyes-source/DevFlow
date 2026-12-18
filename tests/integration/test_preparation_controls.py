@@ -14,7 +14,7 @@ from contracts.desktop_v1 import desktop_to_json
 from devflow.bootstrap import run_desktop
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.agent_runtime import AgentRuntimeService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.queries import RunQueries
 from tests.api.test_desktop import HEADER, startup
 from tests.integration.test_execution_owner import RetainedTransport

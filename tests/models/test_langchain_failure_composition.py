@@ -14,7 +14,7 @@ from contracts.validation import loads
 from devflow.agent.graph_adapter import GraphConflict
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.sources_v2 import GenericContextSourceService

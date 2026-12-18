@@ -25,7 +25,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.inputs import InputService
 from devflow.runtime.models import ModelGateway
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement
 from devflow.runtime.ports.model import ModelBinding
 from devflow.application.common.errors import IdempotencyConflict, StorageError

@@ -12,7 +12,7 @@ from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.model_retry import ModelRetryService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition

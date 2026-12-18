@@ -25,7 +25,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime import compaction_replacement as replacement
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.native_catalog import NativeReadCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding

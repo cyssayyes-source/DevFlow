@@ -14,7 +14,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_fallback import CompactionFallbackService
 from devflow.runtime.compaction_fallback_records import load_original_fallback
 from devflow.runtime.compaction_fallback_steps import ActiveFallbackPreparation
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import CompactionFallback
 from devflow.runtime.ports.control import PauseCommand
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel

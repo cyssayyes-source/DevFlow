@@ -12,7 +12,7 @@ from devflow.infrastructure.write_barrier import WriteBarrierError
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.capture import RuntimeCapture
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.runtime.supervision import RunSupervisor
 from tests.integration.test_run_supervision import SupervisorFixture

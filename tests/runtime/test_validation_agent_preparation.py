@@ -7,7 +7,7 @@ from tests.support.skills import skill_registry
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.agent_sources import _PREFIX
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.validation_agent_sources import ValidationAgentSources

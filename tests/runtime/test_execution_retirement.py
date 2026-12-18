@@ -10,7 +10,7 @@ from unittest.mock import patch
 from contracts.validation import loads
 from devflow.conversations.service import ConversationService
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.tool_execution.ports import ExecutionError
 from devflow.runtime.tools import ReadOnlyToolGateway

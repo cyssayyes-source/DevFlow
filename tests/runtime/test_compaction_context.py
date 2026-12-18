@@ -19,7 +19,7 @@ from devflow.context.documents_v2 import validate_prepared_context
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_context import CompactionContextService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch, measure_dispatch
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, PreparedContext, ToolExposureSnapshot
 from devflow.application.common.errors import StorageError

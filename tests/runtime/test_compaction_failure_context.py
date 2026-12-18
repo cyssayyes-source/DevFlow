@@ -11,7 +11,7 @@ from devflow.runtime import compaction_failure_context as failure_context
 from devflow.runtime.compaction_failure_context import FailureFallbackContextVerifier
 from devflow.runtime.compaction_failure_fallback import FailedCompactionFallbackService
 from devflow.runtime.compaction_fallback_context import FallbackContextVerifier
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.errors import StorageError

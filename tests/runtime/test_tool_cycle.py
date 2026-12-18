@@ -15,7 +15,7 @@ from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ToolCallState
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy

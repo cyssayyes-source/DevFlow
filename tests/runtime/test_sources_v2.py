@@ -26,7 +26,7 @@ from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch, measure_dispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.agent.role_output import role_output_schema
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.model import ModelBinding

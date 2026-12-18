@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from devflow.agent.graph_adapter import GraphConflict
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 
 

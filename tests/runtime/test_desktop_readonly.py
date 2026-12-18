@@ -5,7 +5,7 @@ import unittest
 from tests.support.skills import skill_registry
 from devflow.runtime.desktop_profiles import DesktopProfileProposal
 from devflow.runtime.desktop_readonly import prepare_desktop_readonly
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.runtime.support import NOW, RuntimeFixture
 
 

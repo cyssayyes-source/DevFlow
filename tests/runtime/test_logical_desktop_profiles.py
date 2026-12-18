@@ -9,7 +9,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.desktop_profile_preset import LOGICAL_POLICY_ID
 from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProfileRegistry
 from devflow.runtime.native_catalog import NativeReadCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import read_run_limits

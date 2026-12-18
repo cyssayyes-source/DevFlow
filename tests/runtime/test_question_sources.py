@@ -8,7 +8,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.human import HumanWaitService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.role_candidates import RoleCandidateService
 from tests.agent.test_human import compile_root

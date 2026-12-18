@@ -4,7 +4,7 @@ import sqlite3
 import threading
 import unittest
 
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition
 from devflow.application.common.errors import IdempotencyConflict

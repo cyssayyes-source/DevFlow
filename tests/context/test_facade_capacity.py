@@ -9,7 +9,7 @@ from contracts.validation import loads
 from devflow.context.builder import ContextError
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.tools.validation import canonical_bytes

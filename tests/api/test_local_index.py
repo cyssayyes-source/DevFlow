@@ -13,7 +13,7 @@ from devflow.api.local_index import CAPABILITY, LocalIndexApi, local_index_error
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.local_index_management import LocalIndexManagement
 from devflow.runtime.local_index_service import LocalIndexService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, startup
 from tests.runtime.support import RuntimeFixture
 

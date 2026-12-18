@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from devflow.runtime.compaction_successor_context import SuccessorContextVerifier
 from devflow.runtime.compaction_successor_records import require_successor_record
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.errors import StorageError

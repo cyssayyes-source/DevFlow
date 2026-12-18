@@ -5,8 +5,9 @@ import unittest
 import weakref
 
 from devflow.runtime.health import HealthGate
-from devflow.runtime.ports.admission import (
-    AdmissionDenied, AdmissionGate, AdmissionRequest, RunAdmission,
+from devflow.application.common.errors import AdmissionDenied
+from devflow.application.runs.admission import (
+    AdmissionGate, AdmissionRequest, RunAdmission,
     WorkspaceClaim, check_admission,
 )
 

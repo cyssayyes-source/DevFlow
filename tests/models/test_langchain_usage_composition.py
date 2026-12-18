@@ -15,7 +15,7 @@ from devflow.agent.graph_adapter import GraphConflict
 from devflow.agent.role_output_v2 import decode_tool_candidate, prepare_generic_role_output
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.errors import IdempotencyConflict

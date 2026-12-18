@@ -9,7 +9,7 @@ import httpx
 
 from devflow.agent.decisions import record_loop_event
 from devflow.runtime.agent_runtime import AgentRuntimeService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.runs import RunService
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture

@@ -14,7 +14,7 @@ from devflow.context.compaction_input import CompactionInputError
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_context import CompactionContextService
 from devflow.runtime.compaction_requests import CompactionModelRequests
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.application.common.errors import IdempotencyConflict, StorageError

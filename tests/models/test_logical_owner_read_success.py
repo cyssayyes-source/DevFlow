@@ -20,7 +20,7 @@ from devflow.infrastructure.credentials.persistent import SqliteProviderConfigur
 from devflow.infrastructure.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.models import ModelProtocol
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding

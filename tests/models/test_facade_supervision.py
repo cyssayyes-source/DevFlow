@@ -7,7 +7,7 @@ from unittest.mock import patch
 from contracts.validation import loads
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.failure import RunFailureService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.supervision import RunSupervisor
 from tests.integration.test_graph_retirement import checkpoint_counts
 from tests.models.test_facade_active_failure import FacadeActiveFailureContract

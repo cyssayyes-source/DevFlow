@@ -21,7 +21,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceA
 from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProfileRegistry
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.native_catalog import NativeReadCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.run_profiles import FrozenRunProfile
 from devflow.tools.validation import canonical_bytes
 from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, startup

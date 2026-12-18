@@ -15,7 +15,7 @@ from devflow.runtime.compaction_context import CompactionContextService
 from devflow.runtime.compaction_driver import CompactionRunBoundary
 from devflow.runtime.compaction_model import ActiveCompactionPreparation
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.runs import RunService

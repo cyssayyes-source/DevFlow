@@ -17,7 +17,7 @@ from devflow.context.compaction_history import prepare_compaction_history
 from devflow.context.compaction_input import prepare_compaction_data
 from devflow.context.compaction_instruction import parse_instructed_compaction_input
 from devflow.context.compaction_sources import prepare_compaction_sources
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.context.compaction_source_ports import SourceExcerpt, SourceQuotation
 from devflow.context.historical import HistoricalRunResult
 from tests.context.test_compaction_instruction import fixture as instructed_fixture

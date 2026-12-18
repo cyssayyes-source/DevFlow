@@ -32,7 +32,7 @@ from devflow.runtime.models import ModelGateway
 from devflow.runtime.observation_catalog import NativeObservationCatalog
 from devflow.runtime.observation_gateway import ObservationGateway
 from devflow.runtime.owners import BackendOwner
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactError, ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding

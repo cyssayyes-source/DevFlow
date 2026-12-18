@@ -10,7 +10,7 @@ from devflow.agent.graph_documents import decode_graph_document
 from devflow.context.builder import ContextError
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import DrainEvidence
 from devflow.tools.validation import canonical_bytes
 from tests.context.test_facade_capacity import FacadeCapacityContract

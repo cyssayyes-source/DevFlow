@@ -13,7 +13,7 @@ from devflow.agent.role_instructions import role_instruction
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.infrastructure.models.documents import MODEL_SCHEMA_URI
 from devflow.runtime.native_catalog import NativeReadCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding

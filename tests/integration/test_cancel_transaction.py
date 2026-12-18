@@ -9,7 +9,7 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.tools import ReadOnlyToolGateway
 from tests.runtime.support import RuntimeFixture

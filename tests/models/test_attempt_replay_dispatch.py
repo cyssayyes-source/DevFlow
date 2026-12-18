@@ -24,7 +24,7 @@ from devflow.context.meter_v2 import GenericRequestMeter
 from devflow.infrastructure.models.attempt_providers import create_attempt_provider
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy

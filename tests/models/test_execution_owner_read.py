@@ -16,7 +16,7 @@ from unittest.mock import patch
 from contracts.validation import loads
 from devflow.conversations.service import ConversationService
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.run_profiles import FrozenRunProfile

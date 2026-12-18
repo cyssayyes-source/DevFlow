@@ -13,7 +13,7 @@ from devflow.runtime.desktop_profile_preset import (
 from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProfileRegistry
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.native_catalog import NativeReadCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.common.errors import StorageError

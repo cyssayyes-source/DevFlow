@@ -11,7 +11,7 @@ from contracts.desktop_generation_v1 import generation_from_json
 from contracts.desktop_v1 import desktop_to_json
 from devflow.api.generation import CAPABILITY, GenerationApi
 from devflow.api.server import DesktopHttpServer, _Request
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.api.test_desktop import HEADER, TOKEN, startup
 from tests.integration.test_generation import GenerationFixture
 

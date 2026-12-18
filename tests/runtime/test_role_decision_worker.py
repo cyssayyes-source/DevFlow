@@ -5,7 +5,7 @@ from threading import Event, get_ident
 import unittest
 from unittest.mock import patch
 
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

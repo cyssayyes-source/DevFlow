@@ -7,7 +7,7 @@ from contracts.validation import loads
 from devflow.agent.graph_adapter import GraphConflict
 from devflow.agent.logical_model import preparation
 from devflow.runtime.compaction_fallback_steps import ActiveFallbackPreparation
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import CompactionFallback
 from devflow.agent.state.logical_model import PreparedLogicalModel
 from tests.runtime import test_compaction_continuation as support

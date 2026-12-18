@@ -25,7 +25,7 @@ from devflow.runtime.desktop_profile_preset import build_desktop_agent_profile
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.native_catalog import NativeReadCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import SecretValue
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError

@@ -9,7 +9,7 @@ from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.finalization import RunFinalizer
 from devflow.runtime.ports.graph import WaitBinding
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.supervision import RunSupervisor
 from tests.integration.test_run_supervision import SupervisorFixture
 from tests.integration.test_unstarted_cancellation import UnstartedCancellationTests

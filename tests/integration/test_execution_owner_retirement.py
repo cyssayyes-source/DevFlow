@@ -6,7 +6,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.integration import test_execution_owner
 
 

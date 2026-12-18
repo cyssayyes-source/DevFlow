@@ -6,7 +6,7 @@ import unittest
 from contracts.validation import loads
 from devflow.context.builder import canonical_bytes
 from devflow.runtime.logical_steps import LogicalModelSteps
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_logical_preparation as support

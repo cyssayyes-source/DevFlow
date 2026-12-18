@@ -11,7 +11,7 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.pause import RunPauseService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from tests.integration import test_active_time_boundaries as boundaries
 from tests.models import test_owned_graph_stop as streams

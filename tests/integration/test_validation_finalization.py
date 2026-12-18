@@ -8,7 +8,7 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
 from contracts.validation import loads
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
 from tests.integration.test_run_finalization import FinalizationTests

@@ -11,7 +11,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.accounting import read_loop_accounting
 from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.budgets import read_budget
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.loop_limits_support import insert_loop_run

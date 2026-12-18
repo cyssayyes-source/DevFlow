@@ -17,7 +17,7 @@ from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from tests.context.test_facade_capacity import FacadeCapacityContract

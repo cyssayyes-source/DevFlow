@@ -15,7 +15,7 @@ from devflow.runtime.desktop_profile_preset import LEGACY_POLICY_ID, build_deskt
 from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.owners import BackendOwner
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.workspaces.models import FileIdentity
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_profiles import TrustedRunProfiles

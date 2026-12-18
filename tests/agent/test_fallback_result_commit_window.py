@@ -7,7 +7,7 @@ from unittest.mock import patch
 from contracts.validation import loads
 from devflow.agent.fallback_run import prepared_fallback
 from devflow.agent.graph_adapter import GraphConflict
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from tests.runtime import test_fallback_execution as support
 

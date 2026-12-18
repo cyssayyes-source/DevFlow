@@ -15,7 +15,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_candidate import prepare_compaction_candidate
 from devflow.context.compaction_instruction import compaction_instruction, parse_instructed_compaction_input
 from devflow.runtime.compaction_model import StoppedCompactionExchange
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from tests.runtime import test_compaction_execution as support
 

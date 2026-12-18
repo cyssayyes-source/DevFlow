@@ -17,7 +17,7 @@ from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.pause import RunPauseService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp

@@ -31,7 +31,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.health import HealthGate
 from devflow.runtime.human import HumanWaitService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import GraphPosition, WaitBinding
 from devflow.runtime.scheduler import RunScheduler
 from tests.agent.test_human import compile_root

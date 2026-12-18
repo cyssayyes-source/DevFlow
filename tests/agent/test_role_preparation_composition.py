@@ -17,7 +17,7 @@ from devflow.agent.role_preparation import compile_role_preparation_run_graph, S
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.compaction_preparation import CompactionPreparationService
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.agent.state.logical_model import PreparedLogicalModel

@@ -9,7 +9,7 @@ from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequire
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.runtime.compaction_policy import COMPACTION_POLICY_ID, CompactionPolicy
 from devflow.runtime.compaction_versions import COMPACTION_GRAPHS
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION

@@ -10,7 +10,7 @@ from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, L
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport, ProviderTransportError
 from devflow.runtime.model_dispatch import GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.models.provider_fixtures import Credentials, MemoryArtifacts
 from tests.runtime import test_sources_v2
 

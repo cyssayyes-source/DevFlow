@@ -22,7 +22,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.patches import PatchJournal
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
 from devflow.runtime.role_candidates import RoleCandidateContext
 from tests.agent.test_workflows import WorkflowState

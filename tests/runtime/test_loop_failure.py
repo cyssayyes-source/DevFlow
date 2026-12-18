@@ -14,7 +14,7 @@ from devflow.runtime.activity import RunActivityService
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.failure import RunFailureService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_attempt_agent_runtime as support

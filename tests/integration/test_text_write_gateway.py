@@ -30,7 +30,7 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.patches import PatchJournal
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding

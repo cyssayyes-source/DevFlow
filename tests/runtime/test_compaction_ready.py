@@ -11,7 +11,7 @@ from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_ready import CompactionReadyService, ReadyCompaction
 from devflow.runtime.models import ModelProtocol
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.agent.state.compaction_request import CompactionRequest

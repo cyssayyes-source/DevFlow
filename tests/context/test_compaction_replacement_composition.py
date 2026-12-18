@@ -12,7 +12,7 @@ from contracts.validation import loads
 from devflow.context.builder import canonical_bytes
 from devflow.runtime import compaction_replacement as replacement
 from devflow.runtime.model_dispatch import CompactionModelDispatch, GenericModelDispatch
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.context import test_compaction_exchange as exchange_support
 from tests.runtime import test_compaction_execution as execution_support
 from tests.runtime import test_compaction_replacement as support

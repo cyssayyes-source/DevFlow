@@ -27,7 +27,7 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.patches import NativePatchBinding, PatchJournal
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.credentials import ProviderBinding

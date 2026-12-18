@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.runtime.active_time import RunActiveTime
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.scheduler import RunScheduler
 from tests.runtime.support import RuntimeFixture
 from tests.runtime import test_models as model_fixtures

@@ -13,7 +13,7 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.finalization import RunFinalizer
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from tests.agent.test_run_source_composition import SourceRunRuntime

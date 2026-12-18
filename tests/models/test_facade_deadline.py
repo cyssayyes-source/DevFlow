@@ -9,7 +9,7 @@ from contracts.validation import loads
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.failure import RunFailureService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.integration.test_graph_retirement import checkpoint_counts
 from tests.models.test_owned_graph_stop import OwnedGraphStopContract
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture

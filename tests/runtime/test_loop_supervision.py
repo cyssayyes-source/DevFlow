@@ -10,7 +10,7 @@ from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.pause import RunPauseService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from devflow.runtime.supervision import RunSupervisor

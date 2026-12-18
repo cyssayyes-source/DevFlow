@@ -11,7 +11,7 @@ from langgraph.errors import NodeCancelledError
 
 from devflow.agent.graph_adapter import GraphConflict
 from devflow.agent.graph_documents import decode_graph_document
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.agent.state.logical_model import PreparedLogicalModel

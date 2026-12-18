@@ -12,7 +12,7 @@ from contracts.validation import loads
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
 from devflow.runtime.tools import ReadOnlyToolGateway

@@ -9,7 +9,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_summary import MAX_BODY_BYTES
 from devflow.runtime import compaction_replacement as replacement
 from devflow.runtime.compaction_successor import CompactionSuccessorService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from tests.runtime import test_compaction_replacement as support
 

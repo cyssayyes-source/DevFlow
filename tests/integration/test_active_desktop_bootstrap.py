@@ -15,7 +15,7 @@ from devflow.bootstrap import run_desktop
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceAlreadyRunning
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_execution import DesktopExecutionOptions
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_profiles import TrustedRunProfiles
 from tests.api.test_desktop import HEADER, startup

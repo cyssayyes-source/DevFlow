@@ -12,7 +12,7 @@ from unittest.mock import patch
 from contracts.validation import ContractError
 from devflow.conversations.messages import MessageSourceUnavailable
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition, WaitEvidence, WaitPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError

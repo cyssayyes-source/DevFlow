@@ -9,7 +9,7 @@ from devflow.runtime.desktop_execution import compose_desktop_execution
 from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProfileRegistry
 from devflow.runtime.desktop_readonly import prepare_desktop_readonly
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from tests.runtime.support import NOW, RuntimeFixture
 

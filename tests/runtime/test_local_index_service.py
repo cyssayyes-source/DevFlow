@@ -16,7 +16,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.local_index_service import LocalIndexService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.workspaces.models import FileIdentity, FileObservation, FileSnapshot, WorkspaceError

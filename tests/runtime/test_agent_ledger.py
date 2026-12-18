@@ -18,7 +18,7 @@ from devflow.agent.decisions import (
 from devflow.agent.role_output import bind_role_output, prepare_role_output, role_output_schema
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_models as model_tests

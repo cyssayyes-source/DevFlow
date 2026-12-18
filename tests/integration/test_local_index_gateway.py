@@ -12,7 +12,7 @@ from devflow.runtime.local_index_progress import build_progress
 from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.local_index_service import LocalIndexService
 from devflow.runtime.observation_gateway import ObservationGateway
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.tools.local_embeddings import SemanticSearchSettings
 from tests.integration import test_observation_gateway as fixtures
 

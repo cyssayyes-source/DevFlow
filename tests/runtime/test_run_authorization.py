@@ -15,7 +15,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.inputs import InputService
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.owners import BackendOwner
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_authorization_service import RunAuthorizationService
 from devflow.runtime.runs import _encode, _hash

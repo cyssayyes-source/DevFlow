@@ -19,7 +19,7 @@ from devflow.context.builder_v2 import GenericContextBuilder
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.models.langchain_transport import LangChainTransport
 from devflow.runtime import model_dispatch
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
 from devflow.runtime.sources import EMPTY_EVIDENCE_DIGEST
 from devflow.runtime.sources_v2 import GenericContextSourceService

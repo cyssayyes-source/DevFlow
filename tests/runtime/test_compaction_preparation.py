@@ -18,7 +18,7 @@ from devflow.context.compaction_input import CompactionInputError, prepare_compa
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_preparation import CompactionPreparationService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.agent.state.logical_model import ModelLoopLimit

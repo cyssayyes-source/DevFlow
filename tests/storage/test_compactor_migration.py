@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_agent_ledger as ledger_support
 from tests.runtime import test_agent_runtime as runtime_support

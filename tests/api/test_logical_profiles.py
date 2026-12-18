@@ -15,7 +15,7 @@ from devflow.api.server import DesktopHttpServer
 from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProfileRegistry
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.native_catalog import NativeReadCatalog
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from tests.api import test_desktop_profiles as original
 from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, startup
 from tests.runtime.support import NOW, RuntimeFixture

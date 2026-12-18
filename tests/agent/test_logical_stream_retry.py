@@ -19,7 +19,7 @@ from contracts.model_attempt_v1 import validate_attempt_result
 from contracts.validation import loads
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.runtime.model_retry import ModelRetryService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel

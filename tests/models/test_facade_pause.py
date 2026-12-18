@@ -9,7 +9,7 @@ import httpx
 
 from contracts.validation import loads
 from devflow.runtime.pause import RunPauseService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from tests.integration.test_graph_retirement import checkpoint_counts
 from tests.models.test_facade_controls import BeforeTerminalStream, FacadeControlContract

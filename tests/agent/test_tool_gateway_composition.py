@@ -24,7 +24,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.patches import PatchJournal
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.graph import DrainEvidence
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes

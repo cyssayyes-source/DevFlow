@@ -15,7 +15,7 @@ from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.compaction_selection import CompactionSelectionService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.sources import ContextSourceService

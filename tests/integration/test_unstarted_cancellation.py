@@ -10,7 +10,7 @@ from devflow.conversations.messages import MessageRepository
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from devflow.runtime.unstarted_cancellation import UnstartedRunCancellation

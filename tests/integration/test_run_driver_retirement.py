@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from tests.integration import test_run_driver_boundaries as boundary_tests
 from tests.runtime import test_agent_runtime as agent_fixture

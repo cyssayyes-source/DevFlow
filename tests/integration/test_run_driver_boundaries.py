@@ -8,7 +8,7 @@ from unittest.mock import patch
 import httpx
 
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.runs import RunCreationError

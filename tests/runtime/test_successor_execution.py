@@ -20,7 +20,7 @@ from devflow.runtime.compaction_successor_steps import ActiveSuccessorPreparatio
 from devflow.runtime.model_dispatch import GenericModelDispatch, SuccessorModelDispatch
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.models import ModelGateway
-from devflow.runtime.ports.admission import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 from tests.runtime import test_compaction_execution as compaction_support
