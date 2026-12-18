@@ -3,21 +3,15 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
 import sqlite3
-from time import monotonic
-from typing import Any, TypeVar
+from typing import Any
 
 from contracts.local_index_v1 import CONTRACT_VERSION, local_index_from_json, local_index_to_json
 from contracts.validation import ContractError
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
-from devflow.application.common.errors import PrivateDirectoryError
-
+from devflow.application.common.errors import AdmissionDenied, ArtifactError, PrivateDirectoryError, StorageError
+from devflow.application.local_index.management import LocalIndexCommands
 from devflow.application.local_index.ports import LocalIndexManagementPort
-from devflow.application.common.errors import AdmissionDenied
-from devflow.application.common.errors import ArtifactError
-from devflow.application.common.errors import StorageError
-from devflow.tools.executor import ExecutionControl
 from devflow.application.runs.execution import ExecutionOwner
 
 
@@ -30,7 +24,6 @@ _PUBLIC_ERRORS = frozenset({"INDEX_MODEL_NOT_READY", "INDEX_MODEL_MISMATCH", "IN
     "INDEX_SETTINGS_INVALID", "INDEX_DOWNLOAD_CONFIRMATION_REQUIRED", "INDEX_DOWNLOAD_ORIGIN_DENIED",
     "INDEX_DOWNLOAD_RESPONSE_INVALID", "INDEX_DOWNLOAD_SIZE_MISMATCH", "INDEX_DOWNLOAD_DIGEST_MISMATCH",
     "INDEX_DOWNLOAD_FAILED", "TOOL_TIMEOUT", "TOOL_CANCELLED"})
-_T = TypeVar("_T")
 
 
 def is_local_index_path(path: str) -> bool:
@@ -58,22 +51,6 @@ def local_index_error(error: Exception) -> tuple[int, bytes]:
     return status, local_index_to_json("Error", {"error_code": code})
 
 
-async def _worker(work: Callable[[], _T]) -> _T:
-    task = asyncio.create_task(asyncio.to_thread(work))
-    cancelled = False
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            cancelled = True
-        except Exception:
-            break
-    result = task.result()
-    if cancelled:
-        raise asyncio.CancelledError
-    return result
-
-
 class LocalIndexApi:
     """Use the original authenticated desktop session, instance, data lease and owner."""
 
@@ -87,14 +64,8 @@ class LocalIndexApi:
                 or owner is not None and (owner.scheduler.database is not database
                     or owner.scheduler.health is not session.health or owner.scheduler.lease is not lease)):
             raise ValueError("Index management requires the original desktop data domain and owner")
-        self.session, self.management, self._owner, self._runtime = session, management, owner, runtime
-
-    def _stopping(self) -> bool:
-        try:
-            self.management.require_held()
-        except StorageError:
-            return True
-        return self.session.health.snapshot().status != "healthy"
+        self.session, self._owner = session, owner
+        self._commands = LocalIndexCommands(management, session.health)
 
     async def response(self, method: str, path: str, query: str, authorization: str | None,
                        body: bytes, last_event_id: str | None) -> tuple[int, bytes]:
@@ -120,22 +91,10 @@ class LocalIndexApi:
     async def _dispatch(self, operation: str, request: dict[str, Any]) -> tuple[int, bytes]:
         try:
             with self.session.health.lifecycle.operation():
-                control = ExecutionControl(monotonic() + (1800 if operation == "download" else 120), self._stopping)
-                revision = request.get("expected_settings_revision")
-                if operation == "download":
-                    status = await self.management.download(confirmed=request["confirmed"], control=control,
-                        expected_revision=revision)
-                elif operation == "select-model":
-                    status = await _worker(lambda: self.management.select_model(request["native_selected_path"],
-                        control=control, expected_revision=revision))
-                elif operation == "set-enabled":
-                    status = await _worker(lambda: self.management.set_enabled(request["enabled"], expected_revision=revision))
-                elif operation == "cancel-download":
-                    status = await _worker(self.management.cancel_download)
-                else:
-                    status = await _worker(self.management.status)
-                return 200, local_index_to_json("StatusResult", {"contract_version": CONTRACT_VERSION,
-                    "instance_id": self.session.instance_id, "status": status})
+                status = await self._commands.execute(operation, request)
+                return 200, local_index_to_json("StatusResult", {
+                    "contract_version": CONTRACT_VERSION, "instance_id": self.session.instance_id, "status": status,
+                })
         except (StorageError, sqlite3.DatabaseError, ArtifactError, OSError, PrivateDirectoryError):
             self.session.health.storage_fault("LOCAL_INDEX_MANAGEMENT_STORAGE_FAILED")
             raise
