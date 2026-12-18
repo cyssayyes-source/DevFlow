@@ -160,6 +160,7 @@ files = [
     "backend/src/devflow/application/tool_execution/hooks.py",
     "backend/src/devflow/application/tool_execution/failures.py",
     "backend/src/devflow/application/tool_execution/settle.py",
+    "backend/src/devflow/application/tool_execution/planning.py",
     "backend/src/devflow/tools/contracts.py",
     "backend/src/devflow/tools/types.py",
     "backend/src/devflow/tools/validation_facts.py",

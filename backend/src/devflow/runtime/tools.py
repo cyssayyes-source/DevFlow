@@ -30,6 +30,7 @@ from devflow.workspaces.models import WorkspaceError
 from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
 from devflow.application.tool_execution.hooks import encode_hook_view, run_after_hooks, run_before_hooks
 from devflow.application.tool_execution.failures import failure_result
+from devflow.application.tool_execution.planning import persist_tool_plan
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
     validate_tool_call_material,
@@ -654,28 +655,21 @@ class ReadOnlyToolGateway:
         now = utc_timestamp(self._scheduler.clock())
         with self._db.transaction() as tx:
             existing = tool_ledger.tool_call(tx, request["call_id"])
-            if existing is not None:
-                if existing["request_hash"] != digest(request):
-                    raise IdempotencyConflict("Tool call is bound to another request")
-                if existing["status"] != "planned":
-                    raise AdmissionDenied("TOOL_CALL_UNSETTLED")
-                raw_id = existing["arguments_artifact_id"]
-            else:
-                self._basis(tx, doc)
-                self._register(tx, [(raw, "tool_arguments")])
-                tool_ledger.plan(
-                    tx, call_id=request["call_id"], run_id=request["identity"]["run_id"],
-                    epoch=request["identity"]["execution_epoch"], worker_id=self._scheduler.worker_id,
-                    request_hash=digest(request), request=canonical_bytes(request).decode(),
-                    tool_id=request["tool"]["tool_id"], version=request["tool"]["version"],
-                    tool_ref=canonical_bytes(request["tool"]).decode(), operation=request["operation"],
-                    input_seq=request["based_input_seq"], revision=request["context_revision"],
-                    arguments_id=raw.reference.artifact_id, source_id=request["source_ref"]["artifact_id"], now=now,
-                )
-                tool_ledger.advance_version(tx, raw.run_id)
-                append_run_event(tx, raw.run_id, "tool.planned", {"call_id": request["call_id"], "tool_name": request["tool"]["tool_id"], "tool_version": request["tool"]["version"],
-                       "arguments_hash": raw.reference.sha256, "context_revision": request["context_revision"], "based_input_seq": request["based_input_seq"]}, now)
-                raw_id = raw.reference.artifact_id
+            raw_id = persist_tool_plan(
+                tx,
+                request,
+                raw,
+                existing=existing,
+                worker_id=self._scheduler.worker_id,
+                now=now,
+                validate_basis=lambda: self._basis(tx, doc),
+                register_arguments=lambda: self._register(tx, [(raw, "tool_arguments")]),
+                plan=tool_ledger.plan,
+                advance_version=tool_ledger.advance_version,
+                append_event=lambda event_run_id, payload, event_now: append_run_event(
+                    tx, event_run_id, "tool.planned", payload, event_now
+                ),
+            )
             if request["operation"] == "apply_patch":
                 if self._patch is None or not self._patch.accepts(request["tool"]):
                     raise AdmissionDenied("EXECUTION_CAPABILITY_UNAVAILABLE")
