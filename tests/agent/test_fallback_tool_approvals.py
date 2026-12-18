@@ -11,7 +11,7 @@ from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.agent.successor_run import compile_compaction_successor_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
-from devflow.runtime.ports.compaction_link import SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
+from devflow.agent.state.compaction_link import SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
 from devflow.runtime.ports.graph import ResumeIntent
 from tests.agent import test_compaction_fallback_run as fallback_support
 from tests.agent.test_withdrawn_tool_interrupt import WithdrawnApprovalRuntime

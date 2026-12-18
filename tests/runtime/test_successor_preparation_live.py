@@ -15,7 +15,7 @@ from devflow.agent.successor_run import compile_compaction_successor_run_graph
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_successor_steps import ActiveSuccessorPreparation
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.compaction_link import SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
+from devflow.agent.state.compaction_link import SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from tests.runtime import test_compaction_replacement as support
 from tests.runtime import test_compaction_successor as successor_support
