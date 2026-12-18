@@ -25,7 +25,7 @@ from devflow.runtime.accounting import read_loop_accounting
 from devflow.runtime.model_dispatch import GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.common.errors import StorageError
 from devflow.tools.validation import canonical_bytes

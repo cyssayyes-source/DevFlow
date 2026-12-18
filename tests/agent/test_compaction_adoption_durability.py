@@ -25,7 +25,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.compaction_adoption import CompactionAdoptionService
 from devflow.runtime.compaction_adoption_records import load_adoption_record
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.runtime.ports.graph import GraphPosition
 from tests.runtime import test_successor_execution as support
 

@@ -23,7 +23,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.patches import PatchJournal
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
+from devflow.agent.ports import ModelOutcome, ModelRoleRequest
 from devflow.runtime.role_candidates import RoleCandidateContext
 from tests.agent.test_workflows import WorkflowState
 from tests.runtime.test_tool_cycle import ToolCycleFixture

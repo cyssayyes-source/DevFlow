@@ -197,7 +197,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.application.runs.admission import RunAdmission
         from devflow.runtime.ports.graph import GraphIdentity as LegacyGraphIdentity
         from devflow.agent.state.ports import GraphIdentity
-        from devflow.runtime.ports.agent import AgentRuntime as LegacyAgentRuntime
         from devflow.agent.ports import AgentRuntime
         from devflow.application.tool_execution.ports import ExecutionBackend
         from devflow.application.tool_execution.backend_process import BackendProcessIdentity
@@ -223,7 +222,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.agent.state.resource import ResourceBoundary
 
         self.assertIs(LegacyGraphIdentity, GraphIdentity)
-        self.assertIs(LegacyAgentRuntime, AgentRuntime)
 
     def test_api_and_application_dependencies(self):
         from devflow.check_architecture import main

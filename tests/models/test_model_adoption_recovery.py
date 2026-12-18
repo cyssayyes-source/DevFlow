@@ -34,7 +34,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
-from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
+from devflow.agent.ports import ModelOutcome, PreparedModelStep
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.application.models.ports import ModelBinding

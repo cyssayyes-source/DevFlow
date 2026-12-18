@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.logical_run import compile_logical_run_graph
-from devflow.runtime.ports.agent import ModelOutcome
+from devflow.agent.ports import ModelOutcome
 from devflow.application.common.errors import AdmissionDenied
 from devflow.tools.validation import canonical_bytes
 from tests.integration import test_logical_execution_owner as support

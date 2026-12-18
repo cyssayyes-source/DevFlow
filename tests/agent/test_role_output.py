@@ -18,7 +18,7 @@ from devflow.agent.role_output import (
     MAX_TEXT_BYTES, ROLE_OUTPUT_SCHEMA_URI, RoleOutputError,
     bind_role_output, prepare_role_output, role_output_schema,
 )
-from devflow.runtime.ports.agent import ToolGroup
+from devflow.agent.ports import ToolGroup
 from devflow.context.ports import SourceGuard
 from tests.models.provider_fixtures import PROVIDERS, make_provider
 

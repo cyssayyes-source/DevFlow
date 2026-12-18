@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelOutcome
+from devflow.agent.ports import ModelOutcome
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 
 

@@ -10,7 +10,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.runtime.compaction_records import load_compaction_record, require_compaction_record
 from devflow.runtime.compaction_selection import CompactionSelectionService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.errors import StorageError
 from tests.runtime.test_stopped_compaction import _StoppedCompactionFixture
 

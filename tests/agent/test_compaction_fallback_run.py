@@ -13,7 +13,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.logical_model import preparation
 from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.agent import ModelGraphError, ModelOutcome, PreparedModelStep, RunGraphError
+from devflow.agent.ports import ModelGraphError, ModelOutcome, PreparedModelStep, RunGraphError
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.agent.state.compaction_fallback import (

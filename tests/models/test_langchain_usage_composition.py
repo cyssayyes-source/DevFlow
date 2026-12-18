@@ -16,7 +16,7 @@ from devflow.agent.role_output_v2 import decode_tool_candidate, prepare_generic_
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.sources_v2 import GenericContextSourceService

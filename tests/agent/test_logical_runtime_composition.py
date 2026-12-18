@@ -17,7 +17,7 @@ from devflow.agent.logical_run import compile_logical_run_graph
 from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.agent import ModelOutcome
+from devflow.agent.ports import ModelOutcome
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.tools.validation import canonical_bytes

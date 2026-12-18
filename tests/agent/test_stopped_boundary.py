@@ -11,7 +11,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.model_call import compile_model_call_graph
 from devflow.agent.run_graph import compile_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
+from devflow.agent.ports import ModelOutcome, ModelRoleRequest
 from devflow.runtime.ports.graph import GraphIdentity, WaitBinding
 from tests.agent.test_run_graph import AgentRuntimeFixture
 from tests.agent.test_workflows import ModelRuntimeFixture, compile_workflow_root

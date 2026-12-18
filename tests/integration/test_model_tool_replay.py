@@ -20,7 +20,7 @@ from devflow.context.meter_v2 import GenericRequestMeter
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.models.generic_providers import GenericDeepSeekProvider, GenericOpenAIProvider
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.runtime.sources import EMPTY_EVIDENCE_DIGEST
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.tools.validation import canonical_bytes

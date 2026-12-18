@@ -20,7 +20,7 @@ from devflow.infrastructure.credentials.persistent import PersistentCredentialRe
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.context.ports import CapacityPolicy
 from devflow.runtime.ports.control import PauseCommand
 from devflow.agent.state.logical_model import (

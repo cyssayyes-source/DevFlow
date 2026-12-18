@@ -211,7 +211,7 @@ class PlanSelectionTests(unittest.TestCase):
     def test_candidate_agent_ports_import_without_graph_or_sdk_dependencies(self):
         result = subprocess.run([
             sys.executable, "-c",
-            "import sys; import devflow.runtime.ports.agent; "
+            "import sys; import devflow.agent.ports; "
             "assert not any(name.split('.')[0] in {'langgraph', 'langchain_core', 'openai'} for name in sys.modules)",
         ], capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)

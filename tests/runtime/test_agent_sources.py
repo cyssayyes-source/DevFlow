@@ -25,7 +25,7 @@ from devflow.runtime.inputs import InputService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.human import HumanWaitService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest
+from devflow.agent.ports import ModelOutcome, ModelRoleRequest
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.scheduler import _stamp
 from devflow.skills.run_catalog import RunSkillCatalog

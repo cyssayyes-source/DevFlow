@@ -16,7 +16,7 @@ from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRed
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ToolCallState
+from devflow.agent.ports import ToolCallState
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding

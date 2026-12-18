@@ -24,7 +24,7 @@ from devflow.infrastructure.models.attempt_providers import (
     ADAPTER_VERSION, AttemptDeepSeekProvider, AttemptOpenAIProvider,
 )
 from devflow.infrastructure.models import documents_v2
-from devflow.runtime.ports.agent import ToolGroup
+from devflow.agent.ports import ToolGroup
 from devflow.context.ports import SourceGuard
 from tests.agent import test_role_output as frozen
 from tests.agent import test_role_output_v2 as generic_roles

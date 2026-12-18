@@ -10,7 +10,7 @@ from devflow.agent.compaction_link_documents import (
     CompactionLinkDocumentError, MAX_DOCUMENT_BYTES,
     decode_compaction_link_document as decode, encode_compaction_link_document as encode,
 )
-from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
+from devflow.agent.ports import ModelRoleRequest, PreparedModelStep
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.agent.state.compaction_link import (

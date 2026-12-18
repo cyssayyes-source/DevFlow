@@ -22,7 +22,7 @@ from devflow.infrastructure.models.runtime_bindings import RunModelArtifacts
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.model_dispatch import CompactionModelDispatch, GenericModelDispatch, measure_dispatch
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelOutcome
+from devflow.agent.ports import ModelOutcome
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.application.common.errors import StorageError
 from devflow.runtime.models import ModelProtocol

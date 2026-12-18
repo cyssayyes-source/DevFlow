@@ -17,7 +17,7 @@ from devflow.agent.run_graph import compile_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from tests.runtime import test_agent_sources as source_support
 
 

@@ -22,7 +22,7 @@ from devflow.runtime.compaction_context import CompactionContextService, Registe
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.agent import ModelRoleRequest
+from devflow.agent.ports import ModelRoleRequest
 from devflow.context.ports import CapacityPolicy
 from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.application.models.ports import ModelBinding

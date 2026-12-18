@@ -10,7 +10,7 @@ from devflow.agent.compaction_fault_documents import (
     MAX_DOCUMENT_BYTES, CompactionFaultDocumentError,
     decode_compaction_fault_document as decode, encode_compaction_fault_document as encode,
 )
-from devflow.runtime.ports.agent import ModelOutcome
+from devflow.agent.ports import ModelOutcome
 from devflow.agent.state.compaction_fallback import CompactionFallback
 from devflow.agent.state.compaction_fault import FAULT_GRAPH_VERSION, FAULT_PROTOCOL, FAULT_STATE_VERSION
 from devflow.agent.state.logical_model import ModelLoopLimit

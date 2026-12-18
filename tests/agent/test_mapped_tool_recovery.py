@@ -17,7 +17,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.patches import PatchJournal
-from devflow.runtime.ports.agent import ToolCallState
+from devflow.agent.ports import ToolCallState
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.readonly import ReadOnlyTools
 from tests.agent.test_workflows import compile_workflow_root
