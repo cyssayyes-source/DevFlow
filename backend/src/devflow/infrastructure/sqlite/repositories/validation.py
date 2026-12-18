@@ -1,7 +1,9 @@
 """Validation evidence and requirements history. The caller owns each transaction."""
 
+from dataclasses import dataclass
 import sqlite3
 
+from devflow.application.workspace_validation.ports import PolicyDocument
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 
 
@@ -259,10 +261,29 @@ def workspace_exists(db: sqlite3.Connection | SqliteUnitOfWork, workspace_id: st
     return db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace_id,)).fetchone() is not None
 
 
-def insert_policy(tx: SqliteUnitOfWork, workspace_id: str, version: int, document: str, digest: str, now: str) -> None:
-    tx.execute(
-        "INSERT INTO workspace_validation_policies VALUES (?,?,?,?,?)", (workspace_id, version, document, digest, now)
-    )
+@dataclass(frozen=True, slots=True)
+class SqlitePolicyLedger:
+    tx: SqliteUnitOfWork
+
+    def workspace_exists(self, workspace_id: str) -> bool:
+        return workspace_exists(self.tx, workspace_id)
+
+    def current_version(self, workspace_id: str) -> int | None:
+        row = latest_policy(self.tx, workspace_id)
+        return row["version"] if row else None
+
+    def original(self, workspace_id: str, version: int) -> PolicyDocument | None:
+        row = policy(self.tx, workspace_id, version)
+        if row is None:
+            return None
+        return PolicyDocument(row["workspace_id"], row["version"], row["document"], row["policy_hash"], row["created_at"])
+
+    def insert(self, policy: PolicyDocument) -> None:
+        self.tx.execute(
+            "INSERT INTO workspace_validation_policies (workspace_id,version,document,policy_hash,created_at) "
+            "VALUES (?,?,?,?,?)",
+            (policy.workspace_id, policy.version, policy.document, policy.sha256, policy.created_at),
+        )
 
 
 def freeze_policy(

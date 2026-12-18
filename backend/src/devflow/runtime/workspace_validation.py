@@ -22,6 +22,7 @@ from devflow.tools.types import ArtifactRef as WireRef
 from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.common.time import utc_timestamp
+from devflow.application.workspace_validation.configure import stage_configuration, validate_configuration
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.validation_applicability import ValidationApplicabilityService
 from devflow.runtime.validation_records import ValidationRequest, _encoded
@@ -31,7 +32,6 @@ from devflow.runtime.validation_requirements import ValidationAssessment, Valida
 POLICY_PROFILE = "devflow.workspace-validation-policy.v1"
 _EMPTY_POLICY = _encoded({"profile": POLICY_PROFILE, "scopes": []})
 _PLACEHOLDER = ArtifactRef("validation_policy_template", "0" * 64, 0, "restricted_raw")
-_MAX_VERSION = 9_007_199_254_740_991
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,39 +180,22 @@ class WorkspaceValidationPolicies:
 
     def configure(self, workspace_id: str, scopes: tuple[UnittestScope, ...], *,
                   expected_version: int | None, idempotency_key: str) -> WorkspaceValidationPolicy:
-        validate("common.schema.json", workspace_id, "Id", version=2)
-        validate("common.schema.json", idempotency_key, "Id", version=2)
-        if expected_version is not None and (type(expected_version) is not int or not 1 <= expected_version < _MAX_VERSION):
-            raise ValueError("An exact previous policy version is required")
+        validate_configuration(workspace_id, expected_version, idempotency_key)
         content = policy_document(scopes)
-        request = {"workspace_id": workspace_id, "expected_version": expected_version, "policy": loads(content)}
         with self.scheduler.health.lifecycle.operation():
             try:
                 with self.database.transaction() as tx:
                     self.scheduler.require_ready()
-                    prior = tx.find_receipt("workspace_validation:" + workspace_id, idempotency_key, request)
-                    if prior is not None:
-                        version = prior.response_body["version"]
-                        row = validation.policy(tx, workspace_id, version)
-                        if row is None:
-                            raise StorageError("VALIDATION_POLICY_RECEIPT_MISMATCH")
-                        record = self._record(row)
-                        if prior.response_body != {"workspace_id": record.workspace_id, "version": record.version,
-                                                   "sha256": record.sha256}:
-                            raise StorageError("VALIDATION_POLICY_RECEIPT_MISMATCH")
-                        return record
-                    if not validation.workspace_exists(tx, workspace_id):
-                        raise AdmissionDenied("WORKSPACE_NOT_AVAILABLE")
-                    current = validation.latest_policy(tx, workspace_id)
-                    if (current["version"] if current else None) != expected_version:
-                        raise AdmissionDenied("VALIDATION_POLICY_VERSION_CONFLICT")
-                    version, now = (expected_version or 0) + 1, utc_timestamp(self.scheduler.clock())
-                    digest = sha256(content).hexdigest()
-                    validation.insert_policy(tx, workspace_id, version, content.decode(), digest, now)
-                    tx.store_receipt("workspace_validation:" + workspace_id, idempotency_key, request, 200,
-                                     {"workspace_id": workspace_id, "version": version, "sha256": digest}, now)
-                    tx.commit()
-                return WorkspaceValidationPolicy(workspace_id, version, digest, _decode(content.decode(), digest), now)
+                    policy, created = stage_configuration(
+                        validation.SqlitePolicyLedger(tx), workspace_id, content,
+                        expected_version=expected_version, idempotency_key=idempotency_key, clock=self.scheduler.clock,
+                    )
+                    if created:
+                        tx.commit()
+                return WorkspaceValidationPolicy(
+                    policy.workspace_id, policy.version, policy.sha256,
+                    _decode(policy.document, policy.sha256), policy.created_at,
+                )
             except IdempotencyConflict:
                 raise
             except (StorageError, sqlite3.DatabaseError, ArtifactError, OSError):
