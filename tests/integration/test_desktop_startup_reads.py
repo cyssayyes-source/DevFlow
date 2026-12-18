@@ -8,9 +8,8 @@ import unittest
 from unittest.mock import patch
 
 from contracts.desktop_v1 import desktop_to_json
-from devflow.bootstrap import run_desktop
+from devflow.bootstrap import compose_desktop_execution, run_desktop
 from devflow.runtime.desktop_agent import prepare_desktop_agent
-from devflow.runtime.desktop_execution import compose_desktop_execution
 from tests.api.test_desktop import startup
 
 
@@ -63,7 +62,7 @@ class DesktopStartupReadTests(unittest.IsolatedAsyncioTestCase):
             raise ListeningReached
 
         with patch("devflow.runtime.desktop_agent.prepare_desktop_agent", prepare), patch(
-                "devflow.runtime.desktop_execution.compose_desktop_execution", compose), patch(
+                "devflow.bootstrap.compose_desktop_execution", compose), patch(
                 "devflow.bootstrap.write_listening_pipe", listening):
             with self.assertRaises(ListeningReached):
                 await run_desktop(directory, desktop_to_json("StartupRequest", startup(

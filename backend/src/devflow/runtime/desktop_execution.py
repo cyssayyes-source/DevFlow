@@ -2,50 +2,35 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from uuid import uuid4
 
-import httpx
-
-from contracts.validation import loads
-from devflow.application.tool_execution.ports import ExecutionBackendFactory
+from devflow.application.common.errors import AdmissionDenied
+from devflow.application.runs.execution_profiles import require_execution_profile
+from devflow.application.runs.profiles import TrustedRunProfiles
+from devflow.application.skills.ports import SkillCatalogSource
+from devflow.application.workspace_protection.service import WorkspaceProtectionService
 from devflow.infrastructure.artifacts import LocalArtifactStore
-from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
-from devflow.memory.context_source import WorkspaceExperienceSource
-from devflow.application.skills.ports import SkillCatalogSource
+from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_profiles import DesktopProfileRegistry
-from devflow.runtime.execution_owner import AgentExecutionOwner, ExecutionToolFactory
+from devflow.runtime.execution_owner import AgentExecutionOwner
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.health import HealthGate
-from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.models import ModelProtocol
-from devflow.runtime.native_catalog import InstalledNativeCatalog, NativeReadCatalog
 from devflow.runtime.native_agent_catalog import InstalledAgentCatalog, NativeAgentCatalog
+from devflow.runtime.native_catalog import InstalledNativeCatalog, NativeReadCatalog
 from devflow.runtime.observation_bindings import ObservationBinding
-from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.patches import NativePatchBinding
 from devflow.runtime.processes import NativeProcessBinding
-from devflow.runtime.owners import BackendOwner
-from devflow.application.common.errors import AdmissionDenied
-from devflow.application.tool_execution.backend_process import BackendProcessProbe
-from devflow.application.runs.execution_profiles import require_execution_profile
-from devflow.integrations.telemetry.ports_product import RunTelemetryObserver
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.runtime.run_credentials import RunCredentialStore
-from devflow.application.runs.profiles import TrustedRunProfiles
-from devflow.runtime.runs import RunService
-from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.contracts import NativeReadBinding
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.models import WorkspaceRoot
-from devflow.application.workspace_protection.service import WorkspaceProtectionService
+
+from contracts.validation import loads
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,25 +69,13 @@ class DesktopExecution:
     protection: WorkspaceProtectionService
 
 
-def compose_desktop_execution(options: DesktopExecutionOptions, *, database: SqliteDatabase,
-        health: HealthGate, lease: DataDirectoryLease, store: LocalArtifactStore,
-        tool_factory: ExecutionToolFactory,
-        protection: WorkspaceProtectionService, configurations: SqliteProviderConfigurations,
-        saver: TrackedSqliteSaver, probe: BackendProcessProbe,
-        observe_root: Callable[[str], WorkspaceRoot], instance_id: str,
-        backend_factory: ExecutionBackendFactory | None = None,
-        profile_registry: DesktopProfileRegistry | None = None,
-        http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
-        index_runtime: LocalIndexRuntime | None = None,
-        telemetry: RunTelemetryObserver | None = None,
-        skill_sources: SkillCatalogSource,
-        experiences: WorkspaceExperienceSource | None = None,
-        ) -> DesktopExecution:
-    """Build the same original service family after startup reconciliation.
-
-    The optional transport is a trusted composition injection for offline
-    integration tests. It is not selected by any HTTP request or profile field.
-    """
+def require_execution_metadata(
+    options: DesktopExecutionOptions, *, database: SqliteDatabase, health: HealthGate,
+    lease: DataDirectoryLease, store: LocalArtifactStore, protection: WorkspaceProtectionService,
+    configurations: SqliteProviderConfigurations, skill_sources: SkillCatalogSource,
+    profile_registry: DesktopProfileRegistry | None,
+) -> SqliteToolMetadata:
+    """Verify all registered profiles and bindings before registering a backend owner."""
     if type(options) is not DesktopExecutionOptions:
         raise TypeError("Trusted desktop execution options are required")
     if not configurations.uses_database(database):
@@ -161,29 +134,4 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
             if definition["origin"] != {"kind": "native", "handler_key": binding.handler_key,
                     "implementation_digest": binding.implementation_digest}:
                 raise AdmissionDenied("EXECUTION_TOOL_BINDING_MISMATCH")
-    backend = BackendOwner(database, lease, saver, probe,
-        worker_id="worker_" + uuid4().hex, instance_id=instance_id)
-    backend.register(now=datetime.now(timezone.utc))
-    scheduler = RunScheduler(database, health, lease, worker_id=backend.worker_id, owner=backend)
-    scheduler.protection = protection
-    runs = RunService(database, metadata, observe_root=observe_root, health=health,
-        patch_tools=() if agent_catalog is None else tuple(agent_catalog.tools[name]
-            for name in ("apply_patch", "write_file", "edit_file")),
-        process_tools=() if agent_catalog is None else (agent_catalog.tools["execute_process"],))
-    intents = RunCreationIntentService(runs, options.profiles, backend,
-        profile_loader=None if profile_registry is None else profile_registry.snapshot)
-    credentials = RunCredentialStore(scheduler, intents, configurations=configurations)
-    owner = AgentExecutionOwner(scheduler, runs, store, saver, bindings=options.bindings,
-        patch_binding=None if agent_catalog is None else agent_catalog.patch_binding,
-        backend_factory=backend_factory,
-        process_binding=None if agent_catalog is None else agent_catalog.process_binding,
-        text_bindings=() if agent_catalog is None else agent_catalog.text_bindings,
-        observation_bindings=() if agent_catalog is None else
-            (*agent_catalog.observation_bindings, *agent_catalog.index_bindings, *agent_catalog.skill_bindings),
-        index_runtime=index_runtime,
-        index_build_tool=None if agent_catalog is None or not agent_catalog.index_bindings else
-            agent_catalog.tools["build_index"],
-        tool_factory=tool_factory, configurations=configurations, projection_policy=options.projection_policy, credential_store=credentials,
-        http_transport_factory=http_transport_factory, model_protocol=options.model_protocol,
-        telemetry=telemetry, skill_sources=skill_sources, experiences=experiences)
-    return DesktopExecution(owner, intents, ExecutionShutdown(owner), protection)
+    return metadata

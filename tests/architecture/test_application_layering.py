@@ -384,7 +384,10 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertEqual(violations, [])
 
     def test_execution_adapters_are_assembled_outside_runtime(self):
-        constructors = {"ProcessJournal", "PatchJournal", "ReadOnlyToolGateway", "ToolCycleService"}
+        constructors = {
+            "ProcessJournal", "PatchJournal", "ReadOnlyToolGateway", "ToolCycleService",
+            "AgentExecutionOwner", "RunCredentialStore",
+        }
         for source in (SOURCE_ROOT / "runtime").rglob("*.py"):
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
             for node in ast.walk(tree):

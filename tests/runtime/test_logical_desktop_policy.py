@@ -4,9 +4,8 @@ from dataclasses import replace
 import unittest
 
 from tests.support.skills import skill_registry
-from devflow.bootstrap import compose_execution_tools
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
-from devflow.runtime.desktop_execution import compose_desktop_execution
+from devflow.bootstrap import compose_desktop_execution
 from devflow.runtime.desktop_profiles import DesktopProfileProposal
 from devflow.runtime.desktop_readonly import prepare_desktop_readonly
 from devflow.runtime.models import ModelProtocol
@@ -27,7 +26,7 @@ class LogicalDesktopPolicyTests(RuntimeFixture, unittest.TestCase):
 
     def compose(self, options, registry=None):
         return compose_desktop_execution(options,
-            tool_factory=compose_execution_tools, configurations=SqliteProviderConfigurations(self.db),
+            configurations=SqliteProviderConfigurations(self.db),
             skill_sources=skill_registry(self.db), database=self.db, health=self.health, lease=self.lease,
             store=self.store, protection=self.protection, saver=None, probe=None, observe_root=None, instance_id="original",
             profile_registry=registry)

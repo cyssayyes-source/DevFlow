@@ -62,7 +62,17 @@ if TYPE_CHECKING:
     import httpx
     from contextlib import ExitStack
     from devflow.runtime.execution_owner import ExecutionTools, ToolAssembly
-    from devflow.runtime.desktop_execution import DesktopExecutionOptions
+    from devflow.runtime.desktop_execution import DesktopExecution, DesktopExecutionOptions
+    from devflow.runtime.desktop_profiles import DesktopProfileRegistry
+    from devflow.runtime.local_index_runtime import LocalIndexRuntime
+    from devflow.application.tool_execution.ports import ExecutionBackendFactory
+    from devflow.application.tool_execution.backend_process import BackendProcessProbe
+    from devflow.application.skills.ports import SkillCatalogSource
+    from devflow.application.workspace_protection.service import WorkspaceProtectionService
+    from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
+    from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
+    from devflow.integrations.telemetry.ports_product import RunTelemetryObserver
+    from devflow.workspaces.models import WorkspaceRoot
     from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 
 
@@ -145,6 +155,69 @@ def compose_execution_tools(config: ToolAssembly, initialization: ExitStack) -> 
     tool_cycle = ToolCycleService(scheduler, roles, tools, human, store,
         verifier=verifier, display=display, patch=journal)
     return ExecutionTools(sources, tools, inputs, tool_cycle)
+
+
+def compose_desktop_execution(options: DesktopExecutionOptions, *, database: SqliteDatabase,
+        health: HealthGate, lease: DataDirectoryLease, store: LocalArtifactStore,
+        protection: WorkspaceProtectionService, configurations: SqliteProviderConfigurations,
+        saver: TrackedSqliteSaver, probe: BackendProcessProbe,
+        observe_root: Callable[[str], WorkspaceRoot], instance_id: str,
+        backend_factory: ExecutionBackendFactory | None = None,
+        profile_registry: DesktopProfileRegistry | None = None,
+        http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
+        index_runtime: LocalIndexRuntime | None = None,
+        telemetry: RunTelemetryObserver | None = None,
+        skill_sources: SkillCatalogSource,
+        experiences: WorkspaceExperienceSource | None = None,
+        ) -> DesktopExecution:
+    """Build the same original service family after startup reconciliation.
+
+    The optional transport is a trusted composition injection for offline
+    integration tests. It is not selected by any HTTP request or profile field.
+    """
+    from datetime import datetime, timezone
+    from devflow.runtime.desktop_execution import DesktopExecution, require_execution_metadata
+    from devflow.runtime.execution_owner import AgentExecutionOwner
+    from devflow.runtime.execution_shutdown import ExecutionShutdown
+    from devflow.runtime.owners import BackendOwner
+    from devflow.runtime.run_creation_intents import RunCreationIntentService
+    from devflow.runtime.run_credentials import RunCredentialStore
+    from devflow.runtime.runs import RunService
+    from devflow.runtime.scheduler import RunScheduler
+
+    metadata = require_execution_metadata(
+        options, database=database, health=health, lease=lease, store=store,
+        protection=protection, configurations=configurations, skill_sources=skill_sources,
+        profile_registry=profile_registry,
+    )
+    agent_catalog = options.agent_catalog
+    backend = BackendOwner(database, lease, saver, probe,
+        worker_id="worker_" + uuid4().hex, instance_id=instance_id)
+    backend.register(now=datetime.now(timezone.utc))
+    scheduler = RunScheduler(database, health, lease, worker_id=backend.worker_id, owner=backend)
+    scheduler.protection = protection
+    runs = RunService(database, metadata, observe_root=observe_root, health=health,
+        patch_tools=() if agent_catalog is None else tuple(agent_catalog.tools[name]
+            for name in ("apply_patch", "write_file", "edit_file")),
+        process_tools=() if agent_catalog is None else (agent_catalog.tools["execute_process"],))
+    intents = RunCreationIntentService(runs, options.profiles, backend,
+        profile_loader=None if profile_registry is None else profile_registry.snapshot)
+    credentials = RunCredentialStore(scheduler, intents, configurations=configurations)
+    owner = AgentExecutionOwner(scheduler, runs, store, saver, bindings=options.bindings,
+        patch_binding=None if agent_catalog is None else agent_catalog.patch_binding,
+        backend_factory=backend_factory,
+        process_binding=None if agent_catalog is None else agent_catalog.process_binding,
+        text_bindings=() if agent_catalog is None else agent_catalog.text_bindings,
+        observation_bindings=() if agent_catalog is None else
+            (*agent_catalog.observation_bindings, *agent_catalog.index_bindings, *agent_catalog.skill_bindings),
+        index_runtime=index_runtime,
+        index_build_tool=None if agent_catalog is None or not agent_catalog.index_bindings else
+            agent_catalog.tools["build_index"],
+        tool_factory=compose_execution_tools, configurations=configurations,
+        projection_policy=options.projection_policy, credential_store=credentials,
+        http_transport_factory=http_transport_factory, model_protocol=options.model_protocol,
+        telemetry=telemetry, skill_sources=skill_sources, experiences=experiences)
+    return DesktopExecution(owner, intents, ExecutionShutdown(owner), protection)
 
 
 def _run_queries(database: SqliteDatabase) -> RunQueries[sqlite3.Connection]:
@@ -418,7 +491,6 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             from devflow.infrastructure.workspace.windows import WindowsWorkspace
             from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
             from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
-            from devflow.runtime.desktop_execution import compose_desktop_execution
             from devflow.runtime.models import ModelProtocol
             logical_execution = execution_options.model_protocol == ModelProtocol.ATTEMPT_V1
             probe = WindowsBackendProcessProbe()
@@ -448,7 +520,6 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
             with database.read_session():
                 execution = compose_desktop_execution(execution_options, database=database, health=health,
                     lease=lease, store=store, saver=saver, probe=probe, observe_root=workspace_observer,
-                    tool_factory=compose_execution_tools,
                     configurations=(profile_registry.configurations if profile_registry is not None
                                     else SqliteProviderConfigurations(database)),
                     protection=protection, skill_sources=skill_registry,

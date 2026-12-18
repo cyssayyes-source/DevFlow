@@ -12,10 +12,9 @@ import httpx
 
 from contracts import desktop_generation_v2, logical_observation_v2
 from contracts.desktop_v1 import desktop_to_json
-from devflow.bootstrap import run_desktop
+from devflow.bootstrap import compose_desktop_execution, run_desktop
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
-from devflow.runtime.desktop_execution import compose_desktop_execution
 from tests.api.test_desktop import HEADER, startup
 from tests.models.generic_fixtures import tool_response
 
@@ -30,8 +29,12 @@ class NamedDesktopRunTests(unittest.IsolatedAsyncioTestCase):
         database = SqliteDatabase(data / "business.sqlite3")
         ready, listening, requests, closed, owners = asyncio.Event(), {}, [], [], []
 
-        def compose(*args, **kwargs):
-            value = compose_desktop_execution(*args, **kwargs)
+        write_version = None
+
+        def compose(options, **kwargs):
+            nonlocal write_version
+            value = compose_desktop_execution(options, **kwargs)
+            write_version = options.agent_catalog.tools["write_file"]["version"]
             owners.append(value.owner)
             return value
 
@@ -79,7 +82,7 @@ class NamedDesktopRunTests(unittest.IsolatedAsyncioTestCase):
             ready.set()
 
         with patch("devflow.bootstrap.write_listening_pipe", announce), patch(
-                "devflow.runtime.desktop_execution.compose_desktop_execution", compose):
+                "devflow.bootstrap.compose_desktop_execution", compose):
             boot = asyncio.create_task(run_desktop(data, desktop_to_json("StartupRequest", startup(
                 required_capabilities=["desktop-profiles.v3", "desktop-generation.v2", "logical-observation.v2", "run.control"])),
                 logical_tools_agent=True, http_transport_factory=transport))
@@ -127,17 +130,20 @@ class NamedDesktopRunTests(unittest.IsolatedAsyncioTestCase):
             started = await exchange("POST", "/desktop-generation/v2/confirm", instance | {
                 "intent": prepared["intent"], "confirmation_id": "original_send", "secret": "offline-run-secret"})
             desktop_generation_v2.validate_generation("GenerationStatus", started)
-            run_id, approval = started["run"]["id"], None
+            run_id, snapshot = started["run"]["id"], None
             route = "/logical-observation/v2/runs/" + run_id
             try:
                 async with asyncio.timeout(100):
-                    while approval is None or approval["status"] != "pending" or snapshot["run"]["status"] != "waiting_approval":
+                    while True:
                         snapshot = await exchange("GET", route)
                         driver = owners[0]._handles[run_id].driver
                         self.assertIsNone(driver._outcome, driver._outcome)
                         logical_observation_v2.encode_snapshot(snapshot)
                         self.assertNotIn(snapshot["run"]["status"], ("failed", "cancelled", "recovering"), snapshot)
                         approval = snapshot["approval"]
+                        if (approval is not None and approval["status"] == "pending"
+                                and snapshot["run"]["status"] == "waiting_approval"):
+                            break
                         await asyncio.sleep(0.25)
             except TimeoutError:
                 with database.snapshot() as reader:
@@ -145,7 +151,7 @@ class NamedDesktopRunTests(unittest.IsolatedAsyncioTestCase):
                     events = [dict(row) for row in reader.execute("SELECT type,payload FROM run_events ORDER BY seq DESC LIMIT 8")]
                 self.fail(str({"requests": requests, "snapshot": snapshot, "calls": calls, "events": events}))
             self.assertFalse((workspace / "created.txt").exists())
-            self.assertEqual((approval["review"]["tool_name"], approval["review"]["tool_version"]), ("write_file", 3))
+            self.assertEqual((approval["review"]["tool_name"], approval["review"]["tool_version"]), ("write_file", write_version))
             decision = await exchange("POST", "/api/v2/approvals/" + approval["id"] + "/decision", {
                 "decision": "approve", "approval_revision": approval["approval_revision"],
                 "expected_approval_version": approval["version"], "expected_run_version": snapshot["run"]["version"]},

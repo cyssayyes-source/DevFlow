@@ -28,7 +28,11 @@ workspace-read capability, unambiguous selection and exact catalog/definition
 binding before publishing the listener. Invalid configuration never advertises
 generation. At most 64 profiles and 128 bindings are accepted.
 
-`compose_desktop_execution` returns `DesktopExecution(owner, intents, shutdown)`.
+`devflow.bootstrap.compose_desktop_execution` returns
+`DesktopExecution(owner, intents, shutdown, protection)`. The runtime validates
+registered profiles and native tool metadata before bootstrap registers an owner.
+The injected tool factory shares the owner's initialization cleanup stack so a
+later assembly failure closes any process backend already created.
 It registers the actual current BackendOwner, then constructs the original
 RunScheduler/RunService/credential store/execution owner family. Lifecycle binds
 that exact idle owner once after startup reconciliation. Only this composition

@@ -18,11 +18,10 @@ import httpx
 from contracts import desktop_generation_v2, logical_observation_v2
 from contracts.desktop_v1 import desktop_to_json
 from contracts.validation import loads
-from devflow.bootstrap import run_desktop
+from devflow.bootstrap import compose_desktop_execution, run_desktop
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
-from devflow.runtime.desktop_execution import compose_desktop_execution
 from devflow.runtime.local_index_service import LocalIndexService
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.tools.local_embeddings import LocalEmbeddings
@@ -97,7 +96,7 @@ class ParserDesktopSuccessTests(unittest.IsolatedAsyncioTestCase):
             ready.set()
 
         with patch("devflow.bootstrap.write_listening_pipe", announce), patch(
-                "devflow.runtime.desktop_execution.compose_desktop_execution", compose), patch.object(
+                "devflow.bootstrap.compose_desktop_execution", compose), patch.object(
                 TreeSitterSymbols, "parse", observed_parse), patch.object(
                 LocalEmbeddings, "__init__", side_effect=AssertionError("No semantic model construction")), patch.object(
                 LocalIndexService, "prepare_build", side_effect=AssertionError("No implicit index build")):

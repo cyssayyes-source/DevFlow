@@ -13,7 +13,6 @@ import httpx
 
 from contracts.validation import loads
 from tests.support.skills import skill_registry
-from devflow.bootstrap import compose_execution_tools
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from tests.support.conversations import conversation_service
@@ -22,7 +21,8 @@ from devflow.infrastructure.execution.backend_process import WindowsBackendProce
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
-from devflow.runtime.desktop_execution import DesktopExecutionOptions, compose_desktop_execution
+from devflow.runtime.desktop_execution import DesktopExecutionOptions
+from devflow.bootstrap import compose_desktop_execution
 from devflow.runtime.desktop_profile_preset import build_desktop_agent_profile
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
@@ -71,7 +71,7 @@ class DesktopAgentCompositionTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
             tx.commit()
 
     def compose(self, options=None, **kwargs):
-        return compose_desktop_execution(options or self.options, tool_factory=compose_execution_tools,
+        return compose_desktop_execution(options or self.options,
             configurations=SqliteProviderConfigurations(self.db),
             skill_sources=skill_registry(self.db),
             backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier), database=self.db, health=self.health,
