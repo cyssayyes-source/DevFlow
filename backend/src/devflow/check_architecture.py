@@ -10,7 +10,7 @@ import sys
 
 _FORBIDDEN_BY_LAYER = {
     "devflow.api": {"devflow.infrastructure", "devflow.runtime", "devflow.memory"},
-    "devflow.application": {"devflow.infrastructure", "devflow.runtime"},
+    "devflow.application": {"devflow.infrastructure", "devflow.runtime", "devflow.agent.state.ports"},
     "devflow.agent": {"devflow.api", "devflow.infrastructure", "devflow.runtime"},
     "devflow.infrastructure": {"devflow.api", "devflow.runtime"},
     "devflow.tools": {"devflow.api", "devflow.runtime"},

@@ -6,7 +6,7 @@ from dataclasses import asdict
 from typing import Any, Protocol
 
 from contracts.validation import loads
-from devflow.agent.state.ports import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.serialization import canonical_digest
 

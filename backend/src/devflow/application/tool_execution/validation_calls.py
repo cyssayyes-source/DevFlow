@@ -7,7 +7,7 @@ from dataclasses import asdict
 from hashlib import sha256
 from typing import Any, Protocol, cast
 
-from devflow.agent.state.ports import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.serialization import canonical_json
 from devflow.application.tool_execution.prepare import PreparedToolCall

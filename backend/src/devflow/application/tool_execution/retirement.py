@@ -6,7 +6,7 @@ from collections.abc import Iterable, Set
 from dataclasses import asdict
 from typing import Any
 
-from devflow.agent.state.ports import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.tool_execution.settle import TERMINAL
 from devflow.tools.validation import digest

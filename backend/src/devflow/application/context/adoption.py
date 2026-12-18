@@ -9,7 +9,7 @@ from contracts.validation import loads
 from devflow.agent.compaction_link_documents import encode_compaction_link_document
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.agent.state.compaction_link import PreparedCompactionLink, StoppedCompactionLink
-from devflow.agent.state.ports import DrainEvidence
+from devflow.application.runs.graph import DrainEvidence
 from devflow.application.common.errors import AdmissionDenied, StorageError
 from devflow.application.common.serialization import request_digest
 from devflow.application.runs.ports import RunRow

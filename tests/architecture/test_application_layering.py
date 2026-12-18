@@ -325,6 +325,15 @@ class ApplicationLayeringTests(unittest.TestCase):
             with self.subTest(package=package, statement=statement):
                 self.assertTrue(violations(ast.parse(statement), package))
 
+    def test_application_uses_canonical_graph_contracts(self):
+        from devflow.agent.state.ports import GraphIdentity as CompatibilityGraphIdentity
+        from devflow.application.runs.graph import GraphIdentity
+        from devflow.check_architecture import violations
+
+        self.assertIs(CompatibilityGraphIdentity, GraphIdentity)
+        self.assertTrue(violations(ast.parse("from devflow.agent.state.ports import GraphIdentity"),
+                                   "devflow.application.tool_execution"))
+
     def test_memory_workspace_version_compatibility_exports_infrastructure_adapter(self):
         from devflow.infrastructure.memory.workspace_version import WorkspaceMemoryVersions
         from devflow.memory.workspace_version import WorkspaceMemoryVersions as LegacyWorkspaceMemoryVersions

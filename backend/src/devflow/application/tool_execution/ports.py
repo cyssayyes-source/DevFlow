@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Literal, Protocol
 
 from devflow.agent.ports import WaitRequest
-from devflow.agent.state.ports import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.application.common.artifacts import ArtifactRecord
 from devflow.application.tool_execution.prepare import PreparedToolCall
 from devflow.application.tool_execution.settle import ToolCallResult
