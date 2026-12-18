@@ -60,7 +60,7 @@ class RunCancellationService:
         self.models.signal_stop(identity)
         self.tools.signal_stop(identity)
 
-    def _run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
+    def require_run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
         self.scheduler.lease.require_held()
         row = run_repository.run_state(tx, identity.run_id)
         if row is None or (row["graph_thread_id"], row["execution_epoch"], row["worker_id"],
@@ -99,7 +99,7 @@ class RunCancellationService:
         return stage_cancel(
             run_cancellation.SqliteCancellationLedger(tx, identity.run_id), asdict(identity),
             expected_run_version=expected_run_version, idempotency_key=idempotency_key,
-            owned_run=lambda: self._run(tx, identity),
+            owned_run=lambda: self.require_run(tx, identity),
             timestamp=lambda: utc_timestamp(self.scheduler.clock()),
         )
 
@@ -116,13 +116,13 @@ class RunCancellationService:
         if prior is None:
             return None
         result = cast(dict[str, Any], prior.response_body)
-        row = self._run(tx, identity)
+        row = self.require_run(tx, identity)
         if row["status"] != "cancelled" or row["result_message_id"] != result["result_message_id"]:
             raise AdmissionDenied("CANCELLATION_RECEIPT_MISMATCH")
         return result
 
     def _barrier(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
-        row = self._run(tx, identity)
+        row = self.require_run(tx, identity)
         if row["status"] in _TERMINAL or row["cancel_requested_at"] is None:
             raise AdmissionDenied("CANCELLATION_INTENT_REQUIRED")
         return execution_basis(tx, identity, row, coordinator=self.coordinator,
@@ -130,7 +130,7 @@ class RunCancellationService:
 
     def _uncertain(self, identity: GraphIdentity, code: str) -> None:
         with self.database.transaction() as tx:
-            run = self._run(tx, identity)
+            run = self.require_run(tx, identity)
             if run["status"] in _TERMINAL or run["cancel_requested_at"] is None:
                 return
             if run["status"] != "recovery_required" or run["recovery_reason"] != code:

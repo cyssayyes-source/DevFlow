@@ -6,11 +6,11 @@ from devflow.application.common.errors import ArtifactError
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime
 import math
 import sqlite3
 from typing import Any
 
+from devflow.application.runs.supervision import BudgetCheck, check_budget
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.failure import RunFailureService
 from devflow.application.common.errors import AdmissionDenied
@@ -84,7 +84,7 @@ class RunSupervisor:
         if self._task is not None or self._stopping:
             raise AdmissionDenied("ACTIVE_TIME_SUPERVISOR_CONFLICT")
         with self.failure.database.transaction() as tx:
-            run = self.failure._run(tx, self.identity)
+            run = self.failure.require_run(tx, self.identity)
             if run["status"] in {"succeeded", "failed", "cancelled"}:
                 raise AdmissionDenied("RUN_ALREADY_TERMINAL")
             if not self.activity.ledger.managed(tx, self.identity):
@@ -172,12 +172,12 @@ class RunSupervisor:
             return
         try:
             self._maintenance(owner)
-            if self._settlement is not None or self.identity in self.failure._settlements:
+            if self._settlement is not None or self.failure.has_settlement(self.identity):
                 raise AdmissionDenied("SUPERVISOR_SETTLEMENT_PENDING")
             async with self.failure.database.async_transaction() as tx:
                 if self._update_ack is not acknowledgement or self._update_owner != owner:
                     return
-                run = self.failure._run(tx, self.identity)
+                run = self.failure.require_run(tx, self.identity)
                 if run["status"] in {"succeeded", "failed", "cancelled"} or run["cancel_requested_at"] or run["stop_reason"]:
                     raise AdmissionDenied("SUPERVISOR_RUN_STOPPING")
                 self.failure.coordinator.quiescence_check(tx, self.identity)
@@ -194,16 +194,22 @@ class RunSupervisor:
         except AdmissionDenied as error:
             acknowledgement.set_exception(error)
 
-    async def _checkpoint(self) -> tuple[dict[str, Any], datetime | None, str | None, bool] | None:
+    async def _checkpoint(self) -> BudgetCheck | None:
         async with self.failure.database.async_transaction() as tx:
-            run = self.failure._run(tx, self.identity)
+            run = self.failure.require_run(tx, self.identity)
             if run["status"] in {"succeeded", "failed", "cancelled"}:
                 return None
             facts = self.activity.checkpoint_in(tx, self.identity)
             deadline = read_run_limits(tx, self.identity.run_id).deadline
             stopping, cancelled = run["stop_reason"], run["cancel_requested_at"] is not None
             tx.commit()
-        return facts, deadline, stopping, cancelled
+        interval = facts["interval"]
+        return check_budget(
+            now=self.failure.scheduler.clock(), deadline=deadline,
+            total_ns=facts["total_ns"], limit_ns=facts["limit_ns"],
+            interval_open=interval is not None and interval["status"] == "open",
+            stop_reason=stopping, cancelled=cancelled, flush_interval=self._flush,
+        )
 
     async def _run(self) -> None:
         try:
@@ -218,40 +224,26 @@ class RunSupervisor:
                     if observed is None:
                         self._resumed()
                         return
-                    facts, deadline, reason, cancelled = observed
-                    pending_failure = False
-                    now = self.failure.scheduler.clock()
-                    if not cancelled and reason in {None, "RUN_ACTIVE_TIME_EXCEEDED", "RUN_DEADLINE_EXCEEDED"}:
-                        if reason == "RUN_ACTIVE_TIME_EXCEEDED" or (reason is None and facts["limit_ns"] is not None
-                                                                   and facts["total_ns"] >= facts["limit_ns"]):
+                    if observed.failure is not None:
+                        if observed.failure == "RUN_ACTIVE_TIME_EXCEEDED":
                             self.failure.request_active_failure(self.identity)
-                            pending_failure = True
-                        elif reason == "RUN_DEADLINE_EXCEEDED" or deadline is not None and now >= deadline:
+                        else:
                             self.failure.request_deadline_failure(self.identity)
-                            pending_failure = True
-                        if pending_failure:
-                            if self._settlement is not None and self._settlement.done():
-                                try:
-                                    self._settlement.result()
-                                    return
-                                except AdmissionDenied as error:
-                                    if error.code != "FAILURE_DRAIN_UNVERIFIED":
-                                        raise
-                                self._settlement = None
-                            if self._settlement is None:
-                                self._settlement = self.failure.scheduler.health.lifecycle.spawn(
-                                    lambda: self.failure.settle_failure(self.identity, timeout=self._drain_timeout))
-                                self._settlement.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+                        if self._settlement is not None and self._settlement.done():
+                            try:
+                                self._settlement.result()
+                                return
+                            except AdmissionDenied as error:
+                                if error.code != "FAILURE_DRAIN_UNVERIFIED":
+                                    raise
+                            self._settlement = None
+                        if self._settlement is None:
+                            self._settlement = self.failure.scheduler.health.lifecycle.spawn(
+                                lambda: self.failure.settle_failure(self.identity, timeout=self._drain_timeout))
+                            self._settlement.add_done_callback(lambda task: None if task.cancelled() else task.exception())
                     self._resumed()
-                    delay = self._flush
-                    if not cancelled and reason is None and not pending_failure:
-                        if deadline is not None:
-                            delay = min(delay, max(0.001, (deadline - now).total_seconds()))
-                        interval = facts["interval"]
-                        if facts["limit_ns"] is not None and interval is not None and interval["status"] == "open":
-                            delay = min(delay, max(0.001, (facts["limit_ns"] - facts["total_ns"]) / 1_000_000_000))
                     try:
-                        async with asyncio.timeout(delay):
+                        async with asyncio.timeout(observed.delay):
                             await self._wake.wait()
                     except TimeoutError:
                         pass

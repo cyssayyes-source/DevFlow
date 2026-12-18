@@ -123,7 +123,7 @@ class RunDriver:
                 self.runtime.configure_from_run(self.identity, self.runs)
                 self.activity.ledger.configure(self.identity)
                 with self.scheduler.database.transaction() as tx:
-                    run = self.cancellation._run(tx, self.identity)
+                    run = self.cancellation.require_run(tx, self.identity)
                     if run["status"] != "running" or run["applied_input_seq"] != 0 or run["context_revision"] != 0:
                         raise AdmissionDenied("RUN_DRIVER_NEW_EXECUTION_REQUIRED")
                     trigger = run_intents.trigger_message(tx, self.identity.run_id)
@@ -198,7 +198,7 @@ class RunDriver:
 
     def _state(self) -> dict[str, Any]:
         with self.scheduler.database.transaction() as tx:
-            return dict(self.failure._run(tx, self.identity))
+            return dict(self.failure.require_run(tx, self.identity))
 
     def _cancel_command(self) -> str:
         with self.scheduler.database.transaction() as tx:

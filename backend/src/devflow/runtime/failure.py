@@ -66,6 +66,13 @@ class RunFailureService:
         """Snapshot owned tasks for shutdown without exposing the mutable registry."""
         return tuple(self._settlements.values())
 
+    def has_settlement(self, identity: GraphIdentity) -> bool:
+        return identity in self._settlements
+
+    def require_run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
+        """Read the owned run under the caller's transaction and current lease."""
+        return self._run(tx, identity)
+
     def signal_stop(self, identity: GraphIdentity) -> None:
         self.coordinator.signal_stop(identity)
         self.models.signal_stop(identity)
