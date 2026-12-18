@@ -8,7 +8,7 @@ import unittest
 import httpx
 
 from contracts.validation import loads
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.application.runs.control import PauseCommand
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
@@ -29,7 +29,7 @@ class ModelRetryResolutionTests(unittest.IsolatedAsyncioTestCase):
         f = self.f
         profile = f.profiled.document()
         profile.update(graph_version=CONTROLLED_RUN_GRAPH_VERSION, state_schema_version=CONTROLLED_RUN_STATE_VERSION)
-        retry_session = ConversationService(f.db).create_session(
+        retry_session = conversation_service(f.db).create_session(
             workspace_id=f.run["workspace_id"], title="Model retry resolution")['id']
         self.run = f.create_run(FrozenRunProfile(canonical_bytes(profile)), "controlled-retry", session=retry_session)
         f.scheduler.clock = lambda: f.now

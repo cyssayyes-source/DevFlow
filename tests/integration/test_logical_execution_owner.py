@@ -15,7 +15,7 @@ from devflow.agent.agent_documents import decode_agent_document
 from devflow.agent.decisions import LoopPolicy, PlanRequirements
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.conversations.messages import MessageRepository
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
 from devflow.memory import MemoryAccess, MemoryDetails, MemoryScope, MemoryService
 from devflow.memory.context_source import WorkspaceExperienceSource
@@ -113,7 +113,7 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         return WorkspaceExperienceSource(self.db, versions), MemoryService(self.db, access=access), saved, path
 
     def experience_run(self, key):
-        session = ConversationService(self.db).create_session(workspace_id=self.run["workspace_id"], title=key)
+        session = conversation_service(self.db).create_session(workspace_id=self.run["workspace_id"], title=key)
         self.run = self.runs.create_profiled(session["id"], self.creation, idempotency_key=key,
             profiles=TrustedRunProfiles((self.profiled,)))
         return self.run["id"]
@@ -253,7 +253,7 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         self.assertEqual(self.rows("agent_loop_states"), [])
 
     async def test_last_allowed_report_finishes_through_original_owner_without_an_extra_step(self):
-        session = ConversationService(self.db).create_session(workspace_id=self.run["workspace_id"], title="Report")
+        session = conversation_service(self.db).create_session(workspace_id=self.run["workspace_id"], title="Report")
         request = self.creation | {"execution_limits": {"mode": "loop_only.v1", "max_loops": 4}}
         self.run = self.runs.create_profiled(session["id"], request, idempotency_key="last-report",
             profiles=TrustedRunProfiles((self.profiled,)))
@@ -332,12 +332,12 @@ class LogicalExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
         self.assertEqual(self.durable(), before)
 
     async def test_logical_owner_refuses_legacy_profile_and_missing_native_binding(self):
-        other = ConversationService(self.db).create_session(workspace_id=self.run["workspace_id"], title="Old")
+        other = conversation_service(self.db).create_session(workspace_id=self.run["workspace_id"], title="Old")
         legacy = support.ExecutionOwnerTests.create_run(self, self.legacy_profile, "legacy", other["id"])
         value = self.profiled.document()
         value["actor_tools"] = self.legacy_profile.document()["actor_tools"]
         tools_profile = FrozenRunProfile(canonical_bytes(value))
-        other = ConversationService(self.db).create_session(workspace_id=self.run["workspace_id"], title="Tools")
+        other = conversation_service(self.db).create_session(workspace_id=self.run["workspace_id"], title="Tools")
         tools = self.runs.create_profiled(other["id"], self.creation, idempotency_key="tools",
             profiles=TrustedRunProfiles((tools_profile,)))
         owner = self.build(bindings=())

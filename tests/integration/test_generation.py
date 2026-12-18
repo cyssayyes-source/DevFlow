@@ -12,7 +12,7 @@ from contracts.desktop_v1 import desktop_to_json
 from contracts.validation import loads
 from devflow.api.desktop import DesktopSession, DrainFacts
 from devflow.api.generation import CAPABILITY
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.execution_shutdown import ExecutionShutdown
@@ -33,7 +33,7 @@ class GenerationFixture:
         self.f = _Fixture(self)
         await self.f.asyncSetUp()
         f = self.f
-        session = ConversationService(f.db).create_session(workspace_id=f.run["workspace_id"], title="Native generation")
+        session = conversation_service(f.db).create_session(workspace_id=f.run["workspace_id"], title="Native generation")
         config = f.runs.configuration(f.run["id"])
         self.intents = RunCreationIntentService(f.runs, TrustedRunProfiles((f.profiled,)), f.backend)
         self.credentials = RunCredentialStore(f.scheduler, self.intents)

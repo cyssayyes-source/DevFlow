@@ -20,7 +20,7 @@ from tests.support.skills import skill_registry
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.agent.run_graph import compile_tool_control_run_graph
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.agent_runtime import AgentRuntimeService
@@ -99,7 +99,7 @@ class ToolControlRuntimeTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestC
         def observe(path):
             return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
         workspace = workspace_registration_service(self.db, observe_root=observe).create(name="Candidate patch", root=str(self.repo))
-        self.session_id = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Original approval")["id"]
+        self.session_id = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="Original approval")["id"]
         self.service = CandidateRunService(self.db, self.catalog_manager.metadata,
             observe_root=observe, patch_tools=(installed.tool,))
         self.capabilities = frozenset({"workspace_read", "workspace_write"})

@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from contracts.validation import loads
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import ProviderBinding
@@ -288,7 +288,7 @@ class ToolRetirementTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
         (second_repo / "hello.txt").write_bytes(b"another workspace\n")
         workspace = workspace_registration_service(self.db, observe_root=lambda path: WorkspaceRoot(
             str(second_repo), WindowsWorkspace(path).root_identity)).create(name="second", root=str(second_repo))
-        session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="second")
+        session = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="second")
         config = self.runs.configuration(self.run["id"])
         request = {"text": "Read second workspace", "execution_mode": "controlled_local",
             "model": {"provider_id": "openai", "model_id": "offline", "api_profile": "openai.responses.v1"},

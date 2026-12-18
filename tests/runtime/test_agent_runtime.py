@@ -23,7 +23,7 @@ from devflow.infrastructure.credentials.persistent import PersistentCredentialRe
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.conversations.messages import MessageRepository
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.agent_sources import AgentSourceService
@@ -134,7 +134,7 @@ class AgentRuntimeFixture(RuntimeFixture):
         def observe(path):
             return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
         workspace = workspace_registration_service(self.db, observe_root=observe).create(name="agent workspace", root=str(self.repo))
-        self.session_id = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Agent read")["id"]
+        self.session_id = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="Agent read")["id"]
         self.service = RunService(self.db, self.catalog_manager.metadata, observe_root=observe)
         self.capabilities = frozenset({"workspace_read"})
 

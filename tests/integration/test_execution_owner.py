@@ -15,7 +15,7 @@ from contracts.validation import loads
 from tests.support.skills import skill_registry
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.context.meter import ByteEstimatePolicy
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
 from devflow.infrastructure.sqlite import SqliteDatabase
@@ -91,7 +91,7 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         def observe(value):
             return WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
         workspace = workspace_registration_service(self.db, observe_root=observe).create(name="owner workspace", root=str(self.repo))
-        self.session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Owner Run")["id"]
+        self.session = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="Owner Run")["id"]
         self.runs = RunService(self.db, self.catalog_manager.metadata, observe_root=observe, health=self.health)
         self.profile = {"provider_id": "openai", "model_id": "offline", "api_profile": "openai.responses.v1",
             "config_version": 1, "adapter_version": "owner-fixture-v1", "capability_version": "text-only-v1"}
@@ -220,7 +220,7 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
     async def test_unsupported_profile_and_missing_binding_refuse_before_claim(self):
         value = self.profiled.document()
         value["graph_version"] = "unavailable-graph-v1"
-        session = ConversationService(self.db).create_session(workspace_id=self.run["workspace_id"], title="Unsupported")["id"]
+        session = conversation_service(self.db).create_session(workspace_id=self.run["workspace_id"], title="Unsupported")["id"]
         wrong = self.create_run(FrozenRunProfile(canonical_bytes(value)), "wrong-graph", session)
         owner = self.build(bindings=())
         before = self.durable()

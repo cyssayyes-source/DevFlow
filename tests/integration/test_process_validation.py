@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 from contracts.validation import loads
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactError, ArtifactRef
@@ -520,7 +520,7 @@ class ProcessValidationTests(ValidationProcessFixture, unittest.IsolatedAsyncioT
 
     async def test_foreign_run_requirements_artifact_rejected_before_plan_or_capture(self):
         config = self.runs.configuration(self.run["id"])
-        session = ConversationService(self.db).create_session(workspace_id=config["workspace_id"], title="foreign")
+        session = conversation_service(self.db).create_session(workspace_id=config["workspace_id"], title="foreign")
         request = {"text": "Foreign validation requirements", "execution_mode": "controlled_local",
             "model": config["model"], "budget": config["budget"]}
         prepared_run = self.runs.prepare(session["id"], request, binding=ProviderBinding(**config["provider_binding"]),

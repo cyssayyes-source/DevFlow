@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 from contracts.model_attempt_v1 import validate_agent_attempt_result, validate_attempt_request, validate_attempt_result
 from contracts.validation import loads
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
@@ -56,7 +56,7 @@ class DeepSeekLogicalReadSuccessTests(unittest.IsolatedAsyncioTestCase):
             f.repo = Path(workspace.name)
             observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
             registered = workspace_registration_service(f.db, observe_root=observe).create(name="Logical read", root=str(f.repo))
-            f.session = ConversationService(f.db).create_session(
+            f.session = conversation_service(f.db).create_session(
                 workspace_id=registered["id"], title="Logical read success")["id"]
             f.legacy_profile = profile
             value = profile.document()

@@ -14,7 +14,7 @@ from unittest.mock import patch
 from contracts.validation import loads
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.run_graph import compile_tool_control_run_graph
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.active_time import RunActiveTime
@@ -68,7 +68,7 @@ class ToolControlDriverTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCa
         (self.repo / "note.txt").write_bytes(b"original\n")
         observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
         workspace = workspace_registration_service(self.db, observe_root=observe).create(name="Profiled patch", root=str(self.repo))
-        self.session_id = ConversationService(self.db).create_session(
+        self.session_id = conversation_service(self.db).create_session(
             workspace_id=workspace["id"], title="Retained original approval")["id"]
         self.service = RunService(self.db, self.catalog_manager.metadata,
             observe_root=observe, health=self.health,

@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from contracts.validation import loads
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
@@ -61,7 +61,7 @@ class LogicalExecutionProcessTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
             tx.commit()
         self.observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
         workspace = workspace_registration_service(self.db, observe_root=self.observe).create(name="Process", root=str(self.repo))
-        session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Original process")
+        session = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="Original process")
         self.runs = RunService(self.db, self.catalog_manager.metadata, observe_root=self.observe,
             health=self.health, process_tools=(installed.tool,))
         document = self.profiled.document()

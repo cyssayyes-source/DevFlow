@@ -14,7 +14,7 @@ from contracts.validation import loads
 from tests.support.skills import skill_registry
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.context.meter import ByteEstimatePolicy
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
@@ -61,7 +61,7 @@ def native_fixture(case, provider):
     def observe(path):
         return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
     workspace = workspace_registration_service(f.db, observe_root=observe).create(name="actual", root=str(f.repo))
-    session = ConversationService(f.db).create_session(workspace_id=workspace["id"], title="actual")
+    session = conversation_service(f.db).create_session(workspace_id=workspace["id"], title="actual")
     f.native = NativeReadCatalog(f.db, f.store)
     installed = f.native.install(created_at=f.now.isoformat())
     f.catalog, f.tool, f.bindings = installed.snapshot, installed.tools["read_file"], installed.bindings

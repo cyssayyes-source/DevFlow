@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from contracts.validation import loads
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.models import ModelProtocol
@@ -59,7 +59,7 @@ class LogicalExecutionPatchTests(RuntimeFixture, unittest.IsolatedAsyncioTestCas
             tx.commit()
         self.observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
         workspace = workspace_registration_service(self.db, observe_root=self.observe).create(name="Patch", root=str(self.repo))
-        session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Original patch")
+        session = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="Original patch")
         self.runs = RunService(self.db, self.catalog_manager.metadata, observe_root=self.observe,
             health=self.health, patch_tools=(installed.tool,))
         document = self.profiled.document()

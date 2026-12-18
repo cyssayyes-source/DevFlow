@@ -14,7 +14,7 @@ from contracts.validation import ContractError, loads
 from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequirements
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.context.meter import ByteEstimatePolicy
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
@@ -81,7 +81,7 @@ class TextWriteGatewayTests(unittest.IsolatedAsyncioTestCase):
                 tx.commit()
         observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
         workspace = workspace_registration_service(self.db, observe_root=observe).create(name="Text workspace", root=str(self.repo))
-        session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Text writes")
+        session = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="Text writes")
         binding = ProviderBinding("text_writer", 1, "openai", "openai.responses.v1", "https://example.invalid/v1", "unused")
         SqliteProviderConfigurations(self.db).register(binding, expected_version=None)
         self.runs = RunService(self.db, self.manager.metadata, observe_root=observe, health=self.health,

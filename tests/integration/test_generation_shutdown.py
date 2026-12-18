@@ -7,7 +7,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict
@@ -74,7 +74,7 @@ class GenerationShutdownTests(unittest.IsolatedAsyncioTestCase):
     async def test_shutdown_rechecks_inventory_after_original_confirmation_worker(self):
         f = self.f
         owner = f.build()
-        session = ConversationService(f.db).create_session(workspace_id=f.run["workspace_id"], title="Native")
+        session = conversation_service(f.db).create_session(workspace_id=f.run["workspace_id"], title="Native")
         config = f.runs.configuration(f.run["id"])
         request = {"text": "Original native request", "execution_mode": "controlled_local",
             "model": config["model"], "budget": config["budget"]}

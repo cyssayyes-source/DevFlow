@@ -5,7 +5,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import SecretValue
@@ -26,7 +26,7 @@ class RunCredentialExecutionTests(unittest.IsolatedAsyncioTestCase):
         self.f.enterAsyncContext = self.enterAsyncContext
         await self.f.asyncSetUp()
         f = self.f
-        session = ConversationService(f.db).create_session(workspace_id=f.run["workspace_id"], title="Native")
+        session = conversation_service(f.db).create_session(workspace_id=f.run["workspace_id"], title="Native")
         config = f.runs.configuration(f.run["id"])
         request = {"text": "Explain the original requirement", "execution_mode": "controlled_local",
                    "model": config["model"], "budget": config["budget"]}

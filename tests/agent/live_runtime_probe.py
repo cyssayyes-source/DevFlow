@@ -25,7 +25,8 @@ from devflow.agent.decisions import AcceptanceCriterion, LoopPolicy, PlanRequire
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.run_graph import compile_run_graph
 from devflow.context.meter import ByteEstimatePolicy
-from devflow.conversations.service import ConversationService
+from devflow.application.conversations.service import ConversationService
+from devflow.infrastructure.sqlite.repositories.conversations import SqliteConversationStore
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
@@ -102,7 +103,8 @@ class ProbeRuntime:
             SqliteWorkspaceRegistrationStore(self.db), observe_root=observe,
         )
         workspace = workspaces.create(name="Runtime probe", root=str(self.workspace))
-        session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Read marker")
+        conversations = ConversationService(SqliteConversationStore(self.db))
+        session = conversations.create_session(workspace_id=workspace["id"], title="Read marker")
         service = RunService(self.db, native.metadata, observe_root=observe)
         creation = {"text": (
             "Read marker.txt in this workspace using the available native read tool. "

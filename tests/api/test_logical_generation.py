@@ -15,7 +15,7 @@ from devflow.api.desktop import DesktopSession, DrainFacts
 from devflow.api.generation import CAPABILITY, LOGICAL_CAPABILITY, GenerationApi
 from devflow.api.server import DesktopHttpServer
 from devflow.conversations.messages import MessageRepository
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.generation import GenerationService
@@ -45,7 +45,7 @@ class LogicalGenerationHttpTests(unittest.IsolatedAsyncioTestCase):
         await self.f.asyncSetUp()
         f = self.f
         f.hold_close = True
-        session = ConversationService(f.db).create_session(workspace_id=f.run["workspace_id"], title="Logical send")
+        session = conversation_service(f.db).create_session(workspace_id=f.run["workspace_id"], title="Logical send")
         self.intents = RunCreationIntentService(f.runs, TrustedRunProfiles((f.profiled,)), f.backend)
         self.credentials = RunCredentialStore(f.scheduler, self.intents)
         self.owner = f.build(secret_reader=None, credential_store=self.credentials)
@@ -126,7 +126,7 @@ class LogicalGenerationHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(code, 503)
         self.assertEqual(self.f.durable(), before)
         self.assertEqual((self.owner._handles, self.f.http_requests, self.f.credential_reads), ({}, [], []))
-        old_session = ConversationService(self.f.db).create_session(
+        old_session = conversation_service(self.f.db).create_session(
             workspace_id=self.f.run["workspace_id"], title="Historical intent")
         legacy = RunCreationIntentService(self.f.runs, TrustedRunProfiles((self.f.legacy_profile,)), self.f.backend)
         old_request = {key: value for key, value in self.f.creation.items()

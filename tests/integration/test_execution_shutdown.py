@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.api.desktop import DrainFacts
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
@@ -180,7 +180,7 @@ class ExecutionShutdownTests(unittest.IsolatedAsyncioTestCase):
         (repo / "note.txt").write_text("not executed", encoding="utf-8")
         observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
         workspace = workspace_registration_service(f.db, observe_root=observe).create(name="external", root=str(repo))
-        session = ConversationService(f.db).create_session(workspace_id=workspace["id"], title="Planned")["id"]
+        session = conversation_service(f.db).create_session(workspace_id=workspace["id"], title="Planned")["id"]
         f.run = f.create_run(f.profiled, "planned-exit", session)
         owner = self.partial_owner()
         identity = owner.get(f.run["id"]).identity

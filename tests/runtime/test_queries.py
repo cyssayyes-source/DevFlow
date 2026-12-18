@@ -182,11 +182,11 @@ class PatchQueryTests(PatchFixture, unittest.IsolatedAsyncioTestCase):
             run_queries(self.db).snapshot(self.run['id'], changes_cursor=page['next_changes_cursor'])
         with self.assertRaisesRegex(QueryError, 'INVALID_SNAPSHOT_CURSOR'):
             self.queries.snapshot(self.run['id'], changes_cursor='forged')
-        from devflow.conversations.service import ConversationService
+        from tests.support.conversations import conversation_service
         from devflow.application.common.credentials import ProviderBinding
 
         config = self.runs.configuration(self.run['id'])
-        session = ConversationService(self.db).create_session(workspace_id=self.run['workspace_id'], title='Another Run')
+        session = conversation_service(self.db).create_session(workspace_id=self.run['workspace_id'], title='Another Run')
         request = {'text': 'Another task', 'execution_mode': 'controlled_local',
                    'model': config['model'], 'budget': config['budget']}
         prepared = self.runs.prepare(session['id'], request, binding=ProviderBinding(**config['provider_binding']),

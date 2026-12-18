@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 from contracts.validation import loads
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
@@ -51,7 +51,7 @@ class ExecutionReadContract(RuntimeFixture):
         self.repo = Path(workspace.name)
         observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
         registered = workspace_registration_service(self.db, observe_root=observe).create(name="native read", root=str(self.repo))
-        self.session = ConversationService(self.db).create_session(
+        self.session = conversation_service(self.db).create_session(
             workspace_id=registered["id"], title="Production native read")["id"]
         self.fixture_contents = b"first\nverified second\n"
         (self.repo / "hello.txt").write_bytes(self.fixture_contents)

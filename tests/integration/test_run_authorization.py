@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from contracts.validation import loads
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.model_dispatch import _OwnedProvider
@@ -38,7 +38,7 @@ class AuthorizationExecutionTests(unittest.IsolatedAsyncioTestCase):
         self.repo = Path(external.name)
         (self.repo / "note.txt").write_text("original native bytes", encoding="utf-8")
         workspace = workspace_registration_service(f.db, observe_root=f.runs._observe_root).create(name="external", root=str(self.repo))
-        session = ConversationService(f.db).create_session(workspace_id=workspace["id"], title="Confirmed")["id"]
+        session = conversation_service(f.db).create_session(workspace_id=workspace["id"], title="Confirmed")["id"]
         config = f.runs.configuration(f.run["id"])
         request = {"text": "Explain the original requirement", "execution_mode": "controlled_local",
                    "model": config["model"], "budget": config["budget"]}

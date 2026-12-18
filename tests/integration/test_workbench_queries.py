@@ -10,7 +10,7 @@ from unittest.mock import patch
 from contracts.api import validate_http_response
 from contracts.validation import ContractError
 from devflow.conversations.messages import MessageRepository
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.health import HealthGate
@@ -33,7 +33,7 @@ class WorkbenchQueryTests(unittest.TestCase):
         self.health = HealthGate()
         self.health.finish_reconcile(0)
         self.queries = workbench_queries(self.db, health=self.health)
-        self.conversations = ConversationService(self.db, health=self.health)
+        self.conversations = conversation_service(self.db, health=self.health)
 
     def workspace(self, index):
         service = workspace_registration_service(self.db, health=self.health, observe_root=lambda _: WorkspaceRoot(

@@ -9,7 +9,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 from contracts.validation import ContractError, validate
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.workspaces.models import WorkspaceRoot
@@ -28,7 +28,7 @@ class WorkspaceRegistrationTests(unittest.TestCase):
 
     def test_registration_and_session_are_persistent_contract_values(self):
         workspace = self.service().create(name="Project", root="C:/project")
-        session = ConversationService(self.database).create_session(workspace_id=workspace["id"], title="Repair")
+        session = conversation_service(self.database).create_session(workspace_id=workspace["id"], title="Repair")
         validate("api.schema.json", workspace, "Workspace", version=2)
         validate("api.schema.json", session, "Session", version=2)
         restarted = SqliteDatabase(self.database.path)
@@ -53,7 +53,7 @@ class WorkspaceRegistrationTests(unittest.TestCase):
     def test_registered_workspace_and_session_identity_cannot_be_reassigned(self):
         workspace = self.service().create(name="Project", root="C:/project")
         other = self.service("C:/other", 2).create(name="Other", root="C:/other")
-        session = ConversationService(self.database).create_session(workspace_id=workspace["id"], title="Repair")
+        session = conversation_service(self.database).create_session(workspace_id=workspace["id"], title="Repair")
         for sql, values in (
             ("UPDATE workspaces SET root_identity='other' WHERE id=?", (workspace["id"],)),
             ("UPDATE workspaces SET canonical_root='C:/moved' WHERE id=?", (workspace["id"],)),
@@ -88,7 +88,7 @@ class WorkspaceRegistrationTests(unittest.TestCase):
         with self.assertRaises(WorkspaceError):
             workspace_registration_service(self.database, observe_root=lambda _: None).create(name="Project", root="C:/project")
         with self.assertRaises(WorkspaceError):
-            ConversationService(self.database).create_session(workspace_id="missing", title="Repair")
+            conversation_service(self.database).create_session(workspace_id="missing", title="Repair")
         with self.database.snapshot() as connection:
             self.assertEqual(connection.execute("SELECT count(*) FROM workspaces").fetchone()[0], 0)
             self.assertEqual(connection.execute("SELECT count(*) FROM sessions").fetchone()[0], 0)

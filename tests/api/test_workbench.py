@@ -13,7 +13,7 @@ from contracts.workbench_v1 import workbench_from_json
 from devflow.api.desktop import DesktopSession
 from devflow.api.server import DesktopHttpServer
 from devflow.api.workbench import WorkbenchApi
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from tests.support.workbench_queries import workbench_queries
 from tests.support.workspace_registration import workspace_registration_service
 from devflow.infrastructure.sqlite import SqliteDatabase
@@ -29,7 +29,7 @@ class WorkbenchHttpTests(unittest.IsolatedAsyncioTestCase):
     def compose_api(self, database, observe):
         return WorkbenchApi(
             workspaces=workspace_registration_service(database, observe_root=observe, health=self.health),
-            conversations=ConversationService(database, health=self.health),
+            conversations=conversation_service(database, health=self.health),
             queries=workbench_queries(database, health=self.health),
         )
 

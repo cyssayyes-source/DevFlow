@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from contracts.validation import loads
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.infrastructure.skills import SkillSourceStore
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
@@ -85,7 +85,7 @@ class LogicalSkillToolExecutionTests(RuntimeFixture, unittest.IsolatedAsyncioTes
             capabilities=sorted({"workspace_read", "workspace_write", "process_execute"}))
         self.profiled = FrozenRunProfile(canonical_bytes(document))
         self.creation["execution_limits"]["max_loops"] = 8
-        session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Skill tool continuation")
+        session = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="Skill tool continuation")
         self.run = self.runs.create_profiled(session["id"], self.creation,
             idempotency_key="skill-" + self.skill_operation + "-run",
             profiles=TrustedRunProfiles((self.profiled,)))

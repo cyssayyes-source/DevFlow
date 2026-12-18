@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from contracts.validation import ContractError, loads
 from devflow.agent.graph_adapter import DurableGraphAdapter
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import CatalogArtifactManagement, SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
@@ -121,7 +121,7 @@ class PatchFixture:
                 tx.commit()
         observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
         workspace = workspace_registration_service(self.db, observe_root=observe).create(name="workspace", root=str(self.repo))
-        session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="session")
+        session = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="session")
         provider = ProviderBinding("provider", 1, "openai", "openai.responses.v1", "https://example.invalid/v1", "credential")
         SqliteProviderConfigurations(self.db).register(provider, expected_version=None)
         self.runs = RunService(self.db, self.manager.metadata, observe_root=observe, patch_tools=(self.tool,))

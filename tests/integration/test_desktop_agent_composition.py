@@ -14,7 +14,7 @@ import httpx
 from contracts.validation import loads
 from tests.support.skills import skill_registry
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
-from devflow.conversations.service import ConversationService
+from tests.support.conversations import conversation_service
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
@@ -47,7 +47,7 @@ class DesktopAgentCompositionTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
         (self.workspace / "note.txt").write_bytes(b"before\n")
         self.observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
         workspace = workspace_registration_service(self.db, observe_root=self.observe).create(name="Combined", root=str(self.workspace))
-        self.session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="Combined")["id"]
+        self.session = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="Combined")["id"]
         self.saver = await self.enterAsyncContext(open_checkpoint_store(self.root / "checkpoints.sqlite3"))
         self.probe = WindowsBackendProcessProbe()
         self.addCleanup(self.probe.close)

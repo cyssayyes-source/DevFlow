@@ -9,8 +9,9 @@ from uuid import uuid4
 
 sys.path.insert(0, sys.argv[1])
 
-from devflow.conversations.messages import MessageRepository
-from devflow.conversations.service import ConversationService
+from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
+from devflow.application.conversations.service import ConversationService
+from devflow.infrastructure.sqlite.repositories.conversations import SqliteConversationStore
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import CatalogArtifactManagement, SqliteCatalogArtifactRegistry
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
@@ -18,11 +19,14 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.queued_cancellation import cancel_never_started_in
+from devflow.application.runs.queued_cancellation import cancel_queued
+from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import _event
 from devflow.tools.validation import canonical_bytes, digest
-from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
+from devflow.workspaces.models import WorkspaceRoot
+from devflow.application.workspaces.registration import WorkspaceRegistrationService
+from devflow.infrastructure.sqlite.repositories.workspace_registration import SqliteWorkspaceRegistrationStore
 
 root = Path(sys.argv[2])
 root.mkdir(parents=True, exist_ok=True)
@@ -34,6 +38,9 @@ def observe(path):
     workspace = WindowsWorkspace(path)
     return WorkspaceRoot(str(workspace.root), workspace.root_identity)
 
+
+workspaces = WorkspaceRegistrationService(SqliteWorkspaceRegistrationStore(database), observe_root=observe)
+conversations = ConversationService(SqliteConversationStore(database))
 
 if len(sys.argv) == 6 and sys.argv[3] == "inputs":
     # Persist consumer fixtures only; this is not a public input submission path.
@@ -81,8 +88,8 @@ elif len(sys.argv) == 4 and sys.argv[3] == "memory":
         database.initialize()
         project = root.parent / "workspace"
         project.mkdir()
-        workspace = WorkspaceService(database, observe_root=observe).create(name="Memory fixture", root=str(project))
-        session = ConversationService(database).create_session(workspace_id=workspace["id"], title="Terminal fixture")
+        workspace = workspaces.create(name="Memory fixture", root=str(project))
+        session = conversations.create_session(workspace_id=workspace["id"], title="Terminal fixture")
         blobs = root / "artifacts"
         blobs.mkdir()
         store = LocalArtifactStore(blobs, SqliteArtifactRegistry(database),
@@ -108,7 +115,8 @@ elif len(sys.argv) == 4 and sys.argv[3] == "memory":
         with database.transaction() as tx:
             row = tx.execute("SELECT * FROM runs WHERE id=?", (run["id"],)).fetchone()
             stamp = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
-            terminal = cancel_never_started_in(tx, row, now=stamp, messages=MessageRepository(database))
+            ledger = SqliteQueuedCancellationLedger(tx, MessageRepository(database))
+            terminal = cancel_queued(ledger, row, stamp)
             tx.commit()
     print(json.dumps({"runId": run["id"], "sessionId": session["id"], "workspaceId": workspace["id"],
                       "resultMessageId": terminal["result_message_id"]}))
@@ -178,7 +186,6 @@ elif len(sys.argv) == 5 and sys.argv[3] in ("related", "next"):
     service = RunService(database, manager.metadata, observe_root=observe)
     original = service.get(sys.argv[4])
     configuration = service.configuration(original["id"])
-    conversations = ConversationService(database)
     related = sys.argv[3] == "related"
     session_id = conversations.create_session(workspace_id=original["workspace_id"], title="Related fixture")["id"] \
         if related else original["session_id"]
@@ -219,8 +226,8 @@ else:
     workspace_path = root.parent / "workspace"
     workspace_path.mkdir()
 
-    workspace = WorkspaceService(database, observe_root=observe).create(name="Consumer fixture", root=str(workspace_path))
-    session = ConversationService(database).create_session(workspace_id=workspace["id"], title="Observed fixture")
+    workspace = workspaces.create(name="Consumer fixture", root=str(workspace_path))
+    session = conversations.create_session(workspace_id=workspace["id"], title="Observed fixture")
     blobs = root / "artifacts"
     blobs.mkdir()
     store = LocalArtifactStore(blobs, SqliteArtifactRegistry(database), catalog_registry=SqliteCatalogArtifactRegistry(database))
