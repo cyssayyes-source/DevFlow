@@ -28,7 +28,7 @@ from devflow.tools.types import (
 )
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
-from devflow.application.tool_execution.hooks import encode_hook_view, run_before_hooks
+from devflow.application.tool_execution.hooks import encode_hook_view, run_after_hooks, run_before_hooks
 from devflow.application.tool_execution.failures import failure_result
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
@@ -986,16 +986,18 @@ class ReadOnlyToolGateway:
         assert finished.projection_ref is not None
         projection_record = self._artifacts.get_artifact(finished.projection_ref)
         assert projection_record is not None
-        for name, hook in self._hooks:
-            try:
-                async with asyncio.timeout(5):
-                    await hook.after_call(cast(HookView, loads(canonical_bytes(view))), _wire(projection_record))
-                outcome, reason = "completed", None
-            except Exception:
-                outcome, reason = "failed", "TOOL_AFTER_HOOK_FAILED"
+        def audit_after_hook(name: str, outcome: str, reason: str | None) -> None:
             with self._db.transaction() as tx:
                 self._audit(tx, call_id, name, "after", outcome, reason)
                 tx.commit()
+
+        await run_after_hooks(
+            self._hooks,
+            view,
+            _wire(projection_record),
+            audit_sink=audit_after_hook,
+            encode_view=encode_hook_view,
+        )
         return finished
 
     @staticmethod

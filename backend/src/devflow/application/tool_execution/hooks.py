@@ -15,6 +15,7 @@ HookBinding = tuple[str, ToolHookPort]
 HookViewEncoder = Callable[[HookView], HookView]
 HookEvidenceReader = Callable[[WireRef, str], Awaitable[None]]
 HookAuditSink = Callable[[str, str, str | None, WireRef | None], None]
+AfterHookAuditSink = Callable[[str, str, str | None], None]
 
 
 async def run_before_hooks(
@@ -44,6 +45,25 @@ async def run_before_hooks(
         if outcome == "veto":
             return reason or "TOOL_HOOK_VETO"
     return None
+
+
+async def run_after_hooks(
+    hooks: tuple[HookBinding, ...],
+    view: HookView,
+    projection_ref: WireRef,
+    *,
+    audit_sink: AfterHookAuditSink,
+    encode_view: HookViewEncoder,
+) -> None:
+    """Run bounded after-call hooks without changing the completed result."""
+    for name, hook in hooks:
+        try:
+            async with asyncio.timeout(5):
+                await hook.after_call(encode_view(view), projection_ref)
+            outcome, reason = "completed", None
+        except Exception:
+            outcome, reason = "failed", "TOOL_AFTER_HOOK_FAILED"
+        audit_sink(name, outcome, reason)
 
 
 def encode_hook_view(view: HookView) -> HookView:

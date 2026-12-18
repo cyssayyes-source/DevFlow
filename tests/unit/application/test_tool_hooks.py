@@ -2,7 +2,7 @@
 
 import unittest
 
-from devflow.application.tool_execution.hooks import encode_hook_view, run_before_hooks
+from devflow.application.tool_execution.hooks import encode_hook_view, run_after_hooks, run_before_hooks
 
 
 class ToolHookLifecycleTests(unittest.IsolatedAsyncioTestCase):
@@ -80,3 +80,22 @@ class ToolHookLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(veto, "TOOL_HOOK_FAILED")
         self.assertEqual(audits, [("failing", "veto", "TOOL_HOOK_FAILED", None)])
         self.assertFalse(later.called)
+
+    async def test_after_hook_failure_is_audited_without_changing_result(self):
+        class Hook:
+            async def before_call(self, view):
+                return {"kind": "continue"}
+
+            async def after_call(self, view, result_projection_ref):
+                raise RuntimeError("after failure")
+
+        audits = []
+        await run_after_hooks(
+            (("observer", Hook()),),
+            {"run_id": "run", "call_id": "call"},
+            {"artifact_id": "projection", "sha256": "a" * 64, "size_bytes": 1,
+             "classification": "redacted_projection"},
+            audit_sink=lambda *record: audits.append(record),
+            encode_view=encode_hook_view,
+        )
+        self.assertEqual(audits, [("observer", "failed", "TOOL_AFTER_HOOK_FAILED")])
