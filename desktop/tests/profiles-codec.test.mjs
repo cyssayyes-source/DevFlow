@@ -25,7 +25,7 @@ test('profile bundle pins released source and endpoint semantics dependencies', 
   execFileSync(process.execPath, [path.join(desktop, 'scripts/generate-profiles-contracts.mjs'), '--check'], { cwd: desktop });
   assert.deepEqual(Object.keys(profilesSourceHashes), ['contracts/schemas/desktop-profiles-v1/profiles.schema.json',
     'contracts/desktop_profiles_v1.py', 'contracts/schemas/desktop-generation-v1/generation.schema.json',
-    'contracts/schemas/tools-v2/tools.schema.json', 'contracts/validation.py', 'backend/src/devflow/runtime/ports/credentials.py']);
+    'contracts/schemas/tools-v2/tools.schema.json', 'contracts/validation.py', 'backend/src/devflow/application/common/credentials.py']);
   for (const [source, expected] of Object.entries(profilesSourceHashes)) {
     const text = (await readFile(path.join(root, source), 'utf8')).replaceAll('\r\n', '\n');
     assert.equal(createHash('sha256').update(text).digest('hex'), expected, source);

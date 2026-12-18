@@ -23,7 +23,7 @@ elif sys.argv[1:] == ["--cases"]:
     print(json.dumps([check(case) for case in json.load(sys.stdin)], ensure_ascii=True))
 elif sys.argv[1:] == ["--endpoints"]:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend" / "src"))
-    from devflow.runtime.ports.credentials import canonicalize_endpoint
+    from devflow.application.common.credentials import canonicalize_endpoint
 
     results = []
     for value in json.load(sys.stdin):

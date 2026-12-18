@@ -10,7 +10,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied
+from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.tools.validation import canonical_bytes
 
 

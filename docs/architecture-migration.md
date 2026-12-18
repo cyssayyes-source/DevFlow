@@ -12,35 +12,26 @@ subprocess boundary remain unchanged.
   patch and process adapters.
 - `application/runs` owns public Run projections.
 - `application/runs/admission.py` owns Run admission facts, workspace claims,
-  and admission validation. `runtime/ports/admission.py` is a compatibility
-  export.
+  and admission validation.
 - `agent/state/ports.py` owns framework-independent graph positions, waits,
-  inputs, and graph capabilities. `runtime/ports/graph.py` is a compatibility
-  export.
-- `agent/ports.py` owns Agent capability values and protocols. The former
-  `runtime/ports/agent.py` remains a compatibility export.
+  inputs, and graph capabilities.
+- `agent/ports.py` owns Agent capability values and protocols.
 - `application/tool_execution/ports.py` owns execution backend, process, and
-  reservation contracts. `runtime/ports/execution.py` remains a compatibility
-  export for native adapters.
+  reservation contracts.
 - `application/tool_execution/backend_process.py` owns backend process identity
-  and observation facts. The former runtime port remains a compatibility export.
+  and observation facts.
 - `tools/validation_facts.py` owns validation manifests, environment facts, and
-  report DTOs. `runtime/ports/validation_facts.py` remains a compatibility
-  export.
+  report DTOs.
 - `tools/types.py` owns tool wire types, invocation results, and tool capability
-  protocols. `runtime/ports/tools.py` remains a compatibility export.
+  protocols.
 - `application/common/credentials.py` owns provider binding and secret
-  capability contracts. `runtime/ports/credentials.py` remains a compatibility
-  export.
+  capability contracts.
 - `application/common/artifacts.py` owns immutable artifact references, access
-  errors, and trusted artifact capabilities. `runtime/ports/artifacts.py`
-  remains a compatibility export.
+  errors, and trusted artifact capabilities.
 - `application/models/ports.py` owns provider, model binding, schema, and
-  model artifact capabilities. `runtime/ports/model.py` remains a compatibility
-  export for existing adapters.
+  model artifact capabilities.
 - `application/models/retry.py` and `retry_resolution.py` own provider timing
-  and retry decision facts. Their runtime port modules remain compatibility
-  exports.
+  and retry decision facts.
 - `application/context` owns role evidence selection, snapshot binding, and
   compaction selection, failure eligibility, and adoption policy.
 - Agent context and compaction repositories own the SQLite reads used to
@@ -73,14 +64,12 @@ subprocess boundary remain unchanged.
   caller's transaction. Replay authorization and revocation checks are owned
   by the runtime service.
 - `context/ports.py` owns context units, source guards, measurements, and
-  builder capabilities. `runtime/ports/context.py` is a compatibility export.
-- `context/historical.py` owns immutable historical Run result facts, while
-  `runtime/ports/context_v2.py` remains a compatibility export.
+  builder capabilities.
+- `context/historical.py` owns immutable historical Run result facts.
 - `application/common/errors.py` owns storage, artifact, admission, query, and
-  run application errors. Runtime port modules keep compatibility exports.
+  run application errors.
 - `workspaces/models.py` owns workspace identities, snapshots, and write
-  capability protocols. `runtime/ports/workspace.py` keeps compatibility
-  exports.
+  capability protocols.
 - `application/common/ports.py` owns the artifact capabilities consumed by
   application use cases.
 - `tools/contracts.py` owns exact native read, patch, and process bindings.
@@ -100,11 +89,12 @@ subprocess boundary remain unchanged.
 ## Composition and compatibility
 
 `bootstrap.py` constructs concrete protection adapters and passes them into
-the runtime composition. Legacy imports under `runtime` remain thin forwards
-while callers migrate. New application modules may depend on contracts and
-application or domain ports. They must not import infrastructure or runtime
-modules. The architecture check rejects every `devflow.runtime` import from
-`application`.
+the runtime composition. The retired `runtime/ports` package has no source
+modules. Internal desktop test producers and generated contract inputs use the
+canonical application and domain modules. New application modules may depend
+on contracts and application or domain ports. They must not import
+infrastructure or runtime modules. The architecture check rejects every
+`devflow.runtime` import from `application`.
 
 ## Fast verification
 

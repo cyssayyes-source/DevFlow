@@ -6,7 +6,7 @@ export const profilesSourceHashes: Readonly<Record<string, string>> = {
   "contracts/schemas/desktop-generation-v1/generation.schema.json": "afcf1c33191c84278aa03a56f814e3c43f338d1b8c7958cec812a8293503694b",
   "contracts/schemas/tools-v2/tools.schema.json": "bc730300cb05e1f11259863113ff2066a9d96a018589e2ea609e5e3d99b74427",
   "contracts/validation.py": "c8e18234460cae6db8457dc8e6100649268a1d4a7c2922d7427ad55da7c766f6",
-  "backend/src/devflow/runtime/ports/credentials.py": "252da852235acdfdd34841be7b642ce604f9c8fc665a090c183bce9633ca1732"
+  "backend/src/devflow/application/common/credentials.py": "252da852235acdfdd34841be7b642ce604f9c8fc665a090c183bce9633ca1732"
 };
 
 export const profilesSchema = {

@@ -7,7 +7,7 @@ const desktop = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const root = path.dirname(desktop);
 const sources = ['contracts/schemas/desktop-profiles-v1/profiles.schema.json', 'contracts/desktop_profiles_v1.py',
   'contracts/schemas/desktop-generation-v1/generation.schema.json', 'contracts/schemas/tools-v2/tools.schema.json', 'contracts/validation.py',
-  'backend/src/devflow/runtime/ports/credentials.py'];
+  'backend/src/devflow/application/common/credentials.py'];
 const target = path.join(desktop, 'src/main/backend/profilesContracts.generated.ts');
 const check = process.argv.includes('--check');
 if (process.argv.slice(2).some((value) => value !== '--check')) throw new Error('Unknown generator argument');

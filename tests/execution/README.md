@@ -5,8 +5,8 @@ HTTP route, ToolGateway, persistent reservation ledger, artifact store, or produ
 bootstrap has been connected. The frozen module/tool schemas were not changed.
 
 Owner: session C. Consumers: session A's ToolGateway/lifecycle coordinator and C's
-process tool. Candidate types are in `runtime/ports/execution.py`; they use ordinary
-Python dataclasses/Protocol and contain no native handles. Session A must review
+process tool. Execution contracts are in `application/tool_execution/ports.py`.
+They use ordinary Python dataclasses/Protocol and contain no native handles. Session A must review
 the wire mapping and reservation verifier before integration/release.
 
 ## Verified Environment
@@ -55,7 +55,7 @@ safe Run termination still belong to A's lifecycle integration.
 from devflow.infrastructure.execution.windows import (
     WindowsExecutionBackend, execution_spec_digest,
 )
-from devflow.runtime.ports.execution import ExecutionSpec, ExecutionReservation
+from devflow.application.tool_execution.ports import ExecutionSpec, ExecutionReservation
 
 # Supplied by A: bounded lookup of a committed reservation and current stop signal.
 backend = WindowsExecutionBackend(verify_reservation=runtime.verify_reservation)

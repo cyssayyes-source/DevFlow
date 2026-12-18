@@ -80,9 +80,9 @@ def upgrade_and_read(directory, old, revision):
     from devflow.infrastructure.sqlite.instance import DataDirectoryLease
     from devflow.runtime.health import HealthGate
     from devflow.runtime.native_catalog import NativeReadCatalog
-    from devflow.runtime.ports.admission import AdmissionDenied
-    from devflow.runtime.ports.artifacts import ArtifactRef
-    from devflow.runtime.ports.graph import GraphIdentity
+    from devflow.application.common.errors import AdmissionDenied
+    from devflow.application.common.artifacts import ArtifactRef
+    from devflow.application.runs.ports import GraphIdentity
     from devflow.runtime.queries import RunQueries
     from devflow.runtime.runs import RunService
     from devflow.runtime.scheduler import RunScheduler

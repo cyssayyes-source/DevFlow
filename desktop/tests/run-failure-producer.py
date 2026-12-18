@@ -10,8 +10,8 @@ from devflow.api.observation import ObservationApi, parse_observation
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.artifacts import ArtifactAccessDenied
+from devflow.application.common.errors import StorageError
 from devflow.runtime.queries import RunQueries
 from tests.integration.test_graph_retirement import checkpoint_counts
 from tests.integration.test_run_failure import RunFailureTests

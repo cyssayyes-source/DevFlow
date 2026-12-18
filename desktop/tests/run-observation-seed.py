@@ -17,7 +17,7 @@ from devflow.infrastructure.credentials.persistent import SqliteProviderConfigur
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.credentials import ProviderBinding
+from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import _event

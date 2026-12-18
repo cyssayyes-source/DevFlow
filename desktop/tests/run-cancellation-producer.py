@@ -13,8 +13,8 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.artifacts import ArtifactAccessDenied
+from devflow.application.common.errors import StorageError
 from devflow.runtime.queries import RunQueries
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

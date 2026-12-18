@@ -144,7 +144,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         }
         violations = []
         for source in root.rglob("*.py"):
-            if "runtime/ports" in source.as_posix() or "tests" in source.parts:
+            if "tests" in source.parts:
                 continue
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
             for node in ast.walk(tree):
