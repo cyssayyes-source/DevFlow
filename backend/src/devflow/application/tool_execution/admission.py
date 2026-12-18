@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any, Protocol
 
 from contracts.validation import loads
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.serialization import canonical_digest
 
@@ -83,3 +85,22 @@ def validate_tool_call_material(
         or available_tool["revision"] != expected["availability_revision"]
     ):
         raise AdmissionDenied("TOOL_AVAILABILITY_CHANGED")
+
+
+def validate_cancel_planned_call_basis(
+    row: Record | None,
+    identity: GraphIdentity,
+    *,
+    worker_id: str,
+) -> None:
+    """Permit cancellation only for the same unreserved, current-epoch call."""
+    if (
+        row is None
+        or loads(row["request"])["identity"] != asdict(identity)
+        or row["current_worker"] != worker_id
+        or row["worker_id"] != worker_id
+        or row["current_epoch"] != identity.execution_epoch
+        or row["reservation_id"] is not None
+        or row["status"] not in {"planned", "cancelled", "denied"}
+    ):
+        raise AdmissionDenied("TOOL_NOT_STARTED_UNVERIFIED")

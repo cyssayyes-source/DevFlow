@@ -29,7 +29,11 @@ from devflow.tools.types import (
 )
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
-from devflow.application.tool_execution.admission import validate_tool_call_material, validate_tool_run_state
+from devflow.application.tool_execution.admission import (
+    validate_cancel_planned_call_basis,
+    validate_tool_call_material,
+    validate_tool_run_state,
+)
 from devflow.application.tool_execution.native_read import (
     prepare_native_read,
     require_native_read_policy,
@@ -593,11 +597,8 @@ class ReadOnlyToolGateway:
         self._scheduler.lease.require_held()
         with self._db.snapshot() as connection:
             row = tool_ledger.cancellation_basis(connection, call_id)
-        if (row is None or loads(row["request"])["identity"] != asdict(identity)
-                or row["current_worker"] != self._scheduler.worker_id or row["worker_id"] != self._scheduler.worker_id
-                or row["current_epoch"] != identity.execution_epoch or row["reservation_id"] is not None
-                or row["status"] not in {"planned", "cancelled", "denied"}):
-            raise AdmissionDenied("TOOL_NOT_STARTED_UNVERIFIED")
+        validate_cancel_planned_call_basis(row, identity, worker_id=self._scheduler.worker_id)
+        assert row is not None
         doc = {"request": loads(row["request"]), "config": loads(row["config_snapshot"])}
         known = self._known(call_id, row["request_hash"])
         if row["operation"] == "execute_process":

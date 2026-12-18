@@ -5,7 +5,12 @@ import unittest
 
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.serialization import canonical_digest
-from devflow.application.tool_execution.admission import validate_tool_call_material, validate_tool_run_state
+from devflow.agent.state.ports import GraphIdentity
+from devflow.application.tool_execution.admission import (
+    validate_cancel_planned_call_basis,
+    validate_tool_call_material,
+    validate_tool_run_state,
+)
 
 
 class ToolAdmissionTests(unittest.TestCase):
@@ -102,3 +107,21 @@ class ToolAdmissionTests(unittest.TestCase):
                 self.request, self.config, policy=self.policy,
                 source_artifact=changed_source, available_tool=self.available,
             )
+
+    def test_cancel_requires_owned_unreserved_current_call(self):
+        identity = GraphIdentity("run", "thread", 2, "graph", 1)
+        row = {
+            "request": json.dumps({"identity": {
+                "run_id": "run", "graph_thread_id": "thread", "execution_epoch": 2,
+                "graph_version": "graph", "state_schema_version": 1,
+            }}),
+            "current_worker": "worker",
+            "worker_id": "worker",
+            "current_epoch": 2,
+            "reservation_id": None,
+            "status": "planned",
+        }
+        validate_cancel_planned_call_basis(row, identity, worker_id="worker")
+        row["reservation_id"] = "reservation"
+        with self.assertRaisesRegex(AdmissionDenied, "TOOL_NOT_STARTED_UNVERIFIED"):
+            validate_cancel_planned_call_basis(row, identity, worker_id="worker")
