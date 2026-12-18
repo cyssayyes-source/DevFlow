@@ -85,6 +85,33 @@ class ValidationGateway(Protocol):
     ) -> PreparedToolCall: ...
 
 
+def validate_settlement_retry(
+    identity: GraphIdentity,
+    call_id: str,
+    *,
+    current: Any | None,
+    worker_id: str,
+    stopped_calls: set[str],
+    owned_calls: set[str],
+    pending: tuple[dict[str, Any], Any, list[tuple[Any, str]]] | None,
+) -> tuple[dict[str, Any], Any, list[tuple[Any, str]]] | None:
+    """Authorize retry using only durable run facts and owner-local state."""
+    if current is None or (
+        current["graph_thread_id"], current["execution_epoch"], current["worker_id"]
+    ) != (identity.graph_thread_id, identity.execution_epoch, worker_id):
+        raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+    if call_id in stopped_calls:
+        raise AdmissionDenied("TOOL_CALL_UNSETTLED")
+    if pending is None:
+        if call_id not in owned_calls:
+            raise AdmissionDenied("VALIDATION_OWNER_REQUIRED")
+        return None
+    document = pending[0]
+    if document["request"]["identity"] != asdict(identity):
+        raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+    return pending
+
+
 def _selected_request(
     policies: FrozenValidationPolicyReader,
     transaction: Any,

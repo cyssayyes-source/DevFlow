@@ -1,12 +1,14 @@
 """Tool lifecycle rules without a desktop, native executor or database."""
 
 import unittest
+from dataclasses import asdict
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 from contracts.validation import ContractError
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
 from devflow.application.common.artifacts import ArtifactRef
+from devflow.agent.state.ports import GraphIdentity
 from devflow.application.tool_execution.dispatch import Dispatch, dispatch_call, not_started_evidence, not_started_result
 from devflow.application.tool_execution.native_read import (
     authorize_native_read_arguments,
@@ -22,6 +24,7 @@ from devflow.application.tool_execution.settle import (
     AdoptionBasis, CallReceipt, approval_denial_consumed, can_adopt_completed_result, replay,
     result_projection_document, result_status,
 )
+from devflow.application.tool_execution.validation_calls import validate_settlement_retry
 
 
 class ToolLifecycleTests(unittest.TestCase):
@@ -81,6 +84,20 @@ class ToolLifecycleTests(unittest.TestCase):
         self.assertTrue(can_adopt_completed_result(result, basis, **facts))
         facts["workspace_claimed"] = False
         self.assertFalse(can_adopt_completed_result(result, basis, **facts))
+
+    def test_validation_settlement_retry_requires_owner_and_matching_epoch(self):
+        identity = GraphIdentity("run", "thread", 2, "graph", 1)
+        current = {"graph_thread_id": "thread", "execution_epoch": 2, "worker_id": "worker"}
+        pending = ({"request": {"identity": asdict(identity)}}, object(), [])
+        self.assertIs(validate_settlement_retry(
+            identity, "call", current=current, worker_id="worker", stopped_calls=set(),
+            owned_calls={"call"}, pending=pending,
+        ), pending)
+        with self.assertRaisesRegex(AdmissionDenied, "TOOL_CALL_UNSETTLED"):
+            validate_settlement_retry(
+                identity, "call", current=current, worker_id="worker", stopped_calls={"call"},
+                owned_calls={"call"}, pending=pending,
+            )
 
     def test_result_status_and_projection_are_redacted(self):
         result = {"kind": "completed", "call_id": "call", "tool": {"tool_id": "read_file", "version": 1},

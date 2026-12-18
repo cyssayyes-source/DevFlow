@@ -35,6 +35,7 @@ from devflow.application.tool_execution.failures import failure_result
 from devflow.application.tool_execution.planning import persist_tool_plan
 from devflow.application.tool_execution.invocation import build_reserved_invocation, reservation_document
 from devflow.application.tool_execution.retirement import validate_retirement_facts
+from devflow.application.tool_execution.validation_calls import validate_settlement_retry
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
     validate_tool_call_material,
@@ -1031,22 +1032,23 @@ class ReadOnlyToolGateway:
         self._scheduler.lease.require_held()
         with self._db.snapshot() as connection:
             current = tool_ledger.run(connection, identity.run_id)
-        if current is None or (current["graph_thread_id"], current["execution_epoch"], current["worker_id"]) != (identity.graph_thread_id, identity.execution_epoch, self._scheduler.worker_id):
-            raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
         with self._ownership_lock:
-            if call_id in self._stops:
-                raise AdmissionDenied("TOOL_CALL_UNSETTLED")
             pending = self._validation_pending.get(call_id)
-            if pending is None:
-                if call_id not in self._owned_calls.get(identity, set()):
-                    raise AdmissionDenied("VALIDATION_OWNER_REQUIRED")
+            validated_pending = validate_settlement_retry(
+                identity,
+                call_id,
+                current=current,
+                worker_id=self._scheduler.worker_id,
+                stopped_calls=set(self._stops),
+                owned_calls=set(self._owned_calls.get(identity, set())),
+                pending=pending,
+            )
+            if validated_pending is None:
                 known = self.result(identity, call_id)
                 if known is None:
                     raise AdmissionDenied("VALIDATION_OWNER_REQUIRED")
                 return known
-            doc, result, records = pending
-            if doc["request"]["identity"] != asdict(identity):
-                raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+            doc, result, records = validated_pending
             stop = threading.Event()
             self._stops[call_id] = stop
             self._call_owners[call_id] = identity
