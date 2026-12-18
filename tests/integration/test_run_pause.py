@@ -99,7 +99,7 @@ class RunPauseTests(PauseAssertions, AgentRuntimeFixture, unittest.IsolatedAsync
         def failed_event(tx, *args):
             self.assertEqual(tx.execute("SELECT count(*) FROM pause_confirmations").fetchone()[0], 1)
             tx.execute("SELECT * FROM missing_pause_commit")
-        with patch("devflow.runtime.pause.append_run_event", side_effect=failed_event):
+        with patch("devflow.infrastructure.sqlite.repositories.run_control.append_run_event", side_effect=failed_event):
             with self.assertRaises(sqlite3.OperationalError):
                 await self.service_for().confirm_pause(self.identity, expected_pause_generation=1)
         with self.db.snapshot() as connection:
