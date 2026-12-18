@@ -43,7 +43,9 @@ from devflow.agent.state.role_preparation import (
     RolePreparationReader, StoppedRolePreparation,
 )
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.application.runs.segments import Operation, SegmentReservation
+from devflow.application.runs.segments import Operation
+from devflow.application.runs import retirement
+from devflow.application.runs.retirement import OwnedSegment, verified_drain
 from devflow.runtime.scheduler import RunScheduler
 
 
@@ -133,18 +135,7 @@ class _OwnedDriver:
     checkpoint_id: str | None = None
     cleanup: asyncio.Task[DrainEvidence] | None = None
     proof: DrainEvidence | None = None
-    segment: _OwnedSegment | None = None
-
-
-@dataclass
-class _OwnedSegment:
-    reservation: SegmentReservation
-    position_sha256: str | None = None
-    drain_sha256: str | None = None
-    driver_key: int | None = None
-    stopped_proof: DrainEvidence | None = None
-    never_dispatched: bool = False
-    failure_code: str | None = None
+    segment: OwnedSegment | None = None
 
 
 @dataclass
@@ -155,7 +146,7 @@ class _RunOwnership:
     operations: dict[asyncio.Future[None], asyncio.Task[Any]] = field(default_factory=dict)
     drivers: dict[int, _OwnedDriver] = field(default_factory=dict)
     cleanup: set[asyncio.Task[DrainEvidence]] = field(default_factory=set)
-    segments: dict[str, _OwnedSegment] = field(default_factory=dict)
+    segments: dict[str, OwnedSegment] = field(default_factory=dict)
     stopped_drivers: int = 0
     confirmations: dict[str, tuple[tuple[WaitEvidence, ...], AppliedInputs | None]] = field(default_factory=dict)
     reader: _OwnedDriver | None = None
@@ -266,10 +257,7 @@ class GraphCoordinator:
     def _owner_identity(self, connection: sqlite3.Connection, identity: GraphIdentity) -> None:
         self._scheduler.require_ready()
         current = graph_segments.execution_identity(connection, identity.run_id)
-        if current is None or tuple(current) != (
-                identity.execution_epoch, self._scheduler.worker_id, identity.graph_thread_id,
-                identity.graph_version, identity.state_schema_version):
-            raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
+        retirement.require_execution_identity(current, identity, self._scheduler.worker_id)
 
     def _bound_reader(self, owned: _OwnedDriver) -> None:
         if (not isinstance(owned.driver, CheckpointBoundGraph) or self._checkpoint_binding is None
@@ -518,7 +506,7 @@ class GraphCoordinator:
         owned = state.reader
         if (owned is None or owned.segment is None or not owned.operation.done()
                 or owned.cleanup is None or not owned.cleanup.done()
-                or not self._verified(owned.proof, expected.identity) or owned.proof is None
+                or not verified_drain(owned.proof, expected.identity) or owned.proof is None
                 or owned.proof.checkpoint_id != expected.checkpoint_id):
             raise AdmissionDenied("GRAPH_STOPPED_READER_REQUIRED")
         self._bound_reader(owned)
@@ -738,16 +726,10 @@ class GraphCoordinator:
         """Close local dispatch even when persisting cancellation is unavailable."""
         self._runs.setdefault(identity, _RunOwnership()).closed = True
 
-    @staticmethod
-    def _verified(drain: DrainEvidence | None, identity: GraphIdentity) -> bool:
-        return (drain is not None and drain.identity == identity
-                and drain.driver_stopped is True and drain.writers_stopped is True
-                and drain.pending_writes == 0 and drain.write_failures == 0)
-
     def _compact(self, identity: GraphIdentity, state: _RunOwnership) -> None:
         for key, owned in tuple(state.drivers.items()):
             if (owned.operation.done() and owned.cleanup is not None and owned.cleanup.done()
-                    and self._verified(owned.proof, identity) and owned.proof is not None
+                    and verified_drain(owned.proof, identity) and owned.proof is not None
                     and owned.proof.checkpoint_id == owned.checkpoint_id):
                 del state.drivers[key]
                 state.stopped_drivers += 1
@@ -755,7 +737,7 @@ class GraphCoordinator:
                     owned.segment.stopped_proof = owned.proof
 
     def _driver(self, identity: GraphIdentity, operation: asyncio.Future[None],
-                segment: _OwnedSegment | None = None) -> _OwnedDriver:
+                segment: OwnedSegment | None = None) -> _OwnedDriver:
         driver = self._factory(identity)
         owned = _OwnedDriver(driver, operation, segment=segment)
         self._runs[identity].drivers[id(owned)] = owned
@@ -830,7 +812,7 @@ class GraphCoordinator:
             self._compact(identity, state)
             stopped = not state.drivers or (terminal and all(
                 owned.operation.done() and owned.cleanup is not None and owned.cleanup.done()
-                and self._verified(owned.proof, identity) for owned in state.drivers.values()))
+                and verified_drain(owned.proof, identity) for owned in state.drivers.values()))
             if not state.operations and not state.cleanup and not state.reads and stopped:
                 # Unknown segments remain unsafe even if their local driver stopped.
                 if not terminal and any(item.drain_sha256 is None for item in state.segments.values()):
@@ -894,19 +876,10 @@ class GraphCoordinator:
     def failure_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, str]:
         """Only an error caught from this owner's original operation is a cause."""
         state = self._runs.get(identity)
-        if state is not None:
-            for owned in state.segments.values():
-                reservation = owned.reservation
-                if owned.failure_code != "CONTEXT_LIMIT_EXCEEDED" or owned.driver_key is None:
-                    continue
-                row = graph_segments.read_segment_evidence(tx, reservation.segment_id)
-                if row is not None and row["status"] == "unknown" and (
-                    row["run_id"], row["execution_epoch"], row["worker_id"], row["request_hash"], row["operation"]
-                ) == (identity.run_id, identity.execution_epoch, self._scheduler.worker_id,
-                      reservation.request_hash, reservation.operation):
-                    return {"segment_id": reservation.segment_id, "request_hash": reservation.request_hash,
-                            "error_code": owned.failure_code}
-        raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
+        return retirement.failure_origin(
+            identity, self._scheduler.worker_id, state.segments if state else {},
+            lambda segment_id: graph_segments.read_segment_evidence(tx, segment_id),
+        )
 
     def _retirement_facts(self, tx: SqliteUnitOfWork | sqlite3.Connection,
                            identity: GraphIdentity, *, terminal: bool = False, quiescent: bool = False,
@@ -920,51 +893,16 @@ class GraphCoordinator:
                 or (state.drivers and not terminal)):
             raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
         if terminal and any(not owned.operation.done() or owned.cleanup is None or not owned.cleanup.done()
-                            or not self._verified(owned.proof, identity) for owned in state.drivers.values()):
+                            or not verified_drain(owned.proof, identity) for owned in state.drivers.values()):
             raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
         self._scheduler.lease.require_held()
         current = graph_segments.execution_identity(tx, identity.run_id)
-        if current is None or tuple(current) != (
-            identity.execution_epoch, self._scheduler.worker_id, identity.graph_thread_id,
-            identity.graph_version, identity.state_schema_version,
-        ):
-            raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
-        rows = graph_segments.history(tx, identity.run_id)
-        if len(rows) != len(state.segments):
-            raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
-        facts = []
-        for row in rows:
-            owned = state.segments.get(row["id"])
-            if owned is None or row["status"] not in ({"settled", "unknown"} if terminal else {"settled"}):
-                raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
-            reservation = owned.reservation
-            if (reservation.identity != identity or row["execution_epoch"] != identity.execution_epoch
-                    or row["worker_id"] != reservation.worker_id or reservation.worker_id != self._scheduler.worker_id
-                    or row["operation"] != reservation.operation or row["request_hash"] != reservation.request_hash):
-                raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
-            if row["status"] == "unknown":
-                driver = state.drivers.get(owned.driver_key) if owned.driver_key is not None else None
-                proof = owned.stopped_proof if driver is None else driver.proof
-                if (not owned.never_dispatched and not self._verified(proof, identity)) or (
-                        owned.never_dispatched and owned.driver_key is not None):
-                    raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
-                facts.append({"segment_id": row["id"], "operation": reservation.operation,
-                    "request_hash": reservation.request_hash, "status": "unknown", "error_code": row["error_code"],
-                    "failure_code": owned.failure_code, "never_dispatched": owned.never_dispatched,
-                    "drain": None if proof is None else loads(encode_graph_document(proof))})
-                continue
-            if (row["position"] is None or row["drain"] is None
-                    or hashlib.sha256(row["position"].encode("utf-8")).hexdigest() != owned.position_sha256
-                    or hashlib.sha256(row["drain"].encode("utf-8")).hexdigest() != owned.drain_sha256):
-                raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
-            facts.append({"segment_id": row["id"], "operation": reservation.operation,
-                          "request_hash": reservation.request_hash, "position_sha256": owned.position_sha256,
-                          "drain_sha256": owned.drain_sha256})
-        result = {"identity": asdict(identity), "worker_id": self._scheduler.worker_id,
-                  "stopped_drivers": state.stopped_drivers + (len(state.drivers) if terminal else 0), "segments": facts}
-        if terminal:
-            result["mode"] = "terminal_only"
-        return result
+        retirement.require_execution_identity(current, identity, self._scheduler.worker_id)
+        return retirement.retirement_facts(
+            identity, self._scheduler.worker_id, graph_segments.history(tx, identity.run_id), state.segments,
+            terminal=terminal, stopped_drivers=state.stopped_drivers + (len(state.drivers) if terminal else 0),
+            proofs={key: driver.proof for key, driver in state.drivers.items()}, encode_drain=encode_graph_document,
+        )
 
     def confirm_retired(self, identity: GraphIdentity) -> None:
         """Finish captured business confirmations without another graph operation."""
@@ -1144,7 +1082,7 @@ class GraphCoordinator:
         reservation = self._scheduler.reserve(identity, segment_id=segment_id, operation=operation, request=request,
                                               reservation_check=check if expected is not None and (
                                                   self._human is not None or self._inputs is not None) else None)
-        segment = _OwnedSegment(reservation)
+        segment = OwnedSegment(reservation)
         state.segments[segment_id] = segment
         owned: _OwnedDriver | None = None
         try:
