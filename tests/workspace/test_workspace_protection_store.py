@@ -44,11 +44,6 @@ class ProtectionObjectTests(unittest.TestCase):
         self.assertEqual(error.exception.code, "PROTECTION_STORE_CORRUPT")
         self.assertFalse((directory / "objects").exists())
 
-    def test_legacy_store_is_the_same_adapter(self):
-        from devflow.infrastructure.workspace.protection_store import ProtectionObjects as LegacyStore
-
-        self.assertIs(LegacyStore, ProtectionObjects)
-
     def test_snapshot_fallback_verifies_object_content(self):
         objects = ProtectionObjects(self.root)
         shadow_git = ShadowGitRepository(None, objects)

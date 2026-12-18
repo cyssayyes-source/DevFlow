@@ -12,7 +12,6 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
 from devflow.application.workspace_protection.ports import ProtectionTransaction, WorkspaceProtectionRepository
 from devflow.application.workspace_protection.service import WorkspaceProtectionService
-from devflow.runtime.workspace_protection import WorkspaceProtectionService as RuntimeProtectionService
 
 
 NOW = "2026-12-14T00:00:00Z"
@@ -78,9 +77,6 @@ class WorkspaceProtectionRepositoryTests(unittest.TestCase):
         workspace, tasks = self.repository.list_checkpoints("workspace", "run", 10)
         self.assertEqual(workspace[0], "volume:1")
         self.assertEqual(tasks[0]["checkpoints"][0]["excluded_count"], 1)
-
-    def test_runtime_compatibility_import_points_to_application_service(self):
-        self.assertIs(RuntimeProtectionService, WorkspaceProtectionService)
 
     def test_registration_persists_root_identity_conflict(self):
         with self.database.transaction() as tx:

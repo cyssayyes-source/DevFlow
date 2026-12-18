@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.workspace import WorkspaceError
-from devflow.workspaces.registration import WindowsWorkspaceObserver
+from devflow.infrastructure.workspace.registration import WindowsWorkspaceObserver
 
 
 @unittest.skipUnless(os.name == "nt", "Requires real Windows directory handles")

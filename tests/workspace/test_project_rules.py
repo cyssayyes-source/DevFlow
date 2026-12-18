@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.workspace import WorkspaceError
-from devflow.workspaces.project_rules import ProjectRuleSource
+from devflow.infrastructure.workspace.project_rules import ProjectRuleSource
 
 
 @unittest.skipUnless(os.name == "nt", "Uses rooted native file handles")

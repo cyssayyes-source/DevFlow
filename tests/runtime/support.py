@@ -12,7 +12,7 @@ from tests.support.sqlite import fresh_database
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.infrastructure.sqlite.repositories.workspace_protection import SqliteWorkspaceProtectionRepository
-from devflow.infrastructure.workspace.protection_store import ProtectionObjects
+from devflow.infrastructure.workspace.protection.snapshots import ProtectionObjects
 from devflow.infrastructure.execution.git_runner import GitCommandRunner
 from devflow.infrastructure.workspace.git import VERIFIED_GIT_VERSIONS
 from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
