@@ -22,7 +22,7 @@ from devflow.application.tool_execution.prepare import ToolPreflight
 from devflow.application.tool_execution.reserve import ReservationLedger, reserve
 from devflow.application.tool_execution.settle import (
     AdoptionBasis, CallReceipt, approval_denial_consumed, can_adopt_completed_result, replay,
-    result_projection_document, result_status,
+    result_projection_document, result_status, validate_settlement_row,
 )
 from devflow.application.tool_execution.validation_calls import validate_settlement_retry
 
@@ -107,6 +107,16 @@ class ToolLifecycleTests(unittest.TestCase):
         self.assertEqual(result_projection_document(result, "call"), {
             "call_id": "call", "kind": "completed", "outcome": "failed", "error_code": "FILE_NOT_FOUND",
         })
+
+    def test_settlement_row_rejects_conflict_and_replays_input_superseded(self):
+        row = {"id": "call", "request_hash": "a" * 64, "status": "planned", "reservation_id": None,
+               "result": '{"kind":"input_superseded"}'}
+        with self.assertRaisesRegex(AdmissionDenied, "TOOL_CALL_CONFLICT"):
+            validate_settlement_row(row, "b" * 64, not_started=False, reservation_id=None)
+        row["status"] = "cancelled"
+        replayed = validate_settlement_row(row, "a" * 64, not_started=True, reservation_id=None)
+        self.assertIsNotNone(replayed)
+        self.assertEqual(replayed.status, "cancelled")
 
 
 class DispatchTests(unittest.IsolatedAsyncioTestCase):

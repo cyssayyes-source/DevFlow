@@ -53,7 +53,7 @@ from devflow.application.tool_execution.reserve import reserve
 from devflow.application.tool_execution.settle import (
     CallResult as CallResult, InputSupersededResult as InputSupersededResult,
     NotStartedResult as NotStartedResult, ToolCallResult as ToolCallResult, replay,
-    can_adopt_completed_result, result_projection_document, result_status,
+    can_adopt_completed_result, result_projection_document, result_status, validate_settlement_row,
 )
 from devflow.infrastructure.sqlite.repositories import graph_segments, runs, tool_catalog, tools as tool_ledger
 from devflow.runtime.runs import RunService
@@ -1139,17 +1139,14 @@ class ReadOnlyToolGateway:
             lease_held = False
         with self._db.transaction() as tx:
             row = tool_ledger.tool_call(tx, call_id)
-            if (not_started is not None and not_started.reservation_id is None and row is not None
-                    and row["request_hash"] == digest(request) and row["status"] == "cancelled"
-                    and loads(row["result"]).get("kind") == "input_superseded"):
-                return ToolCallResult(call_id, "cancelled", loads(row["result"]), False, None, None)
-            if row is None or row["request_hash"] != digest(request) or row["status"] not in ("planned", "started"):
-                raise AdmissionDenied("TOOL_CALL_CONFLICT")
-            if not_started is not None and (
-                row["status"] != ("planned" if not_started.reservation_id is None else "started")
-                or row["reservation_id"] != not_started.reservation_id
-            ):
-                raise AdmissionDenied("TOOL_CALL_CONFLICT")
+            row_result = validate_settlement_row(
+                row,
+                digest(request),
+                not_started=not_started is not None,
+                reservation_id=None if not_started is None else not_started.reservation_id,
+            )
+            if row_result is not None:
+                return row_result
             current = tool_ledger.adoption_basis(tx, run_id)
             if current is None:
                 raise AdmissionDenied("RUN_NOT_READY")

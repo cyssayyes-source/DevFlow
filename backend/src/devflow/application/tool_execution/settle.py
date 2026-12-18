@@ -1,7 +1,9 @@
 """Tool dispositions and replay decisions independent of storage."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import Literal, TypedDict, cast
+from typing import Any, Literal, TypedDict, cast
 
 from contracts.validation import loads
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
@@ -32,6 +34,36 @@ class InputSupersededResult(TypedDict):
 
 
 CallResult = AdapterResult | NotStartedResult | InputSupersededResult
+
+
+def validate_settlement_row(
+    row: Any,
+    request_hash: str,
+    *,
+    not_started: bool,
+    reservation_id: str | None,
+) -> ToolCallResult | None:
+    """Validate the durable row before settlement writes begin.
+
+    An input-superseded result is already terminal and can be replayed safely.
+    """
+    if (
+        not_started
+        and row is not None
+        and row["request_hash"] == request_hash
+        and row["status"] == "cancelled"
+        and loads(row["result"]).get("kind") == "input_superseded"
+    ):
+        result = loads(row["result"])
+        return ToolCallResult(row["id"], "cancelled", result, False, None, None)
+    if row is None or row["request_hash"] != request_hash or row["status"] not in ("planned", "started"):
+        raise AdmissionDenied("TOOL_CALL_CONFLICT")
+    if not_started and (
+        row["status"] != ("planned" if reservation_id is None else "started")
+        or row["reservation_id"] != reservation_id
+    ):
+        raise AdmissionDenied("TOOL_CALL_CONFLICT")
+    return None
 
 
 def result_status(result: CallResult) -> str:
