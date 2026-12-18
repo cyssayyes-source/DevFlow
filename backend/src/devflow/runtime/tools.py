@@ -9,7 +9,6 @@ from dataclasses import asdict
 import math
 import sqlite3
 import threading
-from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import uuid4
 
@@ -37,6 +36,7 @@ from devflow.application.tool_execution.admission import (
 from devflow.application.tool_execution.native_read import (
     prepare_native_read,
     require_native_read_policy,
+    validate_native_read_workspace,
 )
 from devflow.application.tool_execution.prepare import PreparedToolCall as PreparedToolCall, ToolPreflight
 from devflow.application.tool_execution.reserve import reserve
@@ -233,16 +233,15 @@ class ReadOnlyToolGateway:
             implementation_digest=binding.implementation_digest,
             operation=binding.operation,
         )
-        root = PureWindowsPath(config["canonical_root"])
-        data = PureWindowsPath(self._db.path.parent)
-        if root == data or root in data.parents or data in root.parents:
-            raise AdmissionDenied("CONTROL_DATA_WORKSPACE_OVERLAP")
-        workspace = self._workspace_factory(config["canonical_root"])
-        if f"{workspace.root_identity.volume}:{workspace.root_identity.file_id}" != config["root_identity"]:
-            raise AdmissionDenied("WORKSPACE_IDENTITY_CHANGED")
-        self._store.read_internal(ArtifactRef(**source_ref), run_id=identity.run_id)
-        if source_ref["classification"] != "restricted_raw":
-            raise AdmissionDenied("TOOL_SOURCE_INVALID")
+        validate_native_read_workspace(
+            canonical_root=config["canonical_root"],
+            expected_root_identity=config["root_identity"],
+            data_directory=str(self._db.path.parent),
+            run_id=identity.run_id,
+            source_reference=ArtifactRef(**source_ref),
+            workspace_factory=self._workspace_factory,
+            artifact_store=self._store,
+        )
         request = {"identity": asdict(identity), "call_id": call_id, "tool": tool, "arguments": arguments,
                    "operation": binding.operation, "based_input_seq": based_input_seq,
                    "context_revision": context_revision, "source_ref": source_ref}

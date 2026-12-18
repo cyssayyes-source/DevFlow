@@ -1,10 +1,12 @@
 """Tool lifecycle rules without a desktop, native executor or database."""
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 from contracts.validation import ContractError
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.tool_execution.dispatch import dispatch_call
 from devflow.application.tool_execution.native_read import (
     authorize_native_read_arguments,
@@ -12,6 +14,7 @@ from devflow.application.tool_execution.native_read import (
     require_native_read_binding,
     require_native_read_policy,
     require_native_read_result_limit,
+    validate_native_read_workspace,
 )
 from devflow.application.tool_execution.prepare import ToolPreflight
 from devflow.application.tool_execution.reserve import ReservationLedger, reserve
@@ -150,3 +153,40 @@ class NativeReadAuthorizationTests(unittest.TestCase):
         registry.register.assert_called_once()
         registry.resolve.assert_called_once()
         registry.schemas.validate.assert_called_once_with({}, {**self.arguments, "start_line": 1}, 4096)
+
+    def test_workspace_validation_binds_identity_and_restricted_source(self):
+        workspace_factory = Mock(return_value=SimpleNamespace(
+            root_identity=SimpleNamespace(volume=1, file_id=2),
+        ))
+        artifact_store = Mock()
+        reference = ArtifactRef("artifact", "a" * 64, 3, "restricted_raw")
+        validate_native_read_workspace(
+            canonical_root=r"C:\workspaces\project",
+            expected_root_identity="1:2",
+            data_directory=r"C:\app-data",
+            run_id="run",
+            source_reference=reference,
+            workspace_factory=workspace_factory,
+            artifact_store=artifact_store,
+        )
+        artifact_store.read_internal.assert_called_once_with(reference, run_id="run")
+        with self.assertRaisesRegex(AdmissionDenied, "WORKSPACE_IDENTITY_CHANGED"):
+            validate_native_read_workspace(
+                canonical_root=r"C:\workspaces\project",
+                expected_root_identity="1:3",
+                data_directory=r"C:\app-data",
+                run_id="run",
+                source_reference=reference,
+                workspace_factory=workspace_factory,
+                artifact_store=artifact_store,
+            )
+        with self.assertRaisesRegex(AdmissionDenied, "CONTROL_DATA_WORKSPACE_OVERLAP"):
+            validate_native_read_workspace(
+                canonical_root=r"C:\app-data\project",
+                expected_root_identity="1:2",
+                data_directory=r"C:\app-data",
+                run_id="run",
+                source_reference=reference,
+                workspace_factory=workspace_factory,
+                artifact_store=artifact_store,
+            )

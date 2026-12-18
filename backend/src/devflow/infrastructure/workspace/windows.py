@@ -65,6 +65,8 @@ class DirectoryScan:
 
 
 class WindowsWorkspace:
+    root_identity: FileIdentity
+
     def __init__(self, root: str | Path, *, max_file_bytes: int = 8 * 1024 * 1024,
                  write_guard: WriteEvidenceGuard | None = None) -> None:
         if os.name != "nt":

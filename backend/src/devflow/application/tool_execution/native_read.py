@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from pathlib import PureWindowsPath
 from typing import Any, Protocol
 
 from contracts.tools import validate_tool_arguments
 from contracts.validation import ContractError
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.errors import AdmissionDenied
 from devflow.workspaces.policy import is_permitted_workspace_path
 
@@ -19,6 +21,50 @@ class NativeReadRegistry(Protocol):
     def register(self, tool: Any) -> Any: ...
 
     def resolve(self, catalog: Any, tool: Any) -> Mapping[str, Any]: ...
+
+
+class WorkspaceIdentity(Protocol):
+    @property
+    def volume(self) -> int: ...
+
+    @property
+    def file_id(self) -> int: ...
+
+
+class WorkspaceProbe(Protocol):
+    @property
+    def root_identity(self) -> WorkspaceIdentity: ...
+
+
+WorkspaceFactory = Callable[[str], WorkspaceProbe]
+
+
+class NativeReadArtifactStore(Protocol):
+    def read_internal(self, reference: ArtifactRef, *, run_id: str) -> bytes: ...
+
+
+def validate_native_read_workspace(
+    *,
+    canonical_root: str,
+    expected_root_identity: str,
+    data_directory: str,
+    run_id: str,
+    source_reference: ArtifactRef,
+    workspace_factory: WorkspaceFactory,
+    artifact_store: NativeReadArtifactStore,
+) -> None:
+    """Bind read authorization to the registered workspace and raw source."""
+    root = PureWindowsPath(canonical_root)
+    data = PureWindowsPath(data_directory)
+    if root == data or root in data.parents or data in root.parents:
+        raise AdmissionDenied("CONTROL_DATA_WORKSPACE_OVERLAP")
+    workspace = workspace_factory(canonical_root)
+    actual_identity = f"{workspace.root_identity.volume}:{workspace.root_identity.file_id}"
+    if actual_identity != expected_root_identity:
+        raise AdmissionDenied("WORKSPACE_IDENTITY_CHANGED")
+    artifact_store.read_internal(source_reference, run_id=run_id)
+    if source_reference.classification != "restricted_raw":
+        raise AdmissionDenied("TOOL_SOURCE_INVALID")
 
 
 def prepare_native_read(
