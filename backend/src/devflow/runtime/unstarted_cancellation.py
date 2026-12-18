@@ -58,7 +58,7 @@ class UnstartedRunCancellation:
                  absence: CheckpointAbsence, original: dict[str, Any]) -> dict[str, Any]:
         checkpoints = self.owner.checkpoints
         require_absence(absence, checkpoints.store_instance_id, identity)
-        row, owner = self.recovery.require_basis(tx, identity, version, cancelling=True)
+        row, owner = self.recovery.takeover.require_basis(tx, identity, version, cancelling=True)
         if dict(owner) != original:
             raise AdmissionDenied("RECOVERY_ORIGINAL_OWNER_UNVERIFIED")
         claim = TerminalLedger(tx, identity.run_id).claim(row["workspace_id"])
@@ -91,7 +91,7 @@ class UnstartedRunCancellation:
             prior = self._prior(tx, identity)
             if prior is not None:
                 return prior
-            _, original = self.recovery.require_basis(tx, identity, version, cancelling=True)
+            _, original = self.recovery.takeover.require_basis(tx, identity, version, cancelling=True)
             original_facts = dict(original)
         process = BackendOwner.registered_identity(original_facts["process_identity"])
         observation = require_original_exit(self.owner.probe, process)

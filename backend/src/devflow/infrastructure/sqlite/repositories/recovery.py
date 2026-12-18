@@ -6,6 +6,8 @@ from dataclasses import asdict
 from typing import Any
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.application.runs.ports import GraphIdentity
+from devflow.infrastructure.sqlite.repositories.events import append_run_event
+from devflow.infrastructure.sqlite.repositories.runs import TerminalLedger
 
 _HISTORY = (
     "graph_segments",
@@ -219,3 +221,15 @@ def store_receipt(
             now,
         ),
     )
+
+
+def claimed(tx: SqliteUnitOfWork, run_id: str, workspace_id: str) -> bool:
+    return TerminalLedger(tx, run_id).claim(workspace_id) is not None
+
+
+def account(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row | None:
+    return TerminalLedger(tx, run_id).account()
+
+
+def status_changed(tx: SqliteUnitOfWork, run_id: str, previous: str, current: str, now: str) -> None:
+    append_run_event(tx, run_id, "run.status_changed", {"from": previous, "to": current}, now)
