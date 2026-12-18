@@ -1,5 +1,9 @@
 # Backend architecture migration status
 
+[中文阶段记录 · 73be740](architecture/migration-73be740.md) 汇总已提交的业务切片、工作区回滚边界及尚未提交的 Agent 迁移。
+
+[后端架构重构剩余任务分批实施方案](architecture/backend-migration-plan.md) 列出后续批次的依赖、验收条件和回退方式。
+
 This document records the implemented part of the modular-monolith migration.
 The existing controlled HTTP transport, SQLite unit of work, and desktop
 subprocess boundary remain unchanged.
