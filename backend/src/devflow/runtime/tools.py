@@ -45,6 +45,7 @@ from devflow.application.tool_execution.reserve import reserve
 from devflow.application.tool_execution.settle import (
     TERMINAL as _TERMINAL, CallResult as CallResult, InputSupersededResult as InputSupersededResult,
     NotStartedResult as NotStartedResult, ToolCallResult as ToolCallResult, replay,
+    can_adopt_completed_result,
 )
 from devflow.infrastructure.sqlite.repositories import graph_segments, runs, tool_catalog, tools as tool_ledger
 from devflow.runtime.runs import RunService
@@ -1140,21 +1141,28 @@ class ReadOnlyToolGateway:
             current = tool_ledger.adoption_basis(tx, run_id)
             if current is None:
                 raise AdmissionDenied("RUN_NOT_READY")
-            adopted = result["kind"] == "completed" and result["outcome"] == "succeeded" and current.matches(
-                epoch=request["identity"]["execution_epoch"], worker_id=self._scheduler.worker_id,
-                input_seq=request["based_input_seq"], revision=request["context_revision"],
-            )
             health = self._scheduler.health.snapshot()
             limits = self._run_limits(tx, run_id)
-            adopted = bool(adopted and lease_held and health.status == "healthy"
-                           and not limits.deadline_exceeded(self._scheduler.clock()))
             availability = tool_ledger.availability(tx, request["tool"]["tool_id"], request["tool"]["version"])
             original = next(entry for entry in doc["config"]["tools"] if entry["tool"] == request["tool"])
             claim = runs.has_claim(tx, doc["config"]["workspace_id"], run_id)
-            adopted = bool(adopted and availability is not None and availability["status"] == "enabled"
-                           and availability["revision"] == original["availability_revision"] and claim)
             with self._ownership_lock:
-                adopted = adopted and not self._closed and GraphIdentity(**request["identity"]) not in self._stopped
+                owner_active = not self._closed and GraphIdentity(**request["identity"]) not in self._stopped
+            adopted = can_adopt_completed_result(
+                result,
+                current,
+                epoch=request["identity"]["execution_epoch"],
+                worker_id=self._scheduler.worker_id,
+                input_seq=request["based_input_seq"],
+                revision=request["context_revision"],
+                lease_held=lease_held,
+                healthy=health.status == "healthy",
+                deadline_exceeded=limits.deadline_exceeded(self._scheduler.clock()),
+                tool_enabled=availability is not None and availability["status"] == "enabled",
+                availability_matches=availability is not None and availability["revision"] == original["availability_revision"],
+                workspace_claimed=claim,
+                owner_active=owner_active,
+            )
             identity = GraphIdentity(**request["identity"])
             if adopted:
                 try:

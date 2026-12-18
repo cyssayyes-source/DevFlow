@@ -18,7 +18,9 @@ from devflow.application.tool_execution.native_read import (
 )
 from devflow.application.tool_execution.prepare import ToolPreflight
 from devflow.application.tool_execution.reserve import ReservationLedger, reserve
-from devflow.application.tool_execution.settle import CallReceipt, approval_denial_consumed, replay
+from devflow.application.tool_execution.settle import (
+    AdoptionBasis, CallReceipt, approval_denial_consumed, can_adopt_completed_result, replay,
+)
 
 
 class ToolLifecycleTests(unittest.TestCase):
@@ -64,6 +66,20 @@ class ToolLifecycleTests(unittest.TestCase):
             replay("call", "different", row)
         with self.assertRaisesRegex(AdmissionDenied, "TOOL_CALL_UNSETTLED"):
             replay("call", "original", row)
+
+    def test_adoption_requires_all_current_execution_facts(self):
+        basis = AdoptionBasis("running", 2, "worker", None, None, 4, 4, 5, None, None)
+        result = {"kind": "completed", "call_id": "call", "tool": {"tool_id": "read_file", "version": 1},
+                  "outcome": "succeeded", "data_ref": {}, "evidence_ref": {}, "error_code": None,
+                  "truncated": False}
+        facts = dict(
+            epoch=2, worker_id="worker", input_seq=4, revision=5, lease_held=True,
+            healthy=True, deadline_exceeded=False, tool_enabled=True,
+            availability_matches=True, workspace_claimed=True, owner_active=True,
+        )
+        self.assertTrue(can_adopt_completed_result(result, basis, **facts))
+        facts["workspace_claimed"] = False
+        self.assertFalse(can_adopt_completed_result(result, basis, **facts))
 
 
 class DispatchTests(unittest.IsolatedAsyncioTestCase):

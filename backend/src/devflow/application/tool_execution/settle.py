@@ -101,6 +101,37 @@ class AdoptionBasis:
         )
 
 
+def can_adopt_completed_result(
+    result: CallResult,
+    basis: AdoptionBasis,
+    *,
+    epoch: int,
+    worker_id: str,
+    input_seq: int,
+    revision: int,
+    lease_held: bool,
+    healthy: bool,
+    deadline_exceeded: bool,
+    tool_enabled: bool,
+    availability_matches: bool,
+    workspace_claimed: bool,
+    owner_active: bool,
+) -> bool:
+    """Evaluate immutable facts before settlement writes or capability rechecks."""
+    return bool(
+        result["kind"] == "completed"
+        and result["outcome"] == "succeeded"
+        and basis.matches(epoch=epoch, worker_id=worker_id, input_seq=input_seq, revision=revision)
+        and lease_held
+        and healthy
+        and not deadline_exceeded
+        and tool_enabled
+        and availability_matches
+        and workspace_claimed
+        and owner_active
+    )
+
+
 def patch_status(
     expected_ids: tuple[str, ...], results: tuple[tuple[str, str], ...]
 ) -> Literal["unknown", "applied", "partial", "failed"]:
