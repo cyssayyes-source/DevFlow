@@ -34,7 +34,7 @@ NOW = "2026-12-06T00:00:00Z"
 
 class GatewayFixture:
     def setup_gateway(self, *, hooks=()):
-        temporary = tempfile.TemporaryDirectory()
+        temporary = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2])
         self.addCleanup(temporary.cleanup)
         base = Path(temporary.name)
         self.data, self.repo = base / "data", base / "repo"
@@ -59,7 +59,9 @@ class GatewayFixture:
             with self.db.transaction() as tx:
                 self.manager.metadata.set_availability(tx, tool, expected_revision=1, status="enabled", evidence_ref=self.evidence, occurred_at=NOW)
                 tx.commit()
-        observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+        def observe(path):
+            return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+
         workspace = WorkspaceService(self.db, observe_root=observe).create(name="workspace", root=str(self.repo))
         session = ConversationService(self.db).create_session(workspace_id=workspace["id"], title="session")
         binding = ProviderBinding("provider", 1, "openai", "openai.responses.v1", "https://example.invalid/v1", "credential")

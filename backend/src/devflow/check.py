@@ -35,17 +35,24 @@ def main() -> int:
     selection.add_argument("--quick", action="store_true", help="Run only architecture guards")
     selection.add_argument("--smoke", action="store_true", help="Run architecture and HTTP smoke tests (default)")
     parser.add_argument("--durations", type=int, metavar="N", help="Report the N slowest tests per suite")
+    parser.add_argument(
+        "--workers", type=int, metavar="N",
+        help="Run tests in N isolated pytest workers (requires pytest-xdist)",
+    )
     arguments = parser.parse_args()
     timing = []
     if arguments.durations is not None:
         if arguments.durations < 1:
             parser.error("--durations requires a positive count")
         timing = ["--durations", str(arguments.durations)]
+    if arguments.workers is not None and arguments.workers < 1:
+        parser.error("--workers requires a positive count")
+    parallel = ["-n", str(arguments.workers)] if arguments.workers and arguments.workers > 1 else []
     root = Path.cwd()
     if not (root / "tests").is_dir() or not (root / "contracts").is_dir():
         parser.error("Run this command from the DevFlow repository root")
     if not (arguments.core or arguments.all or arguments.suite or arguments.quick):
-        command = [sys.executable, "-m", "pytest", *SMOKE_TESTS, "-q", *timing]
+        command = [sys.executable, "-m", "pytest", *SMOKE_TESTS, "-q", *parallel, *timing]
         print("Running smoke tests (--core for core regression, --all for all suites)", flush=True)
         return subprocess.run(command, cwd=root, check=False).returncode
     suites = ("architecture",) if arguments.quick else (
@@ -56,7 +63,7 @@ def main() -> int:
         directory = root / "tests" / name
         if not directory.is_dir() or not list(directory.glob("test_*.py")):
             parser.error(f"Suite has no tests: {name}")
-        commands.append([sys.executable, "-m", "pytest", str(directory), "-q", *timing])
+        commands.append([sys.executable, "-m", "pytest", str(directory), "-q", *parallel, *timing])
     if not commands:
         parser.error("No tests found")
     for command in commands:

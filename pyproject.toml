@@ -23,6 +23,7 @@ dev = [
     "types-PyYAML==6.0.12.20261206",
     "types-unidiff==0.7.0.20260727",
     "pytest==9.0.2",
+    "pytest-xdist==3.8.0",
     "ruff==0.14.10",
 ]
 agent = [

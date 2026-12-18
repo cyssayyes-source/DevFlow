@@ -21,15 +21,15 @@ jobs:
           python-version: ${{ matrix.python }}
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked --extra dev --extra agent --extra telemetry --python ${{ matrix.python }}
-      - run: uv run --no-sync python -m devflow.check --core
+      - run: uv run --no-sync python -m devflow.check --core --workers 2
       - run: uv run --no-sync python -m devflow.check_architecture
-      - run: uv run --no-sync python -m devflow.check --suite architecture
+      - run: uv run --no-sync python -m devflow.check --suite architecture --workers 2
       - run: uv run --no-sync pytest tests/api/test_server.py
       - run: uv run --no-sync ruff check backend/src/devflow/api backend/src/devflow/check_architecture.py backend/src/devflow/application backend/src/devflow/tools/contracts.py
-      - run: uv run --no-sync python -m devflow.check --suite adapter_contracts
-      - run: uv run --no-sync python -m devflow.check --suite agent --suite context --suite models --suite checkpoints
+      - run: uv run --no-sync python -m devflow.check --suite adapter_contracts --workers 2
+      - run: uv run --no-sync python -m devflow.check --suite agent --suite context --suite models --suite checkpoints --workers 2
       - run: uv run --no-sync python -m tests.models.langchain_transport_contract
-      - run: uv run --no-sync python -m devflow.check --suite tools --suite execution --suite workspace
-      - run: uv run --no-sync python -m devflow.check --suite memory --suite skills --suite telemetry --suite integrations/telemetry
+      - run: uv run --no-sync python -m devflow.check --suite tools --suite execution --suite workspace --workers 2
+      - run: uv run --no-sync python -m devflow.check --suite memory --suite skills --suite telemetry --suite integrations/telemetry --workers 2
       - run: uv run --no-sync mypy
       - run: uv build
