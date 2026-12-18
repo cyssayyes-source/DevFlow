@@ -23,7 +23,7 @@ from devflow.agent.graph_documents import decode_graph_document, encode_graph_do
 from devflow.agent.successor_run import document, prepared_link, successor
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.ports.agent import ModelGraphError, ModelOutcome
-from devflow.runtime.ports.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
+from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
 from tests.agent.test_compaction_adopted_run import AdoptedFixture
 
