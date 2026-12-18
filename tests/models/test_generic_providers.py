@@ -6,7 +6,7 @@ from contracts.modules_v2 import validate_module_request
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.models.generic_providers import GenericDeepSeekProvider, GenericOpenAIProvider
 from devflow.infrastructure.models.streaming import StreamResponse
-from devflow.runtime.ports.model import ModelBinding, ProviderCancelled
+from devflow.application.models.ports import ModelBinding, ProviderCancelled
 from devflow.tools.validation import canonical_bytes, digest
 from tests.models.generic_fixtures import continue_generic, make_generic_provider, tool_response
 from tests.models.provider_fixtures import PROVIDERS, make_provider, wrapper

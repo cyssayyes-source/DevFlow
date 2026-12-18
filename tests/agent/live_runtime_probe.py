@@ -48,7 +48,7 @@ from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler

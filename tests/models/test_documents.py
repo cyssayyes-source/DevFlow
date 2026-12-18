@@ -8,7 +8,7 @@ from contracts.validation import ContractError, read_json, SCHEMA_ROOT
 from devflow.infrastructure.models.documents import (
     decode_model_document, encode_model_document, validate_model_binding,
 )
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from tests.models.provider_fixtures import PROVIDERS, make_provider
 
 

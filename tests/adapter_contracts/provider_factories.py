@@ -17,7 +17,7 @@ from devflow.infrastructure.models.attempt_providers import (
     ADAPTER_VERSION, AttemptDeepSeekProvider, AttemptOpenAIProvider,
 )
 from devflow.infrastructure.models.documents_v2 import validate_model_document
-from devflow.runtime.ports.model import JsonObject, ModelProvider
+from devflow.application.models.ports import JsonObject, ModelProvider
 from tests.models import generic_fixtures
 from tests.models.generic_fixtures import continue_generic
 from tests.models.provider_fixtures import (

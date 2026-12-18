@@ -17,7 +17,7 @@ from devflow.infrastructure.models.langchain_provider import create_langchain_pr
 from devflow.infrastructure.models.providers import ProviderProtocolError
 from devflow.infrastructure.models.request_projection import build_request_payload
 from devflow.infrastructure.models.sdk_transport import ProviderTransportError
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from tests.context.test_meter_v2 import exposure, meter
 from tests.models.generic_fixtures import make_generic_provider, tool_response
 from tests.models.provider_fixtures import PROVIDERS, RESPONSES, make_provider, profile

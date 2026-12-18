@@ -9,7 +9,7 @@ from pathlib import Path
 from contracts.tools import validate_tool_arguments
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.models import DeepSeekProvider, OpenAIProvider
-from devflow.runtime.ports.model import ModelBinding, ToolSchema
+from devflow.application.models.ports import ModelBinding, ToolSchema
 
 
 PROVIDERS = ("openai", "deepseek")

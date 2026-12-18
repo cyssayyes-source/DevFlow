@@ -20,7 +20,7 @@ from devflow.runtime.models import ModelGateway, _ROLE_SCHEMAS
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy, ContextUnit, InputMeasurement, SourceGuard, SourceVersion
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.model import ProviderCancelled
+from devflow.application.models.ports import ProviderCancelled
 from devflow.application.common.errors import IdempotencyConflict
 from tests.runtime.support import RuntimeFixture
 

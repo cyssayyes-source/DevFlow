@@ -38,7 +38,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.runs import RunService

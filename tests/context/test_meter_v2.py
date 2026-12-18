@@ -15,7 +15,7 @@ from devflow.context.meter import ByteEstimatePolicy, FrozenV2RequestMeter
 from devflow.context.meter_v2 import GenericRequestMeter
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.context.ports import ToolExposureSnapshot
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from tests.models.generic_fixtures import continue_generic, make_generic_provider, tool_response
 from tests.models.provider_fixtures import FixtureTransport, PROVIDERS, profile
 from tests.models.streaming_fixtures import WireStream, event

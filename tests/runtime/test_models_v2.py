@@ -23,7 +23,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.model_dispatch import GenericModelDispatch, measure_dispatch
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import IdempotencyConflict
 from tests.models.provider_fixtures import Credentials, FixtureTransport, RESPONSES
 from tests.runtime.support import RuntimeFixture

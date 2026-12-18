@@ -9,7 +9,7 @@ import httpx
 from contracts.validation import ContractError
 from devflow.infrastructure.models import DeepSeekProvider, OpenAIProvider, ProviderProtocolError
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from tests.models.provider_fixtures import PROVIDERS, RESPONSES, make_provider, profile
 from tests.models.generic_fixtures import make_generic_provider
 

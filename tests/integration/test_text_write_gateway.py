@@ -34,7 +34,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.run_creation_intents import RunCreationIntentService

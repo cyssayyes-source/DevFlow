@@ -28,7 +28,7 @@ from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.runtime.runs import RunService
 from devflow.workspaces.service import WorkspaceRoot
 from tests.context import test_compaction_exchange as exchange_support

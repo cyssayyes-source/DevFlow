@@ -10,7 +10,7 @@ import httpx
 from contracts.validation import loads
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
-from devflow.runtime.ports.model import ProviderCancelled
+from devflow.application.models.ports import ProviderCancelled
 from tests.models import provider_fixtures
 
 

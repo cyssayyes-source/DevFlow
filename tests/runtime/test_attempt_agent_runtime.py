@@ -28,7 +28,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.graph import GraphPosition
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_attempt_dispatch as dispatch_support
 from tests.runtime import test_logical_preparation as preparation_support

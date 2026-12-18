@@ -20,7 +20,7 @@ from devflow.runtime.models import ModelProtocol
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.context.ports import CapacityPolicy
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes
 from tests.context import test_compaction_exchange as exchange

@@ -12,7 +12,7 @@ import httpx
 
 from contracts.model_attempt_v1 import validate_attempt_result
 from contracts.validation import loads
-from devflow.runtime.ports.model import ProviderCancelled
+from devflow.application.models.ports import ProviderCancelled
 from devflow.tools.validation import canonical_bytes
 from tests.models.streaming_fixtures import WireStream, chunks
 from tests.models.test_client_close_evidence import ClosingTransport

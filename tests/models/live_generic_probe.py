@@ -38,7 +38,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.context.ports import ToolExposureSnapshot
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.tools.readonly import ReadOnlyTools
 from devflow.tools.registry import ToolRegistry
 from tests.models.live_probe import ProbeRegistry, read_probe_secret

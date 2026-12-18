@@ -26,7 +26,7 @@ from devflow.runtime.ports.control import PauseCommand
 from devflow.agent.state.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, ModelLoopLimit, PreparedLogicalModel,
 )
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.loop_limits_support import insert_loop_run

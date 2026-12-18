@@ -12,7 +12,7 @@ from devflow.infrastructure.credentials.resolver import TrustedCredentialResolve
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
 from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.application.common.credentials import CredentialBindingRejected, ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from tests.models.provider_fixtures import profile
 
 

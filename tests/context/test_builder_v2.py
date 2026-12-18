@@ -16,7 +16,7 @@ from devflow.context.documents_v2 import validate_prepared_context
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.context.ports import CapacityPolicy, ContextUnit, SourceVersion
 from devflow.context.historical import HistoricalRunResult
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from tests.context.test_meter_v2 import exposure, frames, meter
 from tests.models.generic_fixtures import continue_generic, make_generic_provider, tool_response
 from tests.models.provider_fixtures import FixtureTransport, PROVIDERS, profile, wrapper

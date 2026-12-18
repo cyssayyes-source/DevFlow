@@ -11,7 +11,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.health import HealthGate
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError, RunService

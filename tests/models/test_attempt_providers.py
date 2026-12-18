@@ -23,7 +23,7 @@ from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION as
 from devflow.infrastructure.models.providers import ProviderProtocolError
 from devflow.infrastructure.models.retry_advice import decode_retry_advice
 from devflow.infrastructure.models.sdk_transport import ProviderTransportError
-from devflow.runtime.ports.model import ProviderCancelled
+from devflow.application.models.ports import ProviderCancelled
 from devflow.application.models.retry import RetryAfter
 from devflow.tools.validation import canonical_bytes
 from tests.context.test_meter_v2 import exposure, frames, meter

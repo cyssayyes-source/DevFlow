@@ -39,7 +39,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.workspaces.models import FileIdentity
 from devflow.runtime.runs import RunService
 from devflow.runtime.sources import EMPTY_EVIDENCE_DIGEST

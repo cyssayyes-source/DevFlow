@@ -25,7 +25,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.context.ports import CapacityPolicy
 from devflow.agent.state.logical_model import ModelLoopLimit
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.agent.state.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.sources import RegisteredContext

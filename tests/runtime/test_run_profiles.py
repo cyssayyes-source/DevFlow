@@ -16,7 +16,7 @@ from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.runtime.run_profiles import FrozenRunProfile, MAX_PROFILE_BYTES, TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.support import NOW, RuntimeFixture

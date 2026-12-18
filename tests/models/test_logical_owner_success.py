@@ -21,7 +21,7 @@ from devflow.runtime.models import ModelProtocol
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes
 from tests.integration import test_logical_execution_owner as support

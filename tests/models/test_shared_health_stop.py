@@ -28,7 +28,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import SourceGuard
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.validation import canonical_bytes
 from tests.models.provider_fixtures import Schemas, wrapper

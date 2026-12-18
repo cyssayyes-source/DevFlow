@@ -45,7 +45,7 @@ from devflow.infrastructure.credentials.persistent import PersistentCredentialRe
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
 from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.runtime.tool_cycle import ToolCallVerifier
 from devflow.runtime.tools import ReadOnlyToolGateway

@@ -29,7 +29,7 @@ from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy, SourceGuard
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.runtime.runs import RunService
 from devflow.runtime.replay_sources import ReplaySourceService
 from devflow.runtime.sources_v2 import GenericContextSourceService

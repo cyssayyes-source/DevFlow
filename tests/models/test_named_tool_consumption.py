@@ -9,7 +9,7 @@ from contracts.validation import ContractError, loads
 from devflow.infrastructure.models.langchain_provider import create_langchain_provider
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION
 from devflow.infrastructure.models.tool_projection import FixedToolProjection
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.tools.directory_search import directory_search_schemas
 from devflow.tools.grep import grep_schemas
 from devflow.tools.index_queries import index_query_schema

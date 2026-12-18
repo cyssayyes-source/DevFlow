@@ -9,7 +9,7 @@ import httpx
 
 from contracts.validation import loads
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
-from devflow.runtime.ports.model import ProviderCancelled
+from devflow.application.models.ports import ProviderCancelled
 from tests.models.generic_fixtures import make_generic_provider
 from tests.models.provider_fixtures import PROVIDERS, make_provider
 from tests.models.streaming_fixtures import WireStream

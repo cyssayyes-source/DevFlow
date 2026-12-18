@@ -12,7 +12,7 @@ from contracts.validation import loads
 from devflow.infrastructure.models import ProviderProtocolError
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.infrastructure.models.streaming import StreamProtocolError, StreamReducer
-from devflow.runtime.ports.model import ProviderCancelled
+from devflow.application.models.ports import ProviderCancelled
 from tests.models.provider_fixtures import PROVIDERS, continue_request, make_provider
 from tests.models.streaming_fixtures import WireStream, chunks, event, make_streaming_provider
 

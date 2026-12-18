@@ -31,7 +31,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.context.ports import SourceGuard
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from tests.agent.test_workflows import compile_workflow_root
 from tests.models.provider_fixtures import Schemas, wrapper
 from tests.runtime.support import RuntimeFixture

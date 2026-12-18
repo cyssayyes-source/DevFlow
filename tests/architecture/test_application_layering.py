@@ -203,7 +203,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.application.tool_execution.backend_process import BackendProcessIdentity
         from devflow.tools.validation_facts import EvidenceDocument
         from devflow.application.common.artifacts import ArtifactRef
-        from devflow.runtime.ports.model import ModelBinding as LegacyModelBinding
         from devflow.application.models.ports import ModelBinding
         from devflow.application.models.retry import RetryAfter
         from devflow.context.ports import SourceVersion
@@ -225,7 +224,6 @@ class ApplicationLayeringTests(unittest.TestCase):
 
         self.assertIs(LegacyGraphIdentity, GraphIdentity)
         self.assertIs(LegacyAgentRuntime, AgentRuntime)
-        self.assertIs(LegacyModelBinding, ModelBinding)
 
     def test_api_and_application_dependencies(self):
         from devflow.check_architecture import main

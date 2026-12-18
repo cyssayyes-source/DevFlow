@@ -6,7 +6,7 @@ import json
 from contracts.validation import loads
 from devflow.infrastructure.models.generic_providers import GenericDeepSeekProvider, GenericOpenAIProvider
 from devflow.infrastructure.models.tool_projection import FixedToolProjection
-from devflow.runtime.ports.model import ModelBinding
+from devflow.application.models.ports import ModelBinding
 from devflow.tools.validation import canonical_bytes
 from tests.models.provider_fixtures import Credentials, FixtureTransport, MemoryArtifacts, profile, wrapper
 from tests.tools.test_harness import HarnessFixture
