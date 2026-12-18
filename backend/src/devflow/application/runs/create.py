@@ -1,5 +1,6 @@
 """Run creation contract, trusted preflight proof and intent ownership."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -38,6 +39,42 @@ def validate_creation(session_id: str, request: dict[str, Any], idempotency_key:
     validate_request(request)
     if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key) <= 128:
         raise RunCreationError("IDEMPOTENCY_KEY_REQUIRED")
+
+
+def validate_preflight_policy(
+    request: dict[str, Any],
+    *,
+    permission_preset: str,
+    logical: bool,
+    binding: ProviderBinding,
+    graph_version: str,
+    state_schema_version: int,
+    capabilities: frozenset[str],
+    logical_graphs: Mapping[str, int],
+) -> None:
+    """Validate immutable Run policy inputs before observing external resources."""
+    if permission_preset != "ask":
+        raise RunCreationError("PERMISSION_PRESET_UNSUPPORTED")
+    if request["execution_mode"] != "controlled_local":
+        raise RunCreationError("EXECUTION_CAPABILITY_UNAVAILABLE")
+    if not isinstance(binding, ProviderBinding):
+        raise RunCreationError("PROVIDER_BINDING_REQUIRED")
+    model = request["model"]
+    if (model["provider_id"] != binding.provider_id
+            or model["api_profile"] != binding.api_profile
+            or model.get("configuration_ref", binding.config_id) != binding.config_id):
+        raise RunCreationError("PROVIDER_BINDING_MISMATCH")
+    validate("common.schema.json", graph_version, "Id", version=2)
+    validate("common.schema.json", state_schema_version, "Version", version=2)
+    if (logical != (graph_version in logical_graphs)
+            or logical and (type(state_schema_version) is not int
+                            or state_schema_version != logical_graphs.get(graph_version))):
+        raise RunCreationError("RUN_PROFILE_LIMIT_MODE_MISMATCH")
+    if not isinstance(capabilities, frozenset) or any(
+        not isinstance(value, str) or not value or len(value) > 128 for value in capabilities
+    ):
+        raise RunCreationError("EXECUTION_CAPABILITY_UNAVAILABLE")
+
 
 def require_creation_intent(
     intent: tuple[str, str] | None, creation_intent_id: str | None,

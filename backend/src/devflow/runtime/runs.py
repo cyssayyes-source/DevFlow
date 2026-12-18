@@ -21,7 +21,8 @@ from devflow.application.runs import history, preflight, query
 from devflow.application.runs.tool_support import supports_run_tool
 from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
 from devflow.application.runs.create import (
-    PreparedRun as PreparedRun, require_creation_intent, validate_creation, validate_request,
+    PreparedRun as PreparedRun, require_creation_intent, validate_creation, validate_preflight_policy,
+    validate_request,
 )
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.infrastructure.sqlite.repositories import runs as run_repository
@@ -135,28 +136,18 @@ class RunService:
         logical = validate_request(request)
         request_json = _encode(request)
         request = loads(request_json)
-        if permission_preset != "ask":
-            raise RunCreationError("PERMISSION_PRESET_UNSUPPORTED")
-        if request["execution_mode"] != "controlled_local":
-            raise RunCreationError("EXECUTION_CAPABILITY_UNAVAILABLE")
-        if not isinstance(binding, ProviderBinding):
-            raise RunCreationError("PROVIDER_BINDING_REQUIRED")
-        if (request["model"]["provider_id"] != binding.provider_id
-                or request["model"]["api_profile"] != binding.api_profile
-                or request["model"].get("configuration_ref", binding.config_id) != binding.config_id):
-            raise RunCreationError("PROVIDER_BINDING_MISMATCH")
-        validate("common.schema.json", graph_version, "Id", version=2)
-        validate("common.schema.json", state_schema_version, "Version", version=2)
         logical_graphs = {LOGICAL_RUN_GRAPH_VERSION: LOGICAL_RUN_STATE_VERSION,
                           FALLBACK_GRAPH_VERSION: FALLBACK_STATE_VERSION}
-        if (logical != (graph_version in logical_graphs)
-                or logical and (type(state_schema_version) is not int
-                                or state_schema_version != logical_graphs[graph_version])):
-            raise RunCreationError("RUN_PROFILE_LIMIT_MODE_MISMATCH")
-        if not isinstance(capabilities, frozenset) or any(
-            not isinstance(value, str) or not value or len(value) > 128 for value in capabilities
-        ):
-            raise RunCreationError("EXECUTION_CAPABILITY_UNAVAILABLE")
+        validate_preflight_policy(
+            request,
+            permission_preset=permission_preset,
+            logical=logical,
+            binding=binding,
+            graph_version=graph_version,
+            state_schema_version=state_schema_version,
+            capabilities=capabilities,
+            logical_graphs=logical_graphs,
+        )
         with self._database.snapshot() as connection:
             workspace = SqlitePreflightReader(connection).workspace(session_id)
         if workspace is None or workspace["archived_at"] is not None:
