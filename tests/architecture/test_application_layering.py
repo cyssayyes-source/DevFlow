@@ -154,9 +154,9 @@ class ApplicationLayeringTests(unittest.TestCase):
             "resource_boundary", "resource_graph", "tool_control", "logical_model",
             "compaction_request", "compaction_successor", "compaction_boundary",
             "compaction_link", "compaction_adopted", "compaction_fallback",
-            "role_preparation", "compaction_candidate", "compaction_exchange", "compaction_facts",
-            "compaction_history", "compaction_input", "compaction_instruction", "compaction_response",
-            "compaction_selection", "compaction_sources", "compaction_summary",
+            "role_preparation", "compaction_candidate", "compaction_exchange",
+            "compaction_history", "compaction_instruction", "compaction_response",
+            "compaction_sources", "compaction_summary",
         }
         violations = []
         for source in root.rglob("*.py"):
@@ -241,13 +241,10 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.context.compaction_summary_port import ParsedCompactionSummary
         from devflow.runtime.ports.compaction_sources import PreparedCompactionSources as LegacyCompactionSources
         from devflow.context.compaction_source_ports import PreparedCompactionSources
-        from devflow.runtime.ports.compaction_input import ParsedCompactionInput as LegacyCompactionInput
         from devflow.context.compaction_contracts import ParsedCompactionInput
         from devflow.runtime.ports.compaction_instruction import CompactionInstruction as LegacyCompactionInstruction
         from devflow.context.compaction_instruction_port import CompactionInstruction
-        from devflow.runtime.ports.compaction_facts import LoadedCompactionFact as LegacyCompactionFact
         from devflow.context.compaction_fact_ports import LoadedCompactionFact
-        from devflow.runtime.ports.compaction_selection import CompactionSourceSelection as LegacyCompactionSelection
         from devflow.context.compaction_selection_port import CompactionSourceSelection
         from devflow.runtime.ports.logical_model import PreparedLogicalModel as LegacyLogicalModel
         from devflow.agent.state.logical_model import PreparedLogicalModel
@@ -281,10 +278,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
         self.assertIs(LegacyCompactionSummary, ParsedCompactionSummary)
         self.assertIs(LegacyCompactionSources, PreparedCompactionSources)
-        self.assertIs(LegacyCompactionInput, ParsedCompactionInput)
         self.assertIs(LegacyCompactionInstruction, CompactionInstruction)
-        self.assertIs(LegacyCompactionFact, LoadedCompactionFact)
-        self.assertIs(LegacyCompactionSelection, CompactionSourceSelection)
         self.assertIs(LegacyLogicalModel, PreparedLogicalModel)
         self.assertIs(LegacyCompactionSuccessor, CompactionSuccessor)
         self.assertIs(LegacyCompactionFallback, CompactionFallback)

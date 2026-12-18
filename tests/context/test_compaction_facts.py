@@ -12,7 +12,7 @@ from devflow.context.compaction_facts import (
     CompactionFactError, MAX_FACT_BYTES, MAX_TOTAL_FACT_BYTES, parse_factual_compaction_summary,
 )
 from devflow.context.compaction_sources import prepare_compaction_sources
-from devflow.runtime.ports.compaction_facts import LoadedCompactionFact
+from devflow.context.compaction_fact_ports import LoadedCompactionFact
 from devflow.runtime.ports.compaction_sources import CompactionLeafSource, SourceExcerpt
 from devflow.runtime.ports.compaction_summary import CompactionFactReference
 from tests.context.test_compaction_sources import fixture as source_fixture
