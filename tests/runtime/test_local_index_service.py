@@ -19,7 +19,7 @@ from devflow.runtime.local_index_service import LocalIndexService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactAccessDenied
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.workspace import FileIdentity, FileObservation, FileSnapshot, WorkspaceError
+from devflow.workspaces.models import FileIdentity, FileObservation, FileSnapshot, WorkspaceError
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.index_queries import IndexWorkspace, SemanticProfile
 from devflow.tools.local_embeddings import SemanticSearchSettings

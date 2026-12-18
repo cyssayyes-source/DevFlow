@@ -20,7 +20,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import SqliteUnitOfWork
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 from devflow.workspaces.service import WorkspaceRoot
 from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, Runtime, startup
 

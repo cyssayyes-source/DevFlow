@@ -36,7 +36,7 @@ from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.ports.storage import IdempotencyConflict
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService

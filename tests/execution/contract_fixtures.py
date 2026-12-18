@@ -7,7 +7,7 @@ from devflow.application.tool_execution.ports import (
     ExecutionCapabilities, ExecutionOutput, ExecutionReservation, ExecutionSpec,
     ExecutionWorkspace, ProcessIdentity, ProcessObservation,
 )
-from devflow.runtime.ports.workspace import (
+from devflow.workspaces.models import (
     FileIdentity, FileObservation, FileSnapshot, FileWritePlan, FileWriteResult,
 )
 

@@ -20,7 +20,7 @@ from devflow.infrastructure.workspace.protection.shadow_git import ShadowGitRepo
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.health import HealthGate
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.validation import canonical_bytes, digest

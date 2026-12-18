@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.skills.context import skill_unit
 from devflow.skills.loader import LocalSkillLoader, SkillLoadError
 from devflow.skills.run_catalog import RunSkillCatalog

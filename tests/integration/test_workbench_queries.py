@@ -16,7 +16,7 @@ from devflow.infrastructure.sqlite.database import _canonical_json
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.storage import StorageError
-from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
+from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.runtime.queries import QueryError
 from devflow.runtime.workbench import WorkbenchQueries
 from devflow.workspaces.service import WorkspaceRoot, WorkspaceService

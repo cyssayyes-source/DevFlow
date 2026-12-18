@@ -16,7 +16,7 @@ from devflow.runtime.execution_owner import GRAPH_VERSION, STATE_SCHEMA_VERSION
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_profiles import TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError, RunService

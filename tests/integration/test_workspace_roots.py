@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.infrastructure.workspace.registration import WindowsWorkspaceObserver
 
 

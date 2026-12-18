@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from devflow.infrastructure.workspace.protection.scanner import WorkspaceScanner
-from devflow.runtime.ports.workspace import FileIdentity, FileObservation, FileSnapshot
+from devflow.workspaces.models import FileIdentity, FileObservation, FileSnapshot
 
 
 class _Entries:

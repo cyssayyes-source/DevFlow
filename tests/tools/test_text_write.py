@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 
 from contracts.validation import ContractError
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.text_write import TextWritePreflight, text_write_schema
 
 

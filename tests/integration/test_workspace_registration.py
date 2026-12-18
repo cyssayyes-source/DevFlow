@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contracts.validation import ContractError, validate
 from devflow.conversations.service import ConversationService
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
+from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
 
 

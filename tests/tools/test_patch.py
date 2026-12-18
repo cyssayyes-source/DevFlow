@@ -8,7 +8,7 @@ from unittest.mock import patch as mock_patch
 
 from contracts.validation import ContractError
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.patch import PatchPreflight
 
 

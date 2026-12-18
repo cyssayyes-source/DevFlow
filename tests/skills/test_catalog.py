@@ -3,7 +3,7 @@ import unittest
 from devflow.skills.catalog import SkillCatalogLookupError, project_catalog, resolve_skill, search_catalog
 from devflow.skills.context import catalog_unit
 from devflow.skills.models import SkillCatalog, SkillDescriptor
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 
 
 class SkillCatalogTests(unittest.TestCase):

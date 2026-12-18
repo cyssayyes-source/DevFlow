@@ -12,7 +12,7 @@ from devflow.infrastructure.execution.windows import WindowsExecutionBackend, ex
 from devflow.infrastructure.workspace.git import GIT_ENVIRONMENT, GitCommandResult, GitObserver
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.tool_execution.ports import ExecutionReservation, ExecutionSpec
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 
 
 @unittest.skipUnless(os.name == "nt" and shutil.which("git"), "Real Windows Git tests")

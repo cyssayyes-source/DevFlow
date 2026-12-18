@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from contracts.validation import ContractError
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.directory_search import DirectorySearchTools, directory_search_schemas
 from devflow.tools.readonly import ReadOnlyLimits
 from devflow.tools.validation import SchemaCatalog, canonical_bytes

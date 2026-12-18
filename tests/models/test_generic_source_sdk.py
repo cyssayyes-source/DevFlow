@@ -40,7 +40,7 @@ from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 from devflow.runtime.runs import RunService
 from devflow.runtime.sources import EMPTY_EVIDENCE_DIGEST
 from devflow.runtime.sources_v2 import GenericContextSourceService

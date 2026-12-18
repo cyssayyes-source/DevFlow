@@ -11,7 +11,7 @@ from unittest.mock import patch
 from contracts.tools import validate_tool_result
 from contracts.validation import ContractError
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.readonly import ReadOnlyLimits, ReadOnlyTools
 from devflow.tools.validation import SchemaCatalog, canonical_bytes
 

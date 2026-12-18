@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 from devflow.skills.models import SkillCatalog, SkillDescriptor
 from devflow.skills.run_catalog import RunSkillCatalog
 

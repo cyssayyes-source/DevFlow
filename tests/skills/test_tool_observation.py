@@ -7,7 +7,7 @@ from unittest.mock import patch
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.workspace import FileIdentity, WorkspaceError
+from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.skills.loader import LocalSkillLoader
 from devflow.skills.models import SkillCatalog, SkillDescriptor
 from devflow.skills.run_catalog import RunSkillCatalog

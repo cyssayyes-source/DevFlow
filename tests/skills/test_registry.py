@@ -7,7 +7,7 @@ import unittest
 
 from devflow.infrastructure.skills import SkillSourceStore
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.skills.registry import SkillSourceRegistry
 
 

@@ -197,7 +197,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.runtime.ports.admission import RunAdmission as LegacyRunAdmission
         from devflow.runtime.ports.artifacts import ArtifactError as LegacyArtifactError
         from devflow.runtime.ports.storage import StorageError as LegacyStorageError
-        from devflow.runtime.ports.workspace import FileSnapshot as LegacyFileSnapshot
         from devflow.workspaces.models import FileSnapshot
         from devflow.application.runs.admission import RunAdmission
         from devflow.runtime.ports.graph import GraphIdentity as LegacyGraphIdentity
@@ -233,7 +232,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyAdmissionDenied, AdmissionDenied)
         self.assertIs(LegacyArtifactError, ArtifactError)
         self.assertIs(LegacyStorageError, StorageError)
-        self.assertIs(LegacyFileSnapshot, FileSnapshot)
         self.assertIs(LegacyRunAdmission, RunAdmission)
         self.assertIs(LegacyGraphIdentity, GraphIdentity)
         self.assertIs(LegacyAgentRuntime, AgentRuntime)

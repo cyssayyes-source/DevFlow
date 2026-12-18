@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from contracts.validation import ContractError
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.index_queries import IndexQueryTools, IndexWorkspace
 from devflow.tools.local_embeddings import LocalEmbeddings

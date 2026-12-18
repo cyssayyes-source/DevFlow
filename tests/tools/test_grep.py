@@ -15,7 +15,7 @@ from contracts.validation import ContractError
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend, execution_spec_digest
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.tool_execution.ports import ExecutionError, ExecutionReservation
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.directory_search import DirectorySearchTools
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.grep import GrepExecutionError, GrepInputOwner, GrepSearchTool, RipgrepProfile, grep_schemas

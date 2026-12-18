@@ -11,7 +11,7 @@ from contracts.execution_v2 import (
 )
 from contracts.validation import ContractError, SCHEMA_ROOT, read_json
 from devflow.infrastructure.execution.windows import execution_spec_digest as backend_spec_digest
-from devflow.runtime.ports.workspace import FileObservation, FileWriteResult
+from devflow.workspaces.models import FileObservation, FileWriteResult
 from tests.execution.contract_fixtures import execution_facts
 
 

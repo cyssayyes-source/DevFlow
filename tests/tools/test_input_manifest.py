@@ -11,7 +11,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.tools.validation_facts import (
     EvidenceDocument, ManifestSelection, ValidationFactsError, ValidationLimits,
 )
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.input_manifest import ManifestCollector, validate_input_manifest
 from devflow.tools.validation_documents import canonical_document, read_document
 

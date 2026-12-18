@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from tests.workspace.test_windows_workspace import RecordedGuard
 
 

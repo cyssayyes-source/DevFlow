@@ -6,7 +6,7 @@ import unittest
 
 from devflow.infrastructure.skills import SkillSourceConflict, SkillSourceStore
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.workspace import FileIdentity
+from devflow.workspaces.models import FileIdentity
 
 
 class SkillSourceStoreTests(unittest.TestCase):

@@ -17,7 +17,7 @@ from devflow.infrastructure.execution.windows import WindowsExecutionBackend, ex
 from devflow.infrastructure.workspace.git import GIT_ENVIRONMENT, GitObserver
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.application.tool_execution.ports import ExecutionReservation, ExecutionSpec
-from devflow.runtime.ports.workspace import WorkspaceError
+from devflow.workspaces.models import WorkspaceError
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.process import ForegroundProcessTool, SupervisedGitRunner
 from devflow.tools.terminal import ExecuteShellTool, GitTools, _status_entries
