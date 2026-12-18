@@ -28,6 +28,7 @@ from devflow.tools.types import (
 )
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
+from devflow.application.tool_execution.hooks import encode_hook_view, run_before_hooks
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
     validate_tool_call_material,
@@ -742,27 +743,24 @@ class ReadOnlyToolGateway:
             tx.commit()
         view: HookView = {"run_id": run_id, "call_id": call_id, "tool": request["tool"],
                           "arguments_projection_ref": _wire(projection), "execution_policy_digest": config["execution_policy_digest"]}
-        veto: str | None = None
-        for name, hook in self._hooks:
-            reason: str | None
-            evidence: WireRef | None
-            try:
-                async with asyncio.timeout(5):
-                    decision = await hook.before_call(cast(HookView, loads(canonical_bytes(view))))
-                validate_harness("HookDecision", decision)
-                evidence = decision["evidence_ref"] if decision["kind"] == "veto" else None
-                if evidence is not None:
-                    await asyncio.to_thread(self._store.read_internal, ArtifactRef(**evidence), run_id=run_id)
-                reason = decision["reason_code"] if decision["kind"] == "veto" else None
-                outcome: str = decision["kind"]
-            except Exception:
-                outcome, reason, evidence = "veto", "TOOL_HOOK_FAILED", None
+        async def read_hook_evidence(reference: WireRef, evidence_run_id: str) -> None:
+            await asyncio.to_thread(self._store.read_internal, ArtifactRef(**reference), run_id=evidence_run_id)
+
+        def audit_before_hook(
+            name: str, outcome: str, reason_code: str | None, evidence_ref: WireRef | None,
+        ) -> None:
             with self._db.transaction() as tx:
-                self._audit(tx, call_id, name, "before", outcome, reason, evidence)
+                self._audit(tx, call_id, name, "before", outcome, reason_code, evidence_ref)
                 tx.commit()
-            if outcome == "veto":
-                veto = reason or "TOOL_HOOK_VETO"
-                break
+
+        veto = await run_before_hooks(
+            self._hooks,
+            view,
+            run_id=run_id,
+            evidence_reader=read_hook_evidence,
+            audit_sink=audit_before_hook,
+            encode_view=encode_hook_view,
+        )
         if veto is not None:
             return await self._not_started(doc, dispatch, veto)
         workspace = await asyncio.to_thread(self._workspace_factory, config["canonical_root"])
