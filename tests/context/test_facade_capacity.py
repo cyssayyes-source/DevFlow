@@ -11,7 +11,7 @@ from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

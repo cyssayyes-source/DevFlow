@@ -18,7 +18,7 @@ from devflow.infrastructure.checkpoints.layout import ReadOnlyPreflight
 from devflow.infrastructure.checkpoints.sqlite import (
     CheckpointStoreInUse, _FAILED_INITIALIZATIONS, open_checkpoint_store,
 )
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 # Independent fixture for the pinned langgraph-checkpoint-sqlite 3.1.3 format.

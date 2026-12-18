@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.runs import RunCreationError, RunService
 from tests.runtime import test_runs
 

@@ -16,7 +16,7 @@ from devflow.bootstrap import VERSIONS, _checkpoint_preflight
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.storage import MigrationError
+from devflow.application.common.errors import MigrationError
 from devflow.runtime.queued_cancellation import cancel_never_started_in
 
 

@@ -24,7 +24,7 @@ from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.model_dispatch import GenericModelDispatch, measure_dispatch
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from tests.models.provider_fixtures import Credentials, FixtureTransport, RESPONSES
 from tests.runtime.support import RuntimeFixture
 from tests.runtime import test_sources_v2 as source_fixtures

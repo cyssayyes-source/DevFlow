@@ -7,7 +7,7 @@ import unittest
 
 from contracts.validation import ContractError
 from devflow.runtime.native_patch_catalog import NativePatchCatalog
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.tools.registry import ToolRegistry
 from tests.integration import test_patch_gateway as patch_tests

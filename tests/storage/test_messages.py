@@ -14,7 +14,7 @@ from devflow.conversations.messages import MessageConflict, MessageRepository, M
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 NOW = "2026-12-06T00:00:00Z"

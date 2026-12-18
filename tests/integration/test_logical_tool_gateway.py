@@ -39,7 +39,7 @@ from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.processes import ProcessJournal
 from devflow.runtime.run_limits import read_run_limits
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles

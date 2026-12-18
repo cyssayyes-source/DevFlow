@@ -12,7 +12,7 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.tools.validation import canonical_bytes

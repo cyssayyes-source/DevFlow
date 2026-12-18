@@ -17,7 +17,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection
 from devflow.runtime.validation_requirements import ValidationAssessment, ValidationScopeAssessment
 from devflow.runtime.workspace_validation import (

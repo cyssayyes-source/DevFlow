@@ -15,7 +15,7 @@ from devflow.runtime.finalization import RunFinalizer
 from devflow.runtime.inputs import InputService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.agent.test_run_source_composition import SourceRunRuntime
 from tests.runtime import test_agent_sources as source_support
 

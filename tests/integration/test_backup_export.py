@@ -20,7 +20,7 @@ from devflow.infrastructure.write_barrier import WriteBarrierError
 from devflow.runtime.backup import BackupExporter, BackupPublishedError
 from devflow.runtime.capture import FrozenRuntime, RuntimeCapture
 from devflow.application.common.artifacts import ArtifactError
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.integration.test_run_supervision import SupervisorFixture
 
 

@@ -28,7 +28,7 @@ from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.sources import ContextSourceService, EMPTY_EVIDENCE_DIGEST
 from tests.integration.test_input_application import application_graph
 from tests.runtime.support import RuntimeFixture

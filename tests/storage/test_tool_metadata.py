@@ -14,7 +14,7 @@ from uuid import uuid4
 from contracts.validation import ContractError
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest
 

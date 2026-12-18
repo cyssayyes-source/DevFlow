@@ -11,7 +11,7 @@ from devflow.runtime.compaction_records import load_compaction_record, require_c
 from devflow.runtime.compaction_selection import CompactionSelectionService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.runtime.test_stopped_compaction import _StoppedCompactionFixture
 
 

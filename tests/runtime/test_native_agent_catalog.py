@@ -16,7 +16,7 @@ from devflow.runtime.native_skill_catalog import NativeSkillCatalog
 from devflow.runtime.observation_catalog import NativeObservationCatalog
 from devflow.runtime.text_patch_catalog import NativeTextPatchCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.tools.registry import ToolRegistry
 from tests.runtime.support import NOW, RuntimeFixture
 

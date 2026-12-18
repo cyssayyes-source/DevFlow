@@ -10,7 +10,7 @@ from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProf
 from devflow.runtime.desktop_readonly import prepare_desktop_readonly
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.runtime.support import NOW, RuntimeFixture
 
 

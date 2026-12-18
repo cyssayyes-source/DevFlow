@@ -23,7 +23,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, ToolGroup
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.role_candidates import RoleCandidateContext, RoleCandidateService
 from devflow.tools.validation import canonical_bytes
 from tests.models.test_generic_source_sdk import GenericSourceSDKChecks

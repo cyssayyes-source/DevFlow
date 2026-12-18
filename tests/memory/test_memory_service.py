@@ -17,7 +17,7 @@ from devflow.memory import (
     MemoryScope, MemoryScopeError, MemoryService, SensitiveMemoryError,
 )
 from devflow.memory.service import rebuild_search_index, verify_search_index
-from devflow.runtime.ports.storage import IdempotencyConflict, MigrationError, StorageError
+from devflow.application.common.errors import IdempotencyConflict, MigrationError, StorageError
 
 
 NOW = datetime(2026, 12, 10, tzinfo=timezone.utc)

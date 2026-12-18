@@ -17,7 +17,7 @@ from langgraph.checkpoint.base import empty_checkpoint
 from devflow.infrastructure.checkpoints import backup
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.application.workspace_protection.checkpoint import CheckpointBackupError
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.checkpoints import test_absence
 
 

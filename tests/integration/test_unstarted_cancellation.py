@@ -12,7 +12,7 @@ from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.inputs import InputService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.unstarted_cancellation import UnstartedRunCancellation
 from tests.integration import test_unstarted_recovery as recovery_fixtures
 from tests.runtime.support import RuntimeFixture

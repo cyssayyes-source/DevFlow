@@ -7,7 +7,7 @@ import unittest
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.scheduler import RunScheduler
 from tests.runtime.support import RuntimeFixture
 

@@ -10,7 +10,7 @@ from unittest.mock import patch
 from devflow.conversations.service import ConversationService
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_profiles import TrustedRunProfiles
 from tests.integration.test_execution_shutdown import _Fixture

@@ -21,7 +21,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy, ContextUnit, InputMeasurement, SourceGuard, SourceVersion
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.model import ProviderCancelled
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from tests.runtime.support import RuntimeFixture
 
 

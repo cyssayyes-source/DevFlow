@@ -13,7 +13,7 @@ from devflow.bootstrap import _FAILED_CHECKPOINT_PREFLIGHTS, _checkpoint_preflig
 from devflow.infrastructure.checkpoints.layout import ReadOnlyPreflight
 from devflow.infrastructure.checkpoints.sqlite import CheckpointStoreInUse, open_checkpoint_store
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceAlreadyRunning
-from devflow.runtime.ports.storage import MigrationError
+from devflow.application.common.errors import MigrationError
 
 
 class BootstrapPreflightTests(unittest.IsolatedAsyncioTestCase):

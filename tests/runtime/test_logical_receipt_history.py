@@ -8,7 +8,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.agent.state.logical_model import ModelLoopLimit
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.runtime import test_logical_preparation as support
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

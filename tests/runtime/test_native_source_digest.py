@@ -17,7 +17,7 @@ from devflow.runtime import (
 )
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.tools.registry import ToolRegistry
 
 

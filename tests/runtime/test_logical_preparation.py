@@ -27,7 +27,7 @@ from devflow.agent.state.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, ModelLoopLimit, PreparedLogicalModel,
 )
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.loop_limits_support import insert_loop_run
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture

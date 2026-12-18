@@ -21,7 +21,7 @@ from devflow.runtime.model_dispatch import GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.role_candidates import RoleCandidateContext, RoleCandidateService
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_attempt_gateway as support

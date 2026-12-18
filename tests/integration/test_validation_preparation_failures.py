@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from devflow.application.common.artifacts import ArtifactError
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from tests.integration.test_process_validation import ValidationProcessFixture
 
 

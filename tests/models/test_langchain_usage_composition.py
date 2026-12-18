@@ -18,7 +18,7 @@ from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, L
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from tests.integration.test_langchain_dispatch import _LangChainFixture
 from tests.models.generic_fixtures import tool_response

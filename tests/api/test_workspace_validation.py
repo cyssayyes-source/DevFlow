@@ -14,7 +14,7 @@ from devflow.api.desktop import DesktopProtocolError, DesktopSession, DrainFacts
 from devflow.api.workspace_validation import CAPABILITY, WorkspaceValidationApi, workspace_validation_error
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.workspace_validation import WorkspaceValidationPolicies
 from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, startup
 from tests.runtime.support import RuntimeFixture

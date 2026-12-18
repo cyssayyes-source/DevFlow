@@ -14,7 +14,7 @@ from devflow.runtime.desktop_profile_preset import LEGACY_POLICY_ID, POLICY_ID, 
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.run_profiles import TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.support import NOW, RuntimeFixture

@@ -23,7 +23,7 @@ from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService
 from devflow.runtime.tools import ReadOnlyToolGateway

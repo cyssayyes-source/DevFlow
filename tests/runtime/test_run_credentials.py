@@ -12,7 +12,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.credentials import CredentialBindingRejected, CredentialUnavailable, ProviderBinding, SecretValue
 from devflow.runtime.ports.model import ModelBinding
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.run_credentials import RunCredentialStore
 from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.validation import canonical_bytes

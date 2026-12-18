@@ -10,7 +10,7 @@ from threading import Thread
 import unittest
 
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceAlreadyRunning
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 ROOT = Path(__file__).resolve().parents[2]

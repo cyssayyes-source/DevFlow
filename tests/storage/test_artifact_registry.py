@@ -10,7 +10,7 @@ from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.artifacts import ArtifactAccessDenied, ArtifactRecord, ArtifactRef
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 NOW = "2026-12-05T02:00:00Z"

@@ -15,7 +15,7 @@ from devflow.runtime.compaction_adoption import CompactionAdoptionService
 from devflow.runtime.compaction_adoption_records import load_adoption_record
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.runtime.test_successor_preparation_live import SuccessorPreparationFixture
 
 

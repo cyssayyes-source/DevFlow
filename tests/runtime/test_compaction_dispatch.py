@@ -24,7 +24,7 @@ from devflow.runtime.model_dispatch import CompactionModelDispatch, GenericModel
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.models import ModelProtocol
 from devflow.tools.validation import canonical_bytes
 from tests.models.provider_fixtures import Credentials

@@ -17,7 +17,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.compaction_selection import CompactionSelectionService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.sources import ContextSourceService
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

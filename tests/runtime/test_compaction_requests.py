@@ -17,7 +17,7 @@ from devflow.runtime.compaction_requests import CompactionModelRequests
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.logical_model import ModelLoopLimit
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.stopped_compaction import StoppedCompactionPreparation
 from tests.runtime.test_stopped_compaction import _StoppedCompactionFixture
 from tests.runtime import test_logical_preparation as logical_support

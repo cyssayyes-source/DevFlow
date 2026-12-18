@@ -22,7 +22,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModel
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.context import CapacityPolicy, InputMeasurement, PreparedContext, ToolExposureSnapshot
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.runtime.test_compaction_preparation import _HistoricalContextFixture
 
 

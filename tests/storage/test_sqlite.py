@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
-from devflow.runtime.ports.storage import IdempotencyConflict, MigrationError, StorageError
+from devflow.application.common.errors import IdempotencyConflict, MigrationError, StorageError
 
 
 NOW = "2026-12-05T02:00:00Z"

@@ -12,7 +12,7 @@ from devflow.infrastructure.backups import business
 from devflow.infrastructure.backups.business import BackupExportError, backup_business
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.write_barrier import WriteBarrier
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 class BusinessBackupTests(unittest.TestCase):

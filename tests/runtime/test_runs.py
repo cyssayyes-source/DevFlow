@@ -19,7 +19,7 @@ from tests.support.sqlite import fresh_database
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.workspaces.models import FileIdentity
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.tools.validation import canonical_bytes, digest

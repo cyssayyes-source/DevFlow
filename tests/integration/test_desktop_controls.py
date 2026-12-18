@@ -13,7 +13,7 @@ from devflow.api.server import DesktopHttpServer
 from devflow.runtime.desktop_controls import DesktopControls
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from tests.api.test_desktop import HEADER, startup
 from tests.integration.test_generation import GenerationFixture
 

@@ -15,7 +15,7 @@ from devflow.runtime.inputs import InputService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition, WaitEvidence, WaitPosition
-from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
+from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp
 from tests.runtime.test_human import HumanFixture
 

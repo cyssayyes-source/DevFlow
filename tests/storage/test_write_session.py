@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 
 
 class WriteSessionTests(unittest.TestCase):

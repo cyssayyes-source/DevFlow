@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.runtime.run_limits import CumulativeBudget, RunLimits, limits_from_configuration, read_run_limits
 from tests.runtime.support import RuntimeFixture
 

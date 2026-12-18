@@ -15,7 +15,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded, ArtifactRecord,
 )
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest
 

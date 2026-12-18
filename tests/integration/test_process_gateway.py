@@ -33,7 +33,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactError, ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.tool_execution.ports import ExecutionError
-from devflow.runtime.ports.storage import IdempotencyConflict
+from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.processes import ProcessJournal
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler

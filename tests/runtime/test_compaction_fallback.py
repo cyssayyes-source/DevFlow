@@ -25,7 +25,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.context import CapacityPolicy
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.runtime import test_compaction_replacement as support
 from tests.runtime import test_stopped_compaction as source_support
 from tests.runtime import test_logical_preparation as logical_support

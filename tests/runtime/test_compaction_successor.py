@@ -15,7 +15,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.runtime import test_compaction_replacement as replacement_support
 
 

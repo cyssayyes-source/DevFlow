@@ -9,7 +9,7 @@ from contracts.validation import ContractError, loads
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.accounting import read_loop_accounting
 from devflow.runtime.accounting_events import append_accounting_update
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.runtime.loop_limits_support import insert_loop_run
 from tests.runtime.support import RuntimeFixture
 

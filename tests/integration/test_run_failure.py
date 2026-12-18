@@ -19,7 +19,7 @@ from devflow.runtime.failure import RunFailureService
 from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.storage import StorageError
+from devflow.application.common.errors import StorageError
 from tests.context.test_facade_capacity import FacadeCapacityContract
 from tests.integration.test_graph_retirement import checkpoint_counts, initial
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
