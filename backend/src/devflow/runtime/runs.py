@@ -19,6 +19,7 @@ from devflow.infrastructure.sqlite.repositories.messages import MessageRepositor
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.application.runs import history, preflight, query
 from devflow.application.runs.tool_support import supports_run_tool
+from devflow.application.runs.tool_admission import is_tool_admissible_for_run
 from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
 from devflow.application.runs.create import (
     PreparedRun as PreparedRun, require_creation_intent, validate_creation, validate_preflight_policy,
@@ -169,9 +170,13 @@ class RunService:
             registry.register(tool)
             definition = registry.resolve(catalog, tool)
             availability = registry.availability(tool)
-            if (availability["status"] != "enabled" or not self._supports_tool(tool, definition)
-                    or "controlled_local" not in definition["execution_modes"]
-                    or not set(definition["required_capabilities"]).issubset(capabilities)):
+            if not is_tool_admissible_for_run(
+                tool,
+                definition,
+                availability_status=availability["status"],
+                capabilities=capabilities,
+                supports_tool=self._supports_tool,
+            ):
                 raise RunCreationError("EXECUTION_CAPABILITY_UNAVAILABLE")
             tools.append({"tool": tool, "availability_revision": availability["revision"]})
         with self._database.snapshot() as connection:

@@ -8,6 +8,7 @@ from contracts.validation import loads
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.common.errors import RunCreationError
 from devflow.application.runs.ports import RunRow
+from devflow.application.runs.tool_admission import is_tool_admissible_for_run
 from devflow.tools.types import ToolDefinition, ToolRef
 
 
@@ -50,8 +51,13 @@ def recheck(
         if (
             row is None
             or loads(row["tool_ref"]) != tool
-            or row["status"] != "enabled"
             or row["revision"] != entry["availability_revision"]
-            or not supports_tool(tool, loads(row["definition"]))
+            or not is_tool_admissible_for_run(
+                tool,
+                loads(row["definition"]),
+                availability_status=row["status"],
+                capabilities=frozenset(config["capabilities"]),
+                supports_tool=supports_tool,
+            )
         ):
             raise RunCreationError("TOOL_AVAILABILITY_CHANGED")
