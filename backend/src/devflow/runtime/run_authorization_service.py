@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, cast
+from typing import Any
 
-from contracts.validation import loads, validate
+from contracts.validation import validate
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import run_revocations, runs
 from devflow.infrastructure.sqlite.database import request_digest
@@ -17,35 +17,15 @@ from devflow.runtime.queued_cancellation import cancel_never_started_in
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.common.time import utc_timestamp
-
-
-_TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
+from devflow.application.runs.revocations import verify_revocation_receipt
+from devflow.application.runs.cancel import TERMINAL as _TERMINAL
 
 
 def _revocation_receipt(tx: SqliteUnitOfWork, prior: sqlite3.Row, intent: sqlite3.Row) -> dict[str, Any]:
-    try:
-        response = loads(prior["response"])
-        if (not isinstance(response, dict) or _hash(prior["response"]) != prior["response_hash"]
-                or _encode(response) != prior["response"] or prior["run_id"] != intent["run_id"]
-                or response.get("intent_id") != intent["id"] or response.get("run_id") != intent["run_id"]
-                or response.get("authorization") != "revoked"
-                or type(response.get("run_version")) is not int or response["run_version"] < 1):
-            raise ValueError("Original revocation response differs")
-        if prior["cancellation_key"] is not None:
-            receipt = run_revocations.cancellation_receipt(tx, intent["run_id"], prior["cancellation_key"])
-            body = loads(receipt["response_body"]) if receipt is not None else None
-            if (not isinstance(body, dict) or receipt is None or receipt["response_status"] != 202
-                    or body.get("status") != "cancelling" or body.get("command_id") != prior["cancellation_key"]
-                    or not isinstance(body.get("identity"), dict)
-                    or body["identity"].get("run_id") != intent["run_id"]
-                    or _encode(body | {"intent_id": intent["id"], "authorization": "revoked"}) != prior["response"]):
-                raise ValueError("Original cancellation response differs")
-        elif (response.get("status") not in _TERMINAL or type(response.get("result_message_id")) is not str
-                or not response["result_message_id"] or "identity" in response or "command_id" in response):
-            raise ValueError("Original terminal response differs")
-        return cast(dict[str, Any], response)
-    except (ValueError, TypeError, KeyError, AttributeError) as error:
-        raise StorageError("RUN_AUTHORIZATION_RECEIPT_CORRUPT") from error
+    receipt = None
+    if prior["cancellation_key"] is not None:
+        receipt = run_revocations.cancellation_receipt(tx, intent["run_id"], prior["cancellation_key"])
+    return verify_revocation_receipt(prior, intent, receipt)
 
 
 class RunAuthorizationService:
