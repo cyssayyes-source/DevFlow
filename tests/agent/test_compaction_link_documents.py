@@ -17,7 +17,7 @@ from devflow.runtime.ports.compaction_link import (
     PreparedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
 )
 from devflow.runtime.ports.compaction_request import CompactionRequest
-from devflow.runtime.ports.compaction_successor import CompactionSuccessor
+from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.context import InputMeasurement, SourceGuard, SourceVersion
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel

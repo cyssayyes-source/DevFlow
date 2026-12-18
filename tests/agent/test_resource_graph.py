@@ -18,7 +18,7 @@ from devflow.agent.graph_documents import decode_graph_document, encode_graph_do
 from devflow.agent.resource_graph import ResourceState, compile_resource_graph, _decision, _result
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, InputBatch
-from devflow.runtime.ports.resource_graph import (
+from devflow.agent.state.resource import (
     RESOURCE_GRAPH_PROTOCOL, RESOURCE_GRAPH_VERSION, RESOURCE_STATE_VERSION,
     ResourceBoundary, ResourceDecision, ResourceGraphError, ResourceOperation, ResourceOperationResult,
 )
