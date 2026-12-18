@@ -152,7 +152,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             "compaction_link", "compaction_adopted", "compaction_fallback",
             "role_preparation", "compaction_candidate", "compaction_exchange",
             "compaction_history", "compaction_response",
-            "compaction_sources", "compaction_summary",
+            "compaction_sources",
         }
         violations = []
         for source in root.rglob("*.py"):
@@ -233,7 +233,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.runtime.ports.context_v2 import HistoricalRunResult as LegacyHistoricalRunResult
         from devflow.context.historical import HistoricalRunResult
         from devflow.context.compaction_history_port import PreparedCompactionHistory
-        from devflow.runtime.ports.compaction_summary import ParsedCompactionSummary as LegacyCompactionSummary
         from devflow.context.compaction_summary_port import ParsedCompactionSummary
         from devflow.runtime.ports.compaction_sources import PreparedCompactionSources as LegacyCompactionSources
         from devflow.context.compaction_source_ports import PreparedCompactionSources
@@ -268,7 +267,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyRetryAfter, RetryAfter)
         self.assertIs(LegacySourceVersion, SourceVersion)
         self.assertIs(LegacyHistoricalRunResult, HistoricalRunResult)
-        self.assertIs(LegacyCompactionSummary, ParsedCompactionSummary)
         self.assertIs(LegacyCompactionSources, PreparedCompactionSources)
         self.assertIs(LegacyLogicalModel, PreparedLogicalModel)
         self.assertIs(LegacyCompactionFallback, CompactionFallback)

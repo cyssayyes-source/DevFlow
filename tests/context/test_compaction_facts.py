@@ -14,7 +14,7 @@ from devflow.context.compaction_facts import (
 from devflow.context.compaction_sources import prepare_compaction_sources
 from devflow.context.compaction_fact_ports import LoadedCompactionFact
 from devflow.runtime.ports.compaction_sources import CompactionLeafSource, SourceExcerpt
-from devflow.runtime.ports.compaction_summary import CompactionFactReference
+from devflow.context.compaction_summary_port import CompactionFactReference
 from tests.context.test_compaction_sources import fixture as source_fixture
 from tests.context.test_compaction_summary import SECTIONS, rehash
 
