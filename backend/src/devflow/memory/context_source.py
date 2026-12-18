@@ -12,46 +12,29 @@ from typing import Literal
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
 from devflow.application.memory.policy import require_workspace_scope, workspace_digest
 from devflow.infrastructure.sqlite.repositories.memory_candidates import terminal_source
+from devflow.infrastructure.sqlite.repositories.memory_context import (
+    context_matches, current_context_matches, current_workspace_experiences,
+    workspace_experience_index, workspace_experience_matches,
+)
 from devflow.memory.layers import LongTermMemoryReference
 from devflow.memory.models import MemoryAccess, MemoryScope, TerminalMemorySource
 from devflow.application.memory.policy import (
     MemoryConflict, MemoryScopeError, TERM as _TERM, search_terms as _search_terms,
-    timestamp as _timestamp, utc_now as _utc_now,
+    utc_now as _utc_now,
 )
 from devflow.infrastructure.sqlite.repositories.memory import (
-    SqlReader as _SqlReader, recall_allowed as _recall_allowed, require_workspace as _require_workspace,
+    SqlReader as _SqlReader,
 )
 from devflow.application.memory.ports import WorkspaceVersionReader
 from devflow.application.memory.models import WorkspaceBinding
-from devflow.infrastructure.sqlite.repositories.workspace_memory import binding as workspace_binding
 from devflow.context.ports import SourceVersion
 
 _MAX_ITEMS = 10
 _MAX_BYTES = 16 * 1024
-_ELIGIBLE = """
-    FROM memory_candidates c
-    JOIN memory_records m ON m.scope_type='workspace' AND m.scope_id=c.workspace_id
-        AND m.memory_id=c.memory_id AND m.revision=c.memory_revision
-    JOIN memory_terminal_run_sources v ON v.workspace_id=c.workspace_id AND v.run_id=c.run_id
-        AND v.event_seq=c.event_seq
-"""
-_FILTER = """
-    WHERE c.workspace_id=? AND c.workspace_sha256=? AND c.status='accepted'
-      AND m.status='active' AND (m.expires_at IS NULL OR m.expires_at>?)
-"""
 _PROJECTION = """
     SELECT v.*, c.event_sha256, m.memory_id, m.revision, m.validity_version, m.title, m.content,
            m.content_sha256, m.expires_at, m.applies_when
 """
-_WORKSPACE_FILTER = """
-    WHERE c.workspace_id=? AND c.status='accepted' AND m.kind='task_experience'
-      AND m.status='active' AND (m.expires_at IS NULL OR m.expires_at>?)
-"""
-_WORKSPACE_COLUMNS = """, c.workspace_sha256, (
-    SELECT json_group_array(path) FROM (
-        SELECT path FROM memory_candidate_files WHERE candidate_id=c.id ORDER BY ordinal
-    )
-) AS source_paths """
 _REFERENCE_ID = re.compile(r"memory_reference_([0-9a-f]{32})")
 MAX_WORKSPACE_REFERENCES = 2
 
@@ -147,17 +130,7 @@ class MemoryContextSource:
         if match is None:
             return ()
         with self._database.snapshot() as reader:
-            _require_workspace(reader, scope)
-            if not _recall_allowed(reader, scope):
-                return ()
-            rows = reader.execute(
-                _PROJECTION + ", (m.title=? COLLATE NOCASE OR m.keywords=? COLLATE NOCASE) AS exact_match"
-                + _ELIGIBLE + " JOIN memory_records_fts ON memory_records_fts.rowid=m.ordinal "
-                + _FILTER
-                + """ AND memory_records_fts MATCH ?
-                      ORDER BY exact_match DESC, m.created_at DESC, m.memory_id LIMIT ?""",
-                (query, query, scope.id, workspace_sha256, _timestamp(self._clock()), match, _MAX_ITEMS),
-            ).fetchall()
+            rows = context_matches(reader, scope, workspace_sha256, self._clock(), query, match, _MAX_ITEMS)
         selected = []
         for row in rows:
             item = _item(row, scope, workspace_sha256, "exact" if row["exact_match"] else "fts_keyword")
@@ -185,14 +158,7 @@ class MemoryContextSource:
         if len(expected) != len(selected) or any(item.scope != scope for item in selected):
             return False
         with self._database.snapshot() as reader:
-            _require_workspace(reader, scope)
-            if not _recall_allowed(reader, scope):
-                return False
-            rows = reader.execute(
-                _PROJECTION + _ELIGIBLE + _FILTER
-                + " AND m.memory_id IN (SELECT value FROM json_each(?))",
-                (scope.id, workspace_sha256, _timestamp(self._clock()), json.dumps(list(expected))),
-            ).fetchall()
+            rows = current_context_matches(reader, scope, workspace_sha256, self._clock(), tuple(expected))
         return len(rows) == len(expected) and all(
             _item(row, scope, workspace_sha256, expected[row["memory_id"]].selection_reason)
             == expected[row["memory_id"]]
@@ -227,29 +193,9 @@ class WorkspaceExperienceSource:
         terms = tuple(dict.fromkeys(term.lower() for term in _TERM.findall(query) if 3 <= len(term) <= 64))[:12]
         if not query or (not terms and mode != "exact"):
             return ()
-        exact = "(m.title=? COLLATE NOCASE OR m.keywords=? COLLATE NOCASE)"
-        parameters: tuple[str, ...]
-        if mode == "exact":
-            join, predicate = "", exact
-            parameters = (query, query)
-        else:
-            join = " JOIN memory_records_fts ON memory_records_fts.rowid=m.ordinal "
-            predicate = "memory_records_fts MATCH ?"
-            match = "{title keywords} : (" + " OR ".join(f'"{term}"' for term in terms) + ")"
-            parameters = (match,)
         scope = MemoryScope("workspace", workspace_id)
         with self.database.snapshot() as reader:
-            if not _recall_allowed(reader, scope):
-                return ()
-            rows = reader.execute(
-                _PROJECTION + _WORKSPACE_COLUMNS
-                + ", " + exact + " AS exact_match "
-                + _ELIGIBLE + join + _WORKSPACE_FILTER + " AND " + predicate
-                + """ AND EXISTS (SELECT 1 FROM memory_candidate_files WHERE candidate_id=c.id)
-                      ORDER BY exact_match DESC, m.created_at DESC, m.memory_id LIMIT ?""",
-                (query, query, workspace_id, _timestamp(now), *parameters, _MAX_ITEMS),
-            ).fetchall()
-            binding = workspace_binding(reader, workspace_id) if rows else None
+            rows, binding = workspace_experience_matches(reader, workspace_id, now, mode, query, terms, _MAX_ITEMS)
         if binding is None:
             return ()
         checked: dict[tuple[str, ...], str | None] = {}
@@ -282,14 +228,7 @@ class WorkspaceExperienceSource:
                          ) -> tuple[MemoryCandidateContext, ...]:
         """Read one bounded generation for an already authorized workspace."""
         with self.database.snapshot() as reader:
-            if not _recall_allowed(reader, scope):
-                return ()
-            rows = reader.execute(
-                _PROJECTION + ", c.workspace_sha256 " + _ELIGIBLE + _WORKSPACE_FILTER
-                + """ AND EXISTS (SELECT 1 FROM memory_candidate_files WHERE candidate_id=c.id)
-                      ORDER BY m.memory_id LIMIT ?""",
-                (scope.id, _timestamp(now), limit + 1),
-            ).fetchall()
+            rows = workspace_experience_index(reader, scope, now, limit + 1)
         if len(rows) > limit:
             raise MemoryConflict("Workspace exceeds experimental index capacity")
         return tuple(item for row in rows
@@ -303,16 +242,11 @@ class WorkspaceExperienceSource:
         if len(memory_ids) != len(source_ids) or not 1 <= len(memory_ids) <= MAX_WORKSPACE_REFERENCES:
             return {}
         scope = MemoryScope("workspace", workspace_id)
-        if not _recall_allowed(reader, scope):
-            return {}
-        rows = reader.execute(
-            _PROJECTION + _WORKSPACE_COLUMNS + _ELIGIBLE + _WORKSPACE_FILTER
-            + " AND m.memory_id IN (SELECT value FROM json_each(?))",
-            (workspace_id, _timestamp(now), json.dumps(memory_ids)),
-        ).fetchall()
+        rows, binding = current_workspace_experiences(
+            reader, workspace_id, now, tuple(memory_ids), verify_files=verify_files,
+        )
         if len(rows) != len(memory_ids):
             return {}
-        binding = workspace_binding(reader, workspace_id) if verify_files else None
         checked: dict[tuple[str, ...], str | None] = {}
         items = {}
         for row in rows:
