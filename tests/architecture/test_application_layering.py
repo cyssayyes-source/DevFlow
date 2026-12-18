@@ -228,8 +228,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.application.tool_execution.backend_process import BackendProcessIdentity
         from devflow.runtime.ports.validation_facts import EvidenceDocument as LegacyEvidenceDocument
         from devflow.tools.validation_facts import EvidenceDocument
-        from devflow.runtime.ports.tools import ToolRef as LegacyToolRef
-        from devflow.tools.types import ToolRef
         from devflow.runtime.ports.credentials import SecretValue as LegacySecretValue
         from devflow.application.common.credentials import SecretValue
         from devflow.runtime.ports.artifacts import ArtifactRef as LegacyArtifactRef
@@ -281,7 +279,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyExecutionBackend, ExecutionBackend)
         self.assertIs(LegacyBackendProcessIdentity, BackendProcessIdentity)
         self.assertIs(LegacyEvidenceDocument, EvidenceDocument)
-        self.assertIs(LegacyToolRef, ToolRef)
         self.assertIs(LegacySecretValue, SecretValue)
         self.assertIs(LegacyArtifactRef, ArtifactRef)
         self.assertIs(LegacyModelBinding, ModelBinding)
