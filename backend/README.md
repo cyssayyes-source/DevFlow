@@ -216,9 +216,11 @@ uv run --no-sync python -m contracts.check
 uv build
 ```
 
-`devflow.check` defaults to the architecture and HTTP smoke tests.
-Use `--core` for runtime/storage/integration/API regression (also run in CI). Explicit component
-suites use `--suite adapter_contracts` or `--all`. For B's validated graph/SDK
+`devflow.check` defaults to the architecture and HTTP smoke tests and runs them
+with two isolated pytest workers. Use `--core` for runtime/storage/integration/API
+regression (also run in CI). Checks default to two workers. Set `--workers 1`
+for serial execution or choose another positive count. Explicit component suites
+use `--suite adapter_contracts` or `--all`. For B's validated graph/SDK
 dependencies, run `uv sync --locked --extra dev --extra agent` first. Missing dependencies are errors, not silently
 skipped capability checks. The default CI checks Windows/Linux with Python
 3.12/3.13; configured jobs are not evidence they have already run remotely.

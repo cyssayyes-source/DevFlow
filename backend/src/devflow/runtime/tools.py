@@ -29,6 +29,7 @@ from devflow.tools.types import (
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
 from devflow.application.tool_execution.hooks import encode_hook_view, run_before_hooks
+from devflow.application.tool_execution.failures import failure_result
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
     validate_tool_call_material,
@@ -1086,10 +1087,7 @@ class ReadOnlyToolGateway:
 
     def _failure(self, request: dict[str, Any], outcome: str, code: str, *,
                  put: Callable[[bytes, str], WireRef]) -> AdapterResult:
-        evidence = put(canonical_bytes({"call_id": request["call_id"], "error_code": code, "read_only": True}), "tool_evidence")
-        data = put(canonical_bytes({"data": None, "error_code": code}), "tool_data")
-        return cast(AdapterResult, {"kind": "completed", "call_id": request["call_id"], "tool": request["tool"],
-                    "outcome": outcome, "data_ref": data, "evidence_ref": evidence, "error_code": code, "truncated": False})
+        return failure_result(request, outcome, code, put=put)
 
     async def _finish(self, doc: dict[str, Any], result: AdapterResult | NotStartedResult,
                       records: list[tuple[ArtifactRecord, str]], *, not_started: _Dispatch | None = None) -> ToolCallResult:

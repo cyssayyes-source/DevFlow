@@ -37,7 +37,8 @@ def main() -> int:
     parser.add_argument("--durations", type=int, metavar="N", help="Report the N slowest tests per suite")
     parser.add_argument(
         "--workers", type=int, metavar="N",
-        help="Run tests in N isolated pytest workers (requires pytest-xdist)",
+        default=2,
+        help="Run tests in N isolated pytest workers (default: 2, requires pytest-xdist; use 1 for serial)",
     )
     arguments = parser.parse_args()
     timing = []
