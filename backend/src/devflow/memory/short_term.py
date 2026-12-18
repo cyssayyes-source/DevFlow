@@ -14,13 +14,15 @@ from hashlib import sha256
 
 from contracts.validation import ContractError, validate
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite.repositories.short_term_memory import (
+    message_ordinal, message_page, run_events, run_session,
+)
 from devflow.memory.continuity import read_continuity
 from devflow.memory.layers import ShortTermMemorySnapshot
 from devflow.memory.models import MemoryAccess
 
 _MAX_PAGE = 100
 _MAX_EVENTS = 64
-_MESSAGE_STATUSES = ("final", "partial")
 
 
 class ShortTermMemoryError(RuntimeError):
@@ -108,15 +110,7 @@ class ShortTermMemoryAssembler:
         event_limit = _event_limit(event_limit)
 
         with self._database.snapshot() as reader:
-            run = reader.execute(
-                """SELECT r.id, r.session_id, r.workspace_id, r.applied_input_seq,
-                          r.context_revision, r.last_event_seq, r.status,
-                          s.archived_at, r.graph_thread_id, r.execution_epoch
-                     FROM runs AS r JOIN sessions AS s
-                       ON s.id=r.session_id AND s.workspace_id=r.workspace_id
-                    WHERE r.id=? AND s.id=?""",
-                (run_id, session_id),
-            ).fetchone()
+            run = run_session(reader, run_id, session_id)
             if run is None or run["archived_at"] is not None:
                 raise ShortTermMemoryConflict("Run Session is unavailable")
             if run["workspace_id"] not in self._access.workspace_ids:
@@ -128,37 +122,18 @@ class ShortTermMemoryAssembler:
 
             message_anchor: int | None = None
             if message_cursor is not None:
-                cursor = reader.execute(
-                    "SELECT ordinal FROM messages WHERE id=? AND session_id=? "
-                    "AND status IN ('final','partial') AND usage_class<>'superseded'",
-                    (message_cursor, session_id),
-                ).fetchone()
-                if cursor is None:
+                message_anchor = message_ordinal(reader, message_cursor, session_id)
+                if message_anchor is None:
                     raise ShortTermMemoryConflict("Short-term message cursor is unavailable")
-                message_anchor = cursor["ordinal"]
 
             # Stream bodies through the digest instead of retaining a page of text.
             direction = "DESC" if message_anchor is None else "ASC"
-            rows = reader.execute(
-                f"""SELECT ordinal,id,version,role,run_id,status,usage_class,content_hash,
-                           content_ref,content,created_at,partial_reason,content_offset
-                    FROM messages WHERE session_id=? AND ordinal>? AND status IN (?,?)
-                    AND usage_class<>'superseded' ORDER BY ordinal {direction} LIMIT ?""",
-                (session_id, message_anchor or 0, *_MESSAGE_STATUSES, limit),
-            )
+            rows = message_page(reader, session_id, message_anchor or 0, direction, limit)
             messages = [_message_facts(row) for row in rows]
             if message_anchor is None:
                 messages.reverse()
             continuity = read_continuity(reader, run)
-            events = reader.execute(
-                """SELECT seq, type, schema_version, run_version, occurred_at,
-                          payload
-                     FROM run_events
-                    WHERE run_id=?
-                    ORDER BY seq DESC
-                    LIMIT ?""",
-                (run_id, event_limit),
-            ).fetchall()
+            events = run_events(reader, run_id, event_limit)
 
         # Keep only opaque references in the DTO, while the source hash binds
         # the selected message versions and event payloads to this snapshot.
