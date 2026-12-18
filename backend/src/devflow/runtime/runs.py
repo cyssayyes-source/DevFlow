@@ -11,7 +11,6 @@ from dataclasses import asdict
 import sqlite3
 from typing import TYPE_CHECKING, Any, cast
 
-from contracts.logical_run_v1 import CONTRACT_VERSION as LOGICAL_RUN_CONTRACT
 from contracts.tools_v2 import validate_tool_fact
 from contracts.validation import loads, validate
 from devflow.application.common.errors import RunCreationError as RunCreationError
@@ -287,24 +286,7 @@ class RunService:
     def runtime_profile(self, run_id: str) -> FrozenRunProfile:
         """Read original settings; legacy Runs never inherit the current preset."""
         from devflow.application.runs.profiles import FrozenRunProfile
-        from devflow.tools.validation import canonical_bytes
-
-        config = self.configuration(run_id)
-        if "runtime_profile" not in config:
-            raise RunCreationError("RUN_PROFILE_REQUIRED")
-        profile = FrozenRunProfile(canonical_bytes(config["runtime_profile"]))
-        value = profile.document()
-        if (profile.sha256 != config.get("runtime_profile_hash")
-                or value["provider_binding"] != config["provider_binding"]
-                or value["tool_catalog"] != config["catalog"]
-                or any(value[key] != config[key] for key in ("graph_version", "state_schema_version", "capabilities"))
-                or any(entry["tool"] not in [item["tool"] for item in config["tools"]]
-                       for entry in value["actor_tools"])):
-            raise RunCreationError("RUN_PROFILE_MISMATCH")
-        profile.check_request({"model": config["model"], "execution_mode": config["execution_mode"],
-            **({"contract_version": LOGICAL_RUN_CONTRACT, "execution_limits": config["execution_limits"]}
-               if config["schema_version"] == 2 else {"budget": config["budget"]})})
-        return profile
+        return FrozenRunProfile.from_run_configuration(self.configuration(run_id))
 
     def get(self, run_id: str) -> dict[str, Any]:
         validate("common.schema.json", run_id, "Id", version=2)

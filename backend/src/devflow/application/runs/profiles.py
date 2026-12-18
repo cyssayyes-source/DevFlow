@@ -19,7 +19,7 @@ from devflow.context.compaction_instruction import compaction_instruction
 from devflow.application.models.documents import MODEL_SCHEMA_URI, validate_model_binding
 from devflow.application.context.compaction_automatic import CompactionPolicy
 from devflow.agent.state.versions import COMPACTION_GRAPHS
-from devflow.application.common.errors import AdmissionDenied
+from devflow.application.common.errors import AdmissionDenied, RunCreationError
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.context.ports import CapacityPolicy, Role
 from devflow.application.common.credentials import ProviderBinding
@@ -230,6 +230,30 @@ class FrozenRunProfile:
             raise
         except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
             raise AdmissionDenied("RUN_PROFILE_INVALID") from exc
+
+    @classmethod
+    def from_run_configuration(cls, configuration: Mapping[str, Any]) -> FrozenRunProfile:
+        """Rebuild the persisted immutable profile and verify all Run bindings."""
+        if "runtime_profile" not in configuration:
+            raise RunCreationError("RUN_PROFILE_REQUIRED")
+        profile = cls(canonical_bytes(configuration["runtime_profile"]))
+        value = profile.document()
+        if (profile.sha256 != configuration.get("runtime_profile_hash")
+                or value["provider_binding"] != configuration["provider_binding"]
+                or value["tool_catalog"] != configuration["catalog"]
+                or any(value[key] != configuration[key]
+                       for key in ("graph_version", "state_schema_version", "capabilities"))
+                or any(entry["tool"] not in [item["tool"] for item in configuration["tools"]]
+                       for entry in value["actor_tools"])):
+            raise RunCreationError("RUN_PROFILE_MISMATCH")
+        profile.check_request({
+            "model": configuration["model"],
+            "execution_mode": configuration["execution_mode"],
+            **({"contract_version": LOGICAL_RUN_CONTRACT, "execution_limits": configuration["execution_limits"]}
+               if configuration["schema_version"] == 2
+               else {"budget": configuration["budget"]}),
+        })
+        return profile
 
     @staticmethod
     def _tools(entries: Any, api_profile: str) -> None:

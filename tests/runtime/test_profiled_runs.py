@@ -117,6 +117,27 @@ class ProfiledRunTests(unittest.TestCase):
             self.f.service.runtime_profile(run["id"])
         self.assertEqual(self.f.service.get(run["id"])["status"], "queued")
 
+    def test_application_rebuilds_only_a_profile_bound_to_its_run_configuration(self):
+        from devflow.application.runs.profiles import FrozenRunProfile as ApplicationRunProfile
+
+        run = self.create()
+        configuration = self.f.service.configuration(run["id"])
+        self.assertEqual(ApplicationRunProfile.from_run_configuration(configuration), self.profile)
+        for key, mutation in (
+            ("runtime_profile_hash", "0" * 64),
+            ("catalog", {"catalog_id": "other_catalog"}),
+            ("graph_version", "other_graph"),
+        ):
+            changed = dict(configuration, **{key: mutation})
+            with self.subTest(key=key), self.assertRaisesRegex(RunCreationError, "RUN_PROFILE_MISMATCH"):
+                ApplicationRunProfile.from_run_configuration(changed)
+
+    def test_application_rejects_missing_persisted_profile(self):
+        from devflow.application.runs.profiles import FrozenRunProfile as ApplicationRunProfile
+
+        with self.assertRaisesRegex(RunCreationError, "RUN_PROFILE_REQUIRED"):
+            ApplicationRunProfile.from_run_configuration({"schema_version": 1})
+
 
 if __name__ == "__main__":
     unittest.main()
