@@ -24,7 +24,8 @@ from devflow.application.runs.creation_intents import (
     validate_intent_lifetime,
     validate_intent_reference,
 )
-from devflow.runtime.run_authorization import creation_document, creation_receipt
+from devflow.application.runs.intent_documents import creation_document
+from devflow.runtime.run_authorization import creation_receipt
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.runs.create import validate_creation
 from devflow.runtime.runs import RunService

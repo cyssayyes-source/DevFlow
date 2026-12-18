@@ -16,25 +16,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.common.errors import RunCreationError
-
-
-def creation_document(row: sqlite3.Row) -> dict[str, Any]:
-    try:
-        if (len(row["document"].encode("utf-8")) > 8 * 1024 * 1024
-                or _hash(row["document"]) != row["document_hash"]):
-            raise ValueError("Stored intent bytes differ")
-        document = loads(row["document"])
-        if (not isinstance(document, dict) or _encode(document) != row["document"]
-                or document["version"] != "devflow.run-creation-intent.v1"
-                or any(not isinstance(document.get(key), dict) for key in (
-                    "backend_identity", "storage_binding", "configuration", "request"))
-                or any(document[key] != row[key] for key in (
-                    "id", "session_id", "idempotency_key", "worker_id", "instance_id",
-                    "confirmation_scope", "created_at", "expires_at"))):
-            raise ValueError("Stored intent binding differs")
-        return cast(dict[str, Any], document)
-    except (ValueError, KeyError, TypeError, AttributeError, RunCreationError) as error:
-        raise StorageError("RUN_CREATION_INTENT_CORRUPT") from error
+from devflow.application.runs.intent_documents import creation_document
 
 
 def creation_receipt(reader: SqliteUnitOfWork | sqlite3.Connection, row: sqlite3.Row,
