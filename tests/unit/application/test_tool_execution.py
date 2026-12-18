@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock
 from contracts.validation import ContractError
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.application.tool_execution.dispatch import dispatch_call
+from devflow.application.tool_execution.dispatch import Dispatch, dispatch_call, not_started_evidence, not_started_result
 from devflow.application.tool_execution.native_read import (
     authorize_native_read_arguments,
     prepare_native_read,
@@ -118,6 +118,18 @@ class DispatchTests(unittest.IsolatedAsyncioTestCase):
         settle.assert_awaited_once()
         state, code = settle.await_args.args
         self.assertEqual(state.disposition(code), "cancelled")
+
+    def test_not_started_facts_and_result_preserve_reservation_disposition(self):
+        state = Dispatch(planned=True, reservation_id="reservation")
+        request = {"call_id": "call", "tool": {"tool_id": "native.read_file", "version": 1},
+                   "request_hash": "a" * 64}
+        evidence = not_started_evidence(request, state, "TOOL_CANCELLED")
+        self.assertEqual(evidence["reservation_id"], "reservation")
+        result = not_started_result(request, state, "TOOL_CANCELLED", {
+            "artifact_id": "evidence", "sha256": "a" * 64, "size_bytes": 1,
+            "classification": "restricted_raw",
+        })
+        self.assertEqual(result["status"], "cancelled")
 
 
 class NativeReadAuthorizationTests(unittest.TestCase):

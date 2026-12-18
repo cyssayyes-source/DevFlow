@@ -2,12 +2,13 @@
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal, cast
 
 from contracts.validation import ContractError
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.tool_execution.settle import ToolCallResult
 from devflow.workspaces.models import WorkspaceError
+from devflow.tools.types import ArtifactRef as WireRef
 
 
 @dataclass(slots=True)
@@ -22,6 +23,33 @@ class Dispatch:
         }:
             return "cancelled"
         return "denied"
+
+
+def not_started_evidence(
+    request: dict[str, Any], dispatch: Dispatch, reason_code: str,
+) -> dict[str, object]:
+    """Build bounded evidence facts for a call that never entered its adapter."""
+    return {
+        "call_id": request["call_id"],
+        "request_hash": request.get("request_hash"),
+        "reservation_id": dispatch.reservation_id,
+        "handler_entered": False,
+        "reason_code": reason_code,
+    }
+
+
+def not_started_result(
+    request: dict[str, Any], dispatch: Dispatch, reason_code: str, evidence_ref: WireRef,
+) -> dict[str, Any]:
+    """Build the durable not-started disposition after evidence publication."""
+    return cast(dict[str, Any], {
+        "kind": "not_started",
+        "call_id": request["call_id"],
+        "tool": request["tool"],
+        "status": dispatch.disposition(reason_code),
+        "reason_code": reason_code,
+        "evidence_ref": evidence_ref,
+    })
 
 
 async def dispatch_call(

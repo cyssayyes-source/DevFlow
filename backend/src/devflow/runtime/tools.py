@@ -27,7 +27,9 @@ from devflow.tools.types import (
     ToolCatalogSnapshot, ToolHookPort, ToolRef,
 )
 from devflow.workspaces.models import WorkspaceError
-from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, dispatch_call
+from devflow.application.tool_execution.dispatch import (
+    Dispatch as _Dispatch, dispatch_call, not_started_evidence, not_started_result,
+)
 from devflow.application.tool_execution.hooks import encode_hook_view, run_after_hooks, run_before_hooks
 from devflow.application.tool_execution.failures import failure_result
 from devflow.application.tool_execution.planning import persist_tool_plan
@@ -709,12 +711,11 @@ class ReadOnlyToolGateway:
         request = doc["request"]
         if request["operation"] == "execute_process" and self._process is not None:
             await asyncio.to_thread(self._process.abandon_preparation, doc)
-        status = dispatch.disposition(code)
-        evidence = await asyncio.to_thread(self._store.publish_raw, request["identity"]["run_id"], canonical_bytes({
-            "call_id": request["call_id"], "request_hash": digest(request), "reservation_id": dispatch.reservation_id,
-            "handler_entered": False, "reason_code": code}))
-        result: NotStartedResult = {"kind": "not_started", "call_id": request["call_id"], "tool": request["tool"],
-                                   "status": status, "reason_code": code, "evidence_ref": _wire(evidence)}
+        evidence_payload = not_started_evidence({**request, "request_hash": digest(request)}, dispatch, code)
+        evidence = await asyncio.to_thread(
+            self._store.publish_raw, request["identity"]["run_id"], canonical_bytes(evidence_payload)
+        )
+        result = cast(NotStartedResult, not_started_result(request, dispatch, code, _wire(evidence)))
         finished = await self._finish(doc, result, [(evidence, "tool_not_started")], not_started=dispatch)
         if request["operation"] == "execute_process" and self._process is not None and self._process.validation is not None:
             self._process.validation.discard_unstarted(request["call_id"])
