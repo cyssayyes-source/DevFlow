@@ -3,40 +3,32 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 import sqlite3
-from typing import Any, Literal, cast
+from typing import Any
 from uuid import uuid4
 
-from contracts.validation import loads, validate
+from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import run_intents
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.creation_intents import (
+    CreationResolution,
+    RunCreationIntent,
+    require_intent_unused,
+    validate_intent_identifier,
+    validate_intent_lifetime,
+    validate_intent_reference,
+)
 from devflow.runtime.run_authorization import creation_document, creation_receipt
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.runs.create import validate_creation
 from devflow.runtime.runs import RunService
 from devflow.application.common.time import utc_timestamp
-
-
-@dataclass(frozen=True, slots=True)
-class RunCreationIntent:
-    id: str
-    sha256: str
-    content: bytes
-
-    def document(self) -> dict[str, Any]:
-        return cast(dict[str, Any], loads(self.content))
-
-
-@dataclass(frozen=True, slots=True)
-class CreationResolution:
-    status: Literal["prepared", "consumed", "revoked"]
-    run: dict[str, Any] | None
 
 
 class RunCreationIntentService:
@@ -71,7 +63,7 @@ class RunCreationIntentService:
 
     @staticmethod
     def _identifier(value: str) -> None:
-        validate("common.schema.json", value, "Id", version=2)
+        validate_intent_identifier(value)
 
     @staticmethod
     def _intent(row: sqlite3.Row) -> RunCreationIntent:
@@ -81,11 +73,7 @@ class RunCreationIntentService:
 
     def load_verified(self, reader: SqliteUnitOfWork | sqlite3.Connection, intent_id: str, *,
               digest: str, confirmation_scope: str) -> tuple[sqlite3.Row, dict[str, Any]]:
-        self._identifier(intent_id)
-        self._identifier(confirmation_scope)
-        if (type(digest) is not str or len(digest) != 64
-                or any(character not in "0123456789abcdef" for character in digest)):
-            raise AdmissionDenied("RUN_CREATION_INTENT_DIGEST_REQUIRED")
+        validate_intent_reference(intent_id, digest, confirmation_scope)
         row = run_intents.load(reader, intent_id)
         if row is None:
             raise AdmissionDenied("RUN_CREATION_INTENT_NOT_FOUND")
@@ -107,19 +95,14 @@ class RunCreationIntentService:
             raise AdmissionDenied("RUN_CREATION_OWNER_CHANGED")
 
     def _unused(self, row: sqlite3.Row) -> None:
-        if row["status"] != "prepared":
-            raise AdmissionDenied("RUN_CREATION_INTENT_REVOKED")
-        now = self.now()
-        if not datetime.fromisoformat(row["created_at"]) <= now < datetime.fromisoformat(row["expires_at"]):
-            raise AdmissionDenied("RUN_CREATION_INTENT_EXPIRED")
+        require_intent_unused(row["status"], row["created_at"], row["expires_at"], self.now())
 
     def prepare(self, session_id: str, request: dict[str, Any], *, idempotency_key: str,
                 confirmation_scope: str, ttl_seconds: int = 300) -> RunCreationIntent:
         """Pin the exact original request, profile, root and ordered source facts."""
         validate_creation(session_id, request, idempotency_key)
         self._identifier(confirmation_scope)
-        if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 300:
-            raise ValueError("Intent lifetime must be an integer in [1, 300]")
+        validate_intent_lifetime(ttl_seconds)
         request = loads(_encode(request))
         with self.runs.operation():
             with self.database.transaction() as tx:
