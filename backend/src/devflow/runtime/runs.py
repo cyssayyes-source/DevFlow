@@ -18,6 +18,7 @@ from devflow.application.common.errors import RunCreationError as RunCreationErr
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 from devflow.application.runs import history, preflight, query
+from devflow.application.runs.tool_support import supports_run_tool
 from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
 from devflow.application.runs.create import (
     PreparedRun as PreparedRun, require_creation_intent, validate_creation, validate_request,
@@ -107,19 +108,12 @@ class RunService:
                 raise
 
     def _supports_tool(self, tool: ToolRef, definition: ToolDefinition) -> bool:
-        if definition["recovery_class"] == "read_only":
-            return True
-        patch = (_encode(tool) in self._patch_tools
-                and definition["recovery_class"] == "verifiable_write"
-                and definition["origin"]["kind"] == "native"
-                and definition["cancellation"] == "cooperative"
-                and "workspace_write" in definition["required_capabilities"])
-        process = (_encode(tool) in self._process_tools
-                   and definition["recovery_class"] == "non_replayable"
-                   and definition["origin"]["kind"] == "native"
-                   and definition["cancellation"] == "cooperative"
-                   and "process_execute" in definition["required_capabilities"])
-        return patch or process
+        return supports_run_tool(
+            tool,
+            definition,
+            patch_tools=self._patch_tools,
+            process_tools=self._process_tools,
+        )
 
     def prepare(
         self, session_id: str, request: dict[str, Any], *, binding: ProviderBinding,
