@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from dataclasses import asdict, replace
 from hashlib import sha256
 from pathlib import Path
+import tempfile
+import shutil
 import unittest
 from unittest.mock import patch
 
@@ -47,6 +49,16 @@ from devflow.runtime.tools import ReadOnlyToolGateway
 
 @unittest.skipUnless(os.name == "nt", "Real Windows Job and consumed human approval required")
 class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        repository = Path(__file__).resolve().parents[2]
+        cls._runtime_temporary = tempfile.TemporaryDirectory(dir=repository)
+        cls.addClassCleanup(cls._runtime_temporary.cleanup)
+        fixture = cls("runTest")
+        cls._runtime_executable = fixture.private_interpreter(
+            Path(cls._runtime_temporary.name) / "runtime", clean=True)
+
     async def asyncSetUp(self):
         asyncio.get_running_loop().slow_callback_duration = 10
 
@@ -66,7 +78,11 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
             policies = WorkspaceValidationPolicies(scheduler, self.store)
             with scheduler.database.snapshot() as db:
                 workspace_id = db.execute("SELECT workspace_id FROM runs WHERE id=?", (run_id,)).fetchone()[0]
-            executable = self.private_interpreter(Path(self.data.parent) / "runtime", clean=True)
+            # The runtime contains immutable copied dependencies. Tests share it
+            # serially and remove their deliberately injected environment changes
+            # during cleanup, avoiding a full dependency copy for every case.
+            self.addCleanup(self._clean_shared_runtime_mutations)
+            executable = self._runtime_executable
             self.scope = UnittestScope(
                 executable=str(executable),
                 selection=ManifestSelection("unit-tests", (".",), excluded_roots=("reports",)),
@@ -82,6 +98,14 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
             self.setup_process()
         self.validation_calls = ValidationToolCalls(self.policies, self.gateway)
         self.mapping = self._mapping()
+
+    def _clean_shared_runtime_mutations(self):
+        site = Path(self._runtime_executable).parent.parent / "Lib" / "site-packages"
+        for name in ("changed.pth", "slow_startup.pth"):
+            (site / name).unlink(missing_ok=True)
+        shutil.rmtree(site / "unverified.egg-info", ignore_errors=True)
+        shutil.rmtree(Path(self._runtime_executable).parent.parent / "additional-imports",
+                      ignore_errors=True)
 
     def _mapping(self):
         basis = DecisionBasis(
