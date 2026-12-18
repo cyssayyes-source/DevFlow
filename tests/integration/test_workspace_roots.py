@@ -56,7 +56,8 @@ class WorkspaceRootTests(unittest.TestCase):
                      prefix + "\\child.", prefix + "\\child ", prefix + "\\CON", prefix + "\\a:stream",
                      prefix + "\\a\x00b", prefix + "\\", True, None):
             with self.subTest(root=root), patch(
-                "devflow.workspaces.registration.WindowsWorkspace", side_effect=AssertionError("Must reject first"),
+                "devflow.infrastructure.workspace.registration.WindowsWorkspace",
+                side_effect=AssertionError("Must reject first"),
             ), self.assertRaises(WorkspaceError):
                 self.observer(root)
 

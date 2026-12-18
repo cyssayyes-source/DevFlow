@@ -56,7 +56,7 @@ from devflow.integrations.telemetry.composition import compose_local_telemetry, 
 from devflow.integrations.telemetry.settings import TelemetrySettings
 from devflow.integrations.telemetry.worker import TelemetryBinding
 from devflow.application.common.credentials import SecretValue
-from devflow.workspaces.registration import WindowsWorkspaceObserver
+from devflow.infrastructure.workspace.registration import WindowsWorkspaceObserver
 
 if TYPE_CHECKING:
     import httpx

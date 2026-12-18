@@ -16,8 +16,8 @@ from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.native_types import Checkpoint
 from devflow.tools.validation import canonical_bytes
-from devflow.workspaces.project_rules import ProjectRuleSource
-from devflow.workspaces.workspace_snapshot import capture_workspace_snapshot
+from devflow.infrastructure.workspace.project_rules import ProjectRuleSource
+from devflow.infrastructure.workspace.workspace_snapshot import capture_workspace_snapshot
 
 
 ARTIFACT_KIND = "workspace_context_snapshot"
