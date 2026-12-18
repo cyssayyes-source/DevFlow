@@ -17,7 +17,7 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_execution import DesktopExecutionOptions
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from tests.api.test_desktop import HEADER, startup
 from tests.integration import test_execution_owner as owner_fixture
 

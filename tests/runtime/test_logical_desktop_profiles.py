@@ -13,7 +13,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.common.errors import StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from tests.runtime.support import NOW, RuntimeFixture
 

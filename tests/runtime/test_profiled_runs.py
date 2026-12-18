@@ -13,7 +13,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy
 from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import StorageError
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_runs

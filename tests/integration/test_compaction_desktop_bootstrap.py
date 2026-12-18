@@ -19,7 +19,7 @@ from devflow.runtime.models import ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from tests.support.run_queries import run_queries
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from tests.api.test_desktop import startup
 from tests.integration import test_active_desktop_bootstrap as desktop_support
 from tests.integration import test_compaction_execution_owner as owner_support

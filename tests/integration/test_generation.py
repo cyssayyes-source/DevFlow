@@ -23,7 +23,7 @@ from devflow.application.common.credentials import SecretValue
 from devflow.application.common.errors import StorageError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from devflow.runtime.runs import _encode
 from tests.api.test_desktop import VERSIONS, startup
 from tests.integration.test_execution_shutdown import _Fixture

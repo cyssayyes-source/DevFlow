@@ -16,7 +16,7 @@ from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.failure import RunFailureService
-from devflow.runtime.graph_retirement import UNRETIRED_GRAPH_SEGMENTS
+from devflow.infrastructure.sqlite.repositories.graph_segments import UNRETIRED_GRAPH_SEGMENTS
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError

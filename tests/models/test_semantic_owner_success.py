@@ -19,7 +19,7 @@ from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.local_index_service import LocalIndexService
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import SecretValue
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from devflow.tools.local_embeddings import SemanticSearchSettings
 from devflow.tools.validation import canonical_bytes
 from tests.integration import test_desktop_agent_composition as support

@@ -16,7 +16,7 @@ from devflow.runtime.model_dispatch import _OwnedProvider
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.run_authorization_service import RunAuthorizationService
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.executor import ToolExecutor
 from devflow.tools.readonly import ReadOnlyTools

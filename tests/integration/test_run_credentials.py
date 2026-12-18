@@ -14,7 +14,7 @@ from devflow.application.common.errors import StorageError
 from devflow.runtime.run_authorization_service import RunAuthorizationService
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from tests.integration import test_execution_owner
 
 

@@ -41,7 +41,7 @@ from devflow.application.models.ports import ModelBinding
 from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.run_authorization_service import RunAuthorizationService
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway

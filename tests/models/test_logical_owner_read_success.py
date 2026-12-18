@@ -26,7 +26,7 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.models.ports import ModelBinding
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes
 from devflow.workspaces.models import WorkspaceRoot
 from tests.support.workspace_registration import workspace_registration_service

@@ -13,7 +13,7 @@ from devflow.runtime.model_retry import ModelRetryService
 from devflow.application.runs.control import PauseCommand
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.run_profiles import FrozenRunProfile
+from devflow.application.runs.profiles import FrozenRunProfile
 from devflow.tools.validation import canonical_bytes
 from tests.integration import test_execution_owner as fixture
 

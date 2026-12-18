@@ -18,7 +18,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.desktop_profile_preset import build_desktop_agent_profile
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding, SecretValue
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from tests.integration import test_desktop_agent_composition as combined
 from tests.models.streaming_fixtures import WireStream, event
 

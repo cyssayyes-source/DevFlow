@@ -19,7 +19,7 @@ from devflow.infrastructure.credentials.persistent import SqliteProviderConfigur
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.run_profiles import FrozenRunProfile
+from devflow.application.runs.profiles import FrozenRunProfile
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.tools.validation import canonical_bytes
 from devflow.workspaces.models import WorkspaceRoot

@@ -24,7 +24,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.runs.control import PauseCommand
 from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
 from devflow.runtime.run_driver import RunDriver
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.workspaces.models import WorkspaceRoot
 from tests.support.workspace_registration import workspace_registration_service

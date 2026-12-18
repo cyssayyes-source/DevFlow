@@ -14,7 +14,7 @@ from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import ProviderBinding, SecretValue
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
-from devflow.runtime.run_profiles import FrozenRunProfile
+from devflow.application.runs.profiles import FrozenRunProfile
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.support import NOW, RuntimeFixture
 

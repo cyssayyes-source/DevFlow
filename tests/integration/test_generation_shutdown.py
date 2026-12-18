@@ -12,7 +12,7 @@ from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from tests.integration.test_execution_shutdown import _Fixture
 
 

@@ -33,7 +33,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy
 from devflow.application.runs.control import PauseCommand
 from devflow.application.models.ports import ModelBinding
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.infrastructure.workspace.windows import WindowsWorkspace

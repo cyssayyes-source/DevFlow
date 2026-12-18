@@ -17,7 +17,7 @@ from devflow.infrastructure.models import langchain_transport
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
 from devflow.runtime import model_dispatch
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.run_profiles import FrozenRunProfile
+from devflow.application.runs.profiles import FrozenRunProfile
 from devflow.tools.validation import canonical_bytes
 from tests.models.test_execution_owner_read import ExecutionReadContract
 

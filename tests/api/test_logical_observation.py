@@ -180,7 +180,7 @@ class LogicalObservationHttpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.response())[0], 503)
         self.assertEqual(self.dump(), before)
         self.assertEqual(self.health.snapshot().status, "healthy")
-        from devflow.runtime.run_profiles import TrustedRunProfiles
+        from devflow.application.runs.profiles import TrustedRunProfiles
         legacy = self.f.f.service.create_profiled("other_session", self.f.f.request,
             idempotency_key="legacy", profiles=TrustedRunProfiles((self.f.legacy,)))
         self.run = legacy

@@ -29,7 +29,7 @@ from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import SecretValue
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError
 from devflow.tools.validation import canonical_bytes
 from devflow.workspaces.models import WorkspaceRoot

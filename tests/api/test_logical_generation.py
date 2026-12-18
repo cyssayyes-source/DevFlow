@@ -24,7 +24,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.credentials import SecretValue
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, startup
 from tests.integration import test_logical_execution_owner as support
 

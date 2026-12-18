@@ -28,7 +28,7 @@ from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL
 from devflow.application.models.ports import ModelBinding
 from devflow.application.runs.queued_cancellation import cancel_queued
 from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.scheduler import _stamp
 from devflow.workspaces.policy import is_permitted_workspace_path
 from devflow.tools.validation import canonical_bytes

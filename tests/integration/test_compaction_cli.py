@@ -14,7 +14,7 @@ from contracts import desktop_generation_v2 as generation, desktop_profiles_v4 a
 from contracts.desktop_v2 import desktop_to_json
 from devflow.api.desktop import verify_listening
 from devflow.bootstrap import VERSIONS
-from devflow.runtime.run_profiles import CompactionPolicy
+from devflow.application.context.compaction_automatic import CompactionPolicy
 from tests.integration import test_readonly_desktop_bootstrap as support
 
 

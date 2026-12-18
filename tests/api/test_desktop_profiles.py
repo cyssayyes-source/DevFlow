@@ -22,7 +22,7 @@ from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProf
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.run_profiles import FrozenRunProfile
+from devflow.application.runs.profiles import FrozenRunProfile
 from devflow.tools.validation import canonical_bytes
 from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, startup
 from tests.runtime.support import NOW, RuntimeFixture

@@ -38,7 +38,7 @@ from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.text_patch_catalog import NativeTextPatchCatalog

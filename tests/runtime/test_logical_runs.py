@@ -18,7 +18,7 @@ from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL
 from devflow.application.models.ports import ModelBinding
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunCreationError, RunService
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_profiled_runs

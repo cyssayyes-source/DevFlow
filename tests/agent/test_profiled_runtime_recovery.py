@@ -13,7 +13,7 @@ from devflow.agent.role_instructions import role_instruction
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

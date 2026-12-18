@@ -18,7 +18,7 @@ from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_patch_catalog import NativePatchCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.runs.control import PauseCommand
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.tools import NativeReadBinding
 from devflow.tools.validation import canonical_bytes

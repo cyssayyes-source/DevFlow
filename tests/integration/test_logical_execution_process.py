@@ -21,7 +21,7 @@ from devflow.runtime.native_process_catalog import NativeProcessCatalog
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.runs.control import PauseCommand
 from devflow.application.tool_execution.ports import ExecutionError
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.tools import NativeReadBinding
 from devflow.tools.validation import canonical_bytes

@@ -15,13 +15,13 @@ from devflow.context.meter import ByteEstimatePolicy
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
 from devflow.infrastructure.sqlite.repositories.accounting import read_loop_accounting
-from devflow.runtime.compaction_policy import CompactionPolicy
+from devflow.application.context.compaction_automatic import CompactionPolicy
 from devflow.runtime.models import ModelProtocol
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.context.ports import CapacityPolicy
 from devflow.application.models.ports import ModelBinding
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes
 from tests.context import test_compaction_exchange as exchange
 from tests.integration import test_execution_owner as support
