@@ -5,7 +5,6 @@ from devflow.application.common.errors import ArtifactError
 
 import asyncio
 from dataclasses import asdict
-from datetime import datetime
 import hashlib
 import math
 import sqlite3
@@ -31,20 +30,16 @@ from devflow.infrastructure.sqlite.repositories.accounting import read_run_limit
 from devflow.infrastructure.sqlite.repositories import recovery
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.application.common.time import utc_timestamp
+from devflow.application.runs.failure import (
+    ACTIVE_TIME, DEADLINE, FAILURE_CAUSES, LOOP_LIMIT, VALIDATION_FAILED,
+    active_origin, deadline_origin, failure_summary, require_time_failure,
+)
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.termination import commit_terminal, execution_basis
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.runtime.validation_records import _encoded
 from devflow.runtime.workspace_validation import ValidationCompletionObservation, WorkspaceValidationPolicies
 from devflow.tools.validation import canonical_bytes
-
-
-_LOOP_LIMIT = "MODEL_LOOP_LIMIT_REACHED"
-_VALIDATION_FAILED = "REQUIRED_VALIDATION_FAILED"
-_CAUSES = frozenset({
-    "CONTEXT_LIMIT_EXCEEDED", "RUN_DEADLINE_EXCEEDED", "RUN_ACTIVE_TIME_EXCEEDED", _LOOP_LIMIT,
-    _VALIDATION_FAILED,
-})
 
 
 class RunFailureService:
@@ -131,7 +126,7 @@ class RunFailureService:
         }
         publication = self.store.publish_raw(identity.run_id, _encoded(document))
         reference = asdict(publication.reference)
-        origin = {"error_code": _VALIDATION_FAILED, "segment_id": segment_id, "candidate_id": candidate_id,
+        origin = {"error_code": VALIDATION_FAILED, "segment_id": segment_id, "candidate_id": candidate_id,
                   "validation_ref": reference}
         request = {"identity": asdict(identity), "origin": origin}
         with self.database.transaction() as tx:
@@ -139,7 +134,7 @@ class RunFailureService:
             receipt = recovery.failure_receipt(tx, identity.run_id)
             if receipt is not None:
                 prior = self._intent(tx, identity)
-                if prior["origin"]["error_code"] != _VALIDATION_FAILED or prior["origin"]["candidate_id"] != candidate_id:
+                if prior["origin"]["error_code"] != VALIDATION_FAILED or prior["origin"]["candidate_id"] != candidate_id:
                     raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
                 return
             if (run["status"] not in {"running", "recovering", "recovery_required"}
@@ -155,7 +150,7 @@ class RunFailureService:
             self.registry.register(tx, publication, kind="run_validation_failure",
                 created_at=utc_timestamp(self.scheduler.clock()))
             now = utc_timestamp(self.scheduler.clock())
-            recovery.record_failure_intent(tx, identity.run_id, _VALIDATION_FAILED)
+            recovery.record_failure_intent(tx, identity.run_id, VALIDATION_FAILED)
             append_run_event(tx, identity.run_id, "run.status_changed",
                 {"from": run["status"], "to": "recovering"}, now)
             response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
@@ -188,22 +183,6 @@ class RunFailureService:
         self.signal_stop(identity)
         return response
 
-    @staticmethod
-    def _deadline_origin(run: sqlite3.Row, origin: Any) -> dict[str, str]:
-        if (run["deadline_at"] is None
-                or not isinstance(origin, dict) or set(origin) != {"error_code", "deadline_at", "observed_at"}
-                or origin.get("error_code") != "RUN_DEADLINE_EXCEEDED"
-                or origin.get("deadline_at") != run["deadline_at"] or not isinstance(origin.get("observed_at"), str)):
-            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
-        try:
-            deadline = datetime.fromisoformat(run["deadline_at"].replace("Z", "+00:00"))
-            observed = datetime.fromisoformat(origin["observed_at"].replace("Z", "+00:00"))
-            if utc_timestamp(observed) != origin["observed_at"] or observed < deadline:
-                raise ValueError("Deadline was not due at the original observation")
-        except (TypeError, ValueError) as error:
-            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED") from error
-        return cast(dict[str, str], origin)
-
     def request_deadline_failure(self, identity: GraphIdentity) -> dict[str, Any]:
         """Record the first server observation of the immutable Run deadline."""
         with self.scheduler.health.lifecycle.operation():
@@ -219,26 +198,23 @@ class RunFailureService:
                 receipt = recovery.failure_receipt(tx, identity.run_id)
                 if receipt is not None:
                     document = cast(dict[str, Any], loads(receipt[0]))
-                    origin = self._deadline_origin(run, document.get("origin"))
+                    origin = deadline_origin(run, document.get("origin"))
                     request = {"identity": asdict(identity), "origin": origin}
                     prior = tx.find_receipt("failure:" + identity.run_id, identity.run_id, request)
                     if prior is None or document.get("identity") != asdict(identity):
                         raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
                     response = cast(dict[str, Any], prior.response_body)
                 else:
-                    if (run["status"] not in {"running", "waiting_approval", "waiting_input", "recovering", "recovery_required"}
-                            or run["cancel_requested_at"] is not None
-                            or run["stop_reason"] not in {None, "RUN_DEADLINE_EXCEEDED"}):
-                        raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
+                    require_time_failure(run, DEADLINE)
                     observed = self.scheduler.clock()
                     now = utc_timestamp(observed)
                     if not limits.deadline_exceeded(observed):
                         raise AdmissionDenied("RUN_DEADLINE_NOT_DUE")
-                    origin = {"error_code": "RUN_DEADLINE_EXCEEDED", "deadline_at": run["deadline_at"], "observed_at": now}
+                    origin = {"error_code": DEADLINE, "deadline_at": run["deadline_at"], "observed_at": now}
                     request = {"identity": asdict(identity), "origin": origin}
-                    recovery.request_stop(tx, identity.run_id, "RUN_DEADLINE_EXCEEDED")
+                    recovery.request_stop(tx, identity.run_id, DEADLINE)
                     if run["status"] not in {"recovering", "recovery_required"}:
-                        recovery.request_recovery(tx, identity.run_id, "RUN_DEADLINE_EXCEEDED")
+                        recovery.request_recovery(tx, identity.run_id, DEADLINE)
                         append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
                     response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
                     tx.store_receipt("failure:" + identity.run_id, identity.run_id, request, 202, response, now)
@@ -253,7 +229,7 @@ class RunFailureService:
     def _intent(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> dict[str, Any]:
         run = self._run(tx, identity)
         row = recovery.failure_receipt(tx, identity.run_id)
-        if (row is None or run["stop_reason"] not in _CAUSES
+        if (row is None or run["stop_reason"] not in FAILURE_CAUSES
                 or run["cancel_requested_at"] is not None):
             raise AdmissionDenied("FAILURE_INTENT_REQUIRED")
         try:
@@ -268,13 +244,13 @@ class RunFailureService:
                 raise ValueError("Invalid original failure receipt status")
         except (ValueError, TypeError, KeyError, StorageError) as error:
             raise StorageError("FAILURE_RECEIPT_CORRUPT") from error
-        if run["stop_reason"] == "RUN_DEADLINE_EXCEEDED":
-            self._deadline_origin(run, document.get("origin"))
-        elif run["stop_reason"] == "RUN_ACTIVE_TIME_EXCEEDED":
+        if run["stop_reason"] == DEADLINE:
+            deadline_origin(run, document.get("origin"))
+        elif run["stop_reason"] == ACTIVE_TIME:
             self._active_origin(tx, identity, document.get("origin"))
-        elif run["stop_reason"] == _LOOP_LIMIT:
+        elif run["stop_reason"] == LOOP_LIMIT:
             self._loop_origin(tx, identity, document.get("origin"))
-        elif run["stop_reason"] == _VALIDATION_FAILED:
+        elif run["stop_reason"] == VALIDATION_FAILED:
             self._validation_origin(tx, identity, document.get("origin"))
         elif document.get("origin") != self.coordinator.failure_origin(tx, identity):
             raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
@@ -283,7 +259,7 @@ class RunFailureService:
     def _validation_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity, origin: Any) -> None:
         if (type(origin) is not dict or set(origin) != {
                 "error_code", "segment_id", "candidate_id", "validation_ref"}
-                or origin["error_code"] != _VALIDATION_FAILED):
+                or origin["error_code"] != VALIDATION_FAILED):
             raise AdmissionDenied("VALIDATION_FAILURE_CAUSE_UNVERIFIED")
         reference = origin["validation_ref"]
         if type(reference) is not dict:
@@ -316,7 +292,7 @@ class RunFailureService:
     def _loop_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity, origin: Any) -> dict[str, Any]:
         try:
             if (type(origin) is not dict or set(origin) != {"error_code", "segment_id", "position", "limit"}
-                    or origin["error_code"] != _LOOP_LIMIT):
+                    or origin["error_code"] != LOOP_LIMIT):
                 raise ValueError("Invalid original loop limit")
             position = decode_graph_document(canonical_bytes(origin["position"]), expected_type=GraphPosition)
             limit = preparation(origin["limit"])
@@ -372,11 +348,11 @@ class RunFailureService:
                                     or run["stop_reason"] is not None):
                                 raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
                             segment = recovery.latest_graph(tx, identity.run_id)
-                            origin = {"error_code": _LOOP_LIMIT, "segment_id": None if segment is None else segment[0],
+                            origin = {"error_code": LOOP_LIMIT, "segment_id": None if segment is None else segment[0],
                                       "position": loads(encode_graph_document(expected)), "limit": asdict(proof.limit)}
                             self._loop_origin(tx, identity, origin)
                             now = utc_timestamp(self.scheduler.clock())
-                            recovery.record_failure_intent(tx, identity.run_id, _LOOP_LIMIT)
+                            recovery.record_failure_intent(tx, identity.run_id, LOOP_LIMIT)
                             append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
                             response = {"identity": asdict(identity), "origin": origin, "run_version": run["version"] + 1}
                             tx.store_receipt("failure:" + identity.run_id, identity.run_id,
@@ -391,7 +367,7 @@ class RunFailureService:
 
     def _loop_replay(self, tx: SqliteUnitOfWork, expected: GraphPosition,
                      run: sqlite3.Row) -> dict[str, Any] | None:
-        if run["stop_reason"] != _LOOP_LIMIT:
+        if run["stop_reason"] != LOOP_LIMIT:
             return None
         response = self._intent(tx, expected.identity)
         if canonical_bytes(response["origin"]["position"]) != encode_graph_document(expected):
@@ -399,32 +375,8 @@ class RunFailureService:
         return response
 
     def _active_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity, origin: Any) -> dict[str, Any]:
-        fields = {"error_code", "mode", "ledger_version", "interval_id", "owner_token", "high_water_ns",
-                  "total_ns", "limit_ns", "observed_at"}
-        if (type(origin) is not dict or set(origin) != fields or origin["error_code"] != "RUN_ACTIVE_TIME_EXCEEDED"
-                or origin["mode"] != "monotonic.v1"
-                or any(type(origin[key]) is not int or origin[key] < 0 for key in (
-                    "ledger_version", "high_water_ns", "total_ns", "limit_ns"))
-                or origin["limit_ns"] == 0 or origin["total_ns"] < origin["limit_ns"]):
-            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
-        state, interval = recovery.active_time_facts(tx, identity.run_id)
-        if (state is None or interval is None or state["mode"] != origin["mode"]
-                or state["limit_ns"] != origin["limit_ns"] or state["version"] < origin["ledger_version"]
-                or interval["id"] != origin["interval_id"] or interval["owner_token"] != origin["owner_token"]
-                or (interval["graph_thread_id"], interval["execution_epoch"], interval["worker_id"],
-                    interval["graph_version"], interval["state_schema_version"]) != (
-                    identity.graph_thread_id, identity.execution_epoch, self.scheduler.worker_id,
-                    identity.graph_version, identity.state_schema_version)
-                or not interval["origin_ns"] <= origin["high_water_ns"] <= interval["high_water_ns"]
-                or state["total_ns"] - interval["high_water_ns"] + origin["high_water_ns"] != origin["total_ns"]):
-            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
-        try:
-            observed = datetime.fromisoformat(origin["observed_at"].replace("Z", "+00:00"))
-            if utc_timestamp(observed) != origin["observed_at"]:
-                raise ValueError("Noncanonical observation time")
-        except (AttributeError, TypeError, ValueError) as error:
-            raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED") from error
-        return cast(dict[str, Any], origin)
+        return active_origin(identity, self.scheduler.worker_id, origin,
+            facts=lambda: recovery.active_time_facts(tx, identity.run_id))
 
     def request_active_failure(self, identity: GraphIdentity) -> dict[str, Any]:
         with self.scheduler.health.lifecycle.operation():
@@ -447,10 +399,7 @@ class RunFailureService:
                         raise AdmissionDenied("FAILURE_CAUSE_UNVERIFIED")
                     response = cast(dict[str, Any], prior.response_body)
                 else:
-                    if (run["status"] not in {"running", "waiting_approval", "waiting_input", "recovering", "recovery_required"}
-                            or run["cancel_requested_at"] is not None
-                            or run["stop_reason"] not in {None, "RUN_ACTIVE_TIME_EXCEEDED"}):
-                        raise AdmissionDenied("FAILURE_INTENT_CONFLICT")
+                    require_time_failure(run, ACTIVE_TIME)
                     activity = self.scheduler.activity_for(tx, identity)
                     if (activity is None or activity.coordinator is not self.coordinator
                             or activity.models is not self.models or activity.tools is not self.tools):
@@ -461,14 +410,14 @@ class RunFailureService:
                             or measured["total_ns"] < measured["limit_ns"]):
                         raise AdmissionDenied("RUN_ACTIVE_TIME_NOT_DUE")
                     now = utc_timestamp(self.scheduler.clock())
-                    origin = {"error_code": "RUN_ACTIVE_TIME_EXCEEDED", "mode": measured["mode"],
+                    origin = {"error_code": ACTIVE_TIME, "mode": measured["mode"],
                         "ledger_version": measured["version"], "interval_id": interval["id"],
                         "owner_token": interval["owner_token"], "high_water_ns": interval["high_water_ns"],
                         "total_ns": measured["total_ns"], "limit_ns": measured["limit_ns"], "observed_at": now}
                     self._active_origin(tx, identity, origin)
-                    recovery.request_stop(tx, identity.run_id, "RUN_ACTIVE_TIME_EXCEEDED")
+                    recovery.request_stop(tx, identity.run_id, ACTIVE_TIME)
                     if run["status"] not in {"recovering", "recovery_required"}:
-                        recovery.request_recovery(tx, identity.run_id, "RUN_ACTIVE_TIME_EXCEEDED")
+                        recovery.request_recovery(tx, identity.run_id, ACTIVE_TIME)
                         append_run_event(tx, identity.run_id, "run.status_changed", {"from": run["status"], "to": "recovering"}, now)
                     request = {"identity": asdict(identity), "origin": origin}
                     response = {**request, "run_version": run["version"] + 1}
@@ -562,18 +511,12 @@ class RunFailureService:
                     basis = self._barrier(tx, identity)
                     tx.commit()
             cause = intent["origin"]["error_code"]
-            explanation = ("Required project tests failed. The patch was retained and no successful repair is claimed."
-                           if cause == _VALIDATION_FAILED
-                           else "The fixed Run deadline has elapsed." if cause == "RUN_DEADLINE_EXCEEDED"
-                           else "The fixed Run active-time budget is exhausted." if cause == "RUN_ACTIVE_TIME_EXCEEDED"
-                           else "The configured number of logical model steps has been reached." if cause == _LOOP_LIMIT
-                           else "Mandatory context exceeds the fixed capacity.")
-            failed_validation = cause == _VALIDATION_FAILED
+            failed_validation = cause == VALIDATION_FAILED
             return await commit_terminal(self.scheduler, self.store, coordinator=self.coordinator,
                 messages=self.messages, policy=self.policy, identity=identity, basis=basis,
                 evidence_document={"kind": "owned_failure.v1", "error_code": cause, "origin": intent["origin"],
                     "basis": basis, "projection_policy": self.policy.version},
-                summary=f"Run failed: {cause}. {explanation} Execution has stopped; recorded work and usage are retained.",
+                summary=failure_summary(cause),
                 outcome="failed", barrier=lambda tx: self._barrier(tx, identity),
                 prior=lambda tx: self._prior(tx, identity), terminal_graph=True,
                 validation_status="failed" if failed_validation else "not_run")
@@ -586,7 +529,7 @@ class RunFailureService:
                 with self.database.transaction() as tx:
                     run = self._run(tx, identity)
                     if (run["status"] == "recovering" and run["cancel_requested_at"] is None
-                            and run["stop_reason"] in _CAUSES
+                            and run["stop_reason"] in FAILURE_CAUSES
                             and code != "FAILURE_BASIS_CHANGED"):
                         recovery.require_recovery(tx, identity.run_id, code)
                         append_run_event(tx, identity.run_id, "run.status_changed", {"from": "recovering", "to": "recovery_required"},
