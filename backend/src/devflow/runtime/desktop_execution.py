@@ -43,7 +43,7 @@ from devflow.application.common.errors import StorageError
 from devflow.integrations.telemetry.ports_product import RunTelemetryObserver
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
-from devflow.runtime.run_profiles import TrustedRunProfiles
+from devflow.application.runs.profiles import TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import NativeReadBinding

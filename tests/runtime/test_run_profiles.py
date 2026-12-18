@@ -94,7 +94,7 @@ class RunProfileTests(RuntimeFixture, unittest.TestCase):
             for role in ("planner", "actor", "evaluator", "reporter")}
         self.assertEqual(document["role_instructions"], expected)
         self.profile.require_current_instructions()
-        with patch("devflow.runtime.run_profiles.role_instruction", side_effect=lambda role:
+        with patch("devflow.application.runs.profiles.role_instruction", side_effect=lambda role:
                    replace(role_instruction(role), version="next-v1", sha256="0" * 64)):
             self.assertEqual(FrozenRunProfile(self.profile.content).document(), document)
             with self.assertRaisesRegex(AdmissionDenied, "RUN_PROFILE_INSTRUCTIONS_CHANGED"):

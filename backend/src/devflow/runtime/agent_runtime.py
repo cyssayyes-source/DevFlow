@@ -179,7 +179,7 @@ class AgentRuntimeService:
     def _profile_configuration(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                                requirements: PlanRequirements, policy: LoopPolicy | None,
                                specs: Mapping[Role, FrozenModelDispatchSpec]) -> None:
-        from devflow.runtime.run_profiles import FrozenRunProfile
+        from devflow.application.runs.profiles import FrozenRunProfile
 
         run = self.sources._run(tx, identity.run_id)
         config = loads(run["config_snapshot"])

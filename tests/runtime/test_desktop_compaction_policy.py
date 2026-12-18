@@ -185,7 +185,7 @@ class DesktopCompactionPolicyTests(RuntimeFixture, unittest.TestCase):
         original = self.compacting.get(self.proposal.config_id).profile
         changed = original.document()["compaction_instruction"] | {"sha256": "0" * 64}
         before = self.dump()
-        with patch("devflow.runtime.run_profiles._compaction_instruction", return_value=changed):
+        with patch("devflow.application.runs.profiles._compaction_instruction", return_value=changed):
             self.assertEqual(self.compacting.get(self.proposal.config_id).profile.content, original.content)
             self.assertEqual(self.compacting.history(self.proposal.config_id)[0].profile.content, original.content)
             self.assertEqual(self.compacting.register(self.proposal, idempotency_key="original"), receipt)

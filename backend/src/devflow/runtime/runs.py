@@ -39,7 +39,7 @@ from devflow.tools.registry import ToolRegistry
 from devflow.workspaces.service import WorkspaceRoot
 
 if TYPE_CHECKING:
-    from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+    from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 
 
 class RunService:
@@ -208,7 +208,7 @@ class RunService:
             return self._prepare_profiled(session_id, request, profile=profile)
 
     def _prepare_profiled(self, session_id: str, request: dict[str, Any], *, profile: FrozenRunProfile) -> PreparedRun:
-        from devflow.runtime.run_profiles import FrozenRunProfile
+        from devflow.application.runs.profiles import FrozenRunProfile
 
         self.require_ready()
         if type(profile) is not FrozenRunProfile:
@@ -286,7 +286,7 @@ class RunService:
 
     def runtime_profile(self, run_id: str) -> FrozenRunProfile:
         """Read original settings; legacy Runs never inherit the current preset."""
-        from devflow.runtime.run_profiles import FrozenRunProfile
+        from devflow.application.runs.profiles import FrozenRunProfile
         from devflow.tools.validation import canonical_bytes
 
         config = self.configuration(run_id)

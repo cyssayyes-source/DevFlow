@@ -37,7 +37,7 @@ from devflow.application.models.profiles import (
     validate_config_version as _version,
 )
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
 

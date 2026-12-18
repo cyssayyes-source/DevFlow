@@ -1,27 +1,15 @@
-"""Explicit graph versions that retain the original compactor protocol."""
+"""Compatibility exports for graph versions owned by agent state."""
 
-from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
-from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
-from devflow.agent.state.compaction_link import SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
-from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
+from devflow.agent.state.versions import (
+    ADOPTED_SUCCESSOR_GRAPHS,
+    COMPACTION_GRAPHS,
+    SUCCESSOR_GRAPHS,
+    SUCCESSOR_ROUTE_GRAPHS,
+)
 
-
-SUCCESSOR_ROUTE_GRAPHS = frozenset({
-    (SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION),
-    (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION),
-})
-
-
-ADOPTED_SUCCESSOR_GRAPHS = frozenset({
-    (ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION),
-    (FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION),
-})
-
-
-SUCCESSOR_GRAPHS = SUCCESSOR_ROUTE_GRAPHS | ADOPTED_SUCCESSOR_GRAPHS
-
-
-COMPACTION_GRAPHS = frozenset({
-    (COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION),
-    *SUCCESSOR_GRAPHS,
-})
+__all__ = [
+    "ADOPTED_SUCCESSOR_GRAPHS",
+    "COMPACTION_GRAPHS",
+    "SUCCESSOR_GRAPHS",
+    "SUCCESSOR_ROUTE_GRAPHS",
+]

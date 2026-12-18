@@ -167,6 +167,8 @@ files = [
     "backend/src/devflow/application/tool_execution/gate.py",
     "backend/src/devflow/application/runs/tool_support.py",
     "backend/src/devflow/application/runs/tool_admission.py",
+    "backend/src/devflow/application/runs/profiles.py",
+    "backend/src/devflow/agent/state/versions.py",
     "backend/src/devflow/tools/contracts.py",
     "backend/src/devflow/tools/types.py",
     "backend/src/devflow/tools/validation_facts.py",

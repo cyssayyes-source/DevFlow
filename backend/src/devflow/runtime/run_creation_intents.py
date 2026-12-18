@@ -15,7 +15,7 @@ from devflow.infrastructure.sqlite.repositories import run_intents
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict, StorageError
-from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
+from devflow.application.runs.profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.run_authorization import creation_document, creation_receipt
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.runs.create import validate_creation
