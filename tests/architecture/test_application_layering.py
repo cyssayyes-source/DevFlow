@@ -26,6 +26,8 @@ class ApplicationLayeringTests(unittest.TestCase):
             ("tool_cycle.py", {"gateway"}),
             ("validation_tool_calls.py", {"gateway"}),
             ("desktop_controls.py", {"owner", "driver", "inputs", "human"}),
+            ("supervision.py", {"failure"}),
+            ("run_driver.py", {"failure", "cancellation"}),
             ("execution_shutdown.py", {"owner", "driver", "supervisor", "models", "tools", "coordinator"}),
         ):
             source = runtime / name
@@ -240,6 +242,10 @@ class ApplicationLayeringTests(unittest.TestCase):
             ("devflow.infrastructure.sqlite", "from devflow.api.app import create_api_router"),
             ("devflow.tools.native", "from devflow.runtime.tools import ToolGateway"),
             ("devflow.tools.native", "from devflow.api.app import create_api_router"),
+            ("devflow.application.runs", "from devflow.agent.state import ports"),
+            ("devflow.application.runs", "from ... import api"),
+            ("devflow.workspaces", "from devflow.application import runs"),
+            ("devflow.infrastructure.sqlite", "from devflow import bootstrap"),
             ("devflow.api.routes", "from devflow.memory.layers import WorkingMemoryProjection"),
         )
         for package, statement in forbidden_imports:
