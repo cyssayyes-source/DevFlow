@@ -26,7 +26,7 @@ from devflow.runtime.model_dispatch import GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import StorageError
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_attempt_dispatch as support

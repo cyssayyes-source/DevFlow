@@ -20,7 +20,7 @@ from devflow.agent.state.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION, CompactionFallback, PreparedCompactionFallback,
 )
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
+from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.models.retry_resolution import ModelRetryResolution
 from tests.agent import test_compaction_adopted_run as adopted_support
 from tests.agent import test_compaction_run as compaction_support

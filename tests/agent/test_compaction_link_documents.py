@@ -20,7 +20,7 @@ from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.context import InputMeasurement, SourceGuard, SourceVersion
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
+from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 
 
 def canonical(value):

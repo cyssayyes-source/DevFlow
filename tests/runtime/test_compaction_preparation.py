@@ -21,7 +21,7 @@ from devflow.runtime.compaction_preparation import CompactionPreparationService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.context import CapacityPolicy
-from devflow.runtime.ports.logical_model import ModelLoopLimit
+from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.sources import RegisteredContext
 from tests.runtime import test_logical_preparation as support

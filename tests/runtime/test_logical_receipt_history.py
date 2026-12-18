@@ -7,7 +7,7 @@ from contracts.validation import loads
 from devflow.context.builder import canonical_bytes
 from devflow.runtime.logical_steps import LogicalModelSteps
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.logical_model import ModelLoopLimit
+from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.runtime.ports.storage import StorageError
 from tests.runtime import test_logical_preparation as support
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture

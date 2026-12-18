@@ -20,7 +20,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import GraphPosition
-from devflow.runtime.ports.logical_model import PreparedLogicalModel
+from devflow.agent.state.logical_model import PreparedLogicalModel
 from devflow.agent.state.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
 from devflow.runtime.sources import RegisteredContext
 from tests.runtime import test_logical_preparation as support

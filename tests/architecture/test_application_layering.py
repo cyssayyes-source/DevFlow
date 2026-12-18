@@ -109,7 +109,6 @@ class ApplicationLayeringTests(unittest.TestCase):
             "devflow.runtime.ports.graph_boundary",
             "devflow.runtime.ports.graph_continuation",
             "devflow.runtime.ports.resource_boundary",
-            "devflow.runtime.ports.logical_model",
         )
         violations = []
         for source in agent_root.rglob("*.py"):
@@ -139,7 +138,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         migrated = {
             "checkpoint_recovery",
             "graph_boundary", "graph_continuation",
-            "resource_boundary", "logical_model",
+            "resource_boundary",
             "compaction_candidate", "compaction_exchange",
             "compaction_history", "compaction_response",
         }
@@ -224,7 +223,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.context.compaction_instruction_port import CompactionInstruction
         from devflow.context.compaction_fact_ports import LoadedCompactionFact
         from devflow.context.compaction_selection_port import CompactionSourceSelection
-        from devflow.runtime.ports.logical_model import PreparedLogicalModel as LegacyLogicalModel
         from devflow.agent.state.logical_model import PreparedLogicalModel
         from devflow.agent.state.compaction_successor import CompactionSuccessor
         from devflow.agent.state.compaction_fallback import CompactionFallback
@@ -244,7 +242,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyArtifactRef, ArtifactRef)
         self.assertIs(LegacyModelBinding, ModelBinding)
         self.assertIs(LegacySourceVersion, SourceVersion)
-        self.assertIs(LegacyLogicalModel, PreparedLogicalModel)
 
     def test_api_and_application_dependencies(self):
         from devflow.check_architecture import main

@@ -24,7 +24,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes

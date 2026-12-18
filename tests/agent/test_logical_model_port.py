@@ -8,7 +8,7 @@ import unittest
 from devflow.agent.logical_model import preparation
 from devflow.runtime.ports.agent import ModelGraphError, ModelRoleRequest, PreparedModelStep
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
+from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 
 
 class LogicalModelPortTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class LogicalModelPortTests(unittest.TestCase):
         for result in (self.prepared, self.limit):
             self.assertEqual(preparation(asdict(result)), result)
             self.assertIsNot(preparation(asdict(result)), result)
-        command = "import sys; import devflow.runtime.ports.logical_model; assert not any(x.split('.')[0] in {'langgraph','langchain_core','openai','contracts'} for x in sys.modules)"
+        command = "import sys; import devflow.agent.state.logical_model; assert not any(x.split('.')[0] in {'langgraph','langchain_core','openai','contracts'} for x in sys.modules)"
         child = subprocess.run([sys.executable, "-c", command], capture_output=True, text=True, timeout=15)
         self.assertEqual(child.returncode, 0, child.stderr)
 

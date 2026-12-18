@@ -9,7 +9,7 @@ from contracts.validation import loads
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.runtime.failure import RunFailureService
-from devflow.runtime.ports.logical_model import ModelLoopLimit
+from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.runtime.ports.storage import StorageError
 from tests.runtime import test_logical_preparation as logical_support
 from tests.runtime.test_successor_execution import SuccessorExecutionFixture

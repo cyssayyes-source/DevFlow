@@ -26,7 +26,7 @@ from devflow.bootstrap import run_desktop
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
-from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.tools.validation import canonical_bytes
 from tests.api.test_desktop import HEADER, startup
 from tests.models.streaming_fixtures import WireStream, event

@@ -24,7 +24,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.context import CapacityPolicy
-from devflow.runtime.ports.logical_model import ModelLoopLimit
+from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.runtime.ports.model import ModelBinding
 from devflow.agent.state.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
 from devflow.runtime.ports.storage import IdempotencyConflict

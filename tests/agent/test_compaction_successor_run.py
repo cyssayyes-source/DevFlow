@@ -16,7 +16,7 @@ from devflow.runtime.ports.agent import ModelGraphError, PreparedModelStep
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.agent.state.compaction_link import PreparedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
 from devflow.runtime.ports.graph import GraphIdentity
-from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
+from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from tests.agent import test_compaction_run as support
 from tests.agent.test_compaction_link_documents import link_fixture
 

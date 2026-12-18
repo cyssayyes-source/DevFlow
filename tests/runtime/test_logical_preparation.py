@@ -23,7 +23,7 @@ from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.logical_model import (
+from devflow.agent.state.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, ModelLoopLimit, PreparedLogicalModel,
 )
 from devflow.runtime.ports.model import ModelBinding

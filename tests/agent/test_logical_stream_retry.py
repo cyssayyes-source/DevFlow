@@ -22,7 +22,7 @@ from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphPosition
-from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
+from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.tools.validation import canonical_bytes
 from tests.models.streaming_fixtures import WireStream, event
 from tests.runtime import test_logical_preparation as preparation_support

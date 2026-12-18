@@ -14,7 +14,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime import finalization
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.finalization import RunFinalizer
-from devflow.runtime.ports.logical_model import PreparedLogicalModel
+from devflow.agent.state.logical_model import PreparedLogicalModel
 from devflow.runtime.ports.storage import StorageError
 from tests.runtime import test_attempt_agent_runtime as support
 from tests.runtime import test_logical_preparation as preparation_support

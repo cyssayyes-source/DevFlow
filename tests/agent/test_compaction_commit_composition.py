@@ -14,7 +14,7 @@ from devflow.agent.graph_documents import decode_graph_document
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import GraphPosition
-from devflow.runtime.ports.logical_model import PreparedLogicalModel
+from devflow.agent.state.logical_model import PreparedLogicalModel
 from tests.runtime import test_compaction_model as support
 
 
