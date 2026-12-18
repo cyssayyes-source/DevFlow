@@ -77,6 +77,7 @@ python_version = "3.12"
 strict = true
 files = [
     "backend/src/devflow/application",
+    "backend/src/devflow/infrastructure",
     "backend/src/devflow/agent/state/ports.py",
     "backend/src/devflow/agent/state/controlled_run.py",
     "backend/src/devflow/agent/state/tool_control.py",
@@ -210,8 +211,6 @@ files = [
     "backend/src/devflow/runtime/ports/compaction_selection.py",
     "backend/src/devflow/runtime/model_dispatch.py",
     "backend/src/devflow/runtime/execution_shutdown.py",
-    "backend/src/devflow/infrastructure/models/langchain_provider.py",
-    "backend/src/devflow/infrastructure/models/langchain_transport.py",
     "backend/src/devflow/runtime/patches.py",
     "backend/src/devflow/runtime/budgets.py",
     "backend/src/devflow/runtime/run_limits.py",
@@ -244,14 +243,6 @@ files = [
     "backend/src/devflow/api",
     "backend/src/devflow/workspaces",
     "backend/src/devflow/conversations",
-    "backend/src/devflow/infrastructure/sqlite",
-    "backend/src/devflow/infrastructure/execution/git_runner.py",
-    "backend/src/devflow/infrastructure/workspace/protection",
-    "backend/src/devflow/infrastructure/artifacts",
-    "backend/src/devflow/infrastructure/backups",
-    "backend/src/devflow/infrastructure/write_barrier.py",
-    "backend/src/devflow/infrastructure/private_directory.py",
-    "backend/src/devflow/infrastructure/credentials",
     "backend/src/devflow/check.py",
 ]
 
