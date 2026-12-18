@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.infrastructure.checkpoints.sqlite import CheckpointStoreInUse, open_checkpoint_store
-from devflow.runtime.ports.checkpoint_binding import CheckpointBoundGraph, CheckpointStoreBinding
+from devflow.application.workspace_protection.checkpoint import CheckpointBoundGraph, CheckpointStoreBinding
 from devflow.runtime.ports.graph import GraphIdentity, WaitBinding
 from tests.agent.test_graph_adapter import compile_fixture
 

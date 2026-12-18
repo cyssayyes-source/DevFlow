@@ -106,7 +106,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         agent_root = SOURCE_ROOT / "agent"
         forbidden = (
             "devflow.runtime.ports.checkpoint_backup",
-            "devflow.runtime.ports.checkpoint_binding",
             "devflow.runtime.ports.checkpoint_recovery",
             "devflow.runtime.ports.controlled_run",
             "devflow.runtime.ports.graph_boundary",
@@ -151,7 +150,7 @@ class ApplicationLayeringTests(unittest.TestCase):
     def test_migrated_runtime_ports_are_not_used_by_production_modules(self):
         root = SOURCE_ROOT
         migrated = {
-            "checkpoint_backup", "checkpoint_binding", "checkpoint_recovery",
+            "checkpoint_backup", "checkpoint_recovery",
             "controlled_run", "graph_boundary", "graph_continuation", "graph_recovery",
             "resource_boundary", "resource_graph", "tool_control", "logical_model",
             "compaction_request", "compaction_successor", "compaction_boundary",
