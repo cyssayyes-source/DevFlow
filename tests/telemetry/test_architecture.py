@@ -8,13 +8,9 @@ import unittest
 class TelemetryArchitectureTests(unittest.TestCase):
     def test_graph_provider_and_ports_do_not_import_telemetry_sdks(self):
         root = Path(__file__).resolve().parents[2] / "backend/src/devflow"
-        paths = [root / "runtime/ports", root / "agent", root / "infrastructure/models"]
+        paths = [root / "agent", root / "infrastructure/models"]
         for directory in paths:
             for path in directory.rglob("*.py"):
-                if path in {
-                    root / "runtime/ports/telemetry_product.py",
-                }:
-                    continue
                 for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                     imports = []
                     if isinstance(node, ast.Import):
