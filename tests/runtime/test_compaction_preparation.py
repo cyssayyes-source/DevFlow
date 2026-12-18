@@ -274,7 +274,7 @@ class MaterialPreparationTests(_HistoricalContextFixture, unittest.IsolatedAsync
                 tx.commit()
             return result
 
-        with patch("devflow.runtime.compaction_preparation.prepare_compaction_data", side_effect=changed):
+        with patch("devflow.application.context.compaction_material.prepare_compaction_data", side_effect=changed):
             with self.assertRaises(AdmissionDenied):
                 self.service.prepare_material(f.identity, request, unit_ids=units)
         self.assertEqual(self.receipts(), [])
@@ -295,7 +295,7 @@ class MaterialPreparationTests(_HistoricalContextFixture, unittest.IsolatedAsync
                 tx.commit()
             return result
 
-        with patch("devflow.runtime.compaction_preparation.prepare_compaction_data", side_effect=paused):
+        with patch("devflow.application.context.compaction_material.prepare_compaction_data", side_effect=paused):
             with self.assertRaisesRegex(AdmissionDenied, "PAUS"):
                 self.service.prepare_material(f.identity, request, unit_ids=units)
         self.assertEqual(self.receipts(), [])

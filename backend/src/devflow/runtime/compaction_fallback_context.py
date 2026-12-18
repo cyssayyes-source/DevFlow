@@ -17,6 +17,7 @@ from devflow.runtime.compaction_fallback_records import (
 from devflow.runtime.compaction_ready import _Prepared
 from devflow.runtime.compaction_records import CompactionRecord, require_compaction_record
 from devflow.application.context.compaction import selection_command
+from devflow.application.context.compaction_material import material_receipt
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, _PreparationPorts, _provider, measure_dispatch
 from devflow.application.common.errors import AdmissionDenied
@@ -83,17 +84,15 @@ class FallbackContextVerifier:
             if sha256(canonical_bytes(expected.messages)).hexdigest() != unit.unit_sha256:
                 raise StorageError(CORRUPT)
             originals.append(CompactionLeafSource(unit.source.source_id, "message", content))
-        material = service._bind_material(LoadedCompactionSelection(selection, record.selection_sha256, tuple(originals)))
-        command, response, digest = service._material_receipt(material)
+        material = service.bind_material(LoadedCompactionSelection(selection, record.selection_sha256, tuple(originals)))
+        receipt = material_receipt(material)
         with self.database.transaction() as tx:
             service.selections._check_registered_sources(tx, selection, self.runtime.scheduler.clock())
             try:
-                prior = tx.find_receipt("compaction_material:" + identity.run_id, request.request_id, command)
+                receipt.verify(tx, error_code=CORRUPT)
             except IdempotencyConflict as error:
                 raise StorageError(CORRUPT) from error
-            if prior is None or prior.response_status != 201 or canonical_bytes(prior.response_body) != canonical_bytes(response):
-                raise StorageError(CORRUPT)
-        return replace(material, sha256=digest)
+        return replace(material, sha256=receipt.digest)
 
     @staticmethod
     def _capacity(spec: FrozenModelDispatchSpec, original: PreparedContext, measurement: InputMeasurement) -> None:
@@ -171,5 +170,5 @@ class FallbackContextVerifier:
                 raise StorageError(CORRUPT)
 
     def verify_registered(self, original: RegisteredCompactionFallback, *, allow_prepared: bool = False) -> None:
-        with self.inspector.material._operation():
+        with self.inspector.material.operation():
             self._verify(original, allow_prepared=allow_prepared)

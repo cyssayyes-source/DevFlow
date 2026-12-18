@@ -79,7 +79,7 @@ class CompactionReplacementService:
         if self.ready._existing(tx, proof, evidence, contents) != ready:
             raise StorageError(_CORRUPT)
         selection = prepared.material.original
-        _, spec, _, _ = self.ready.inspector.material._original(tx, selection.identity, selection.requested_role)
+        _, spec, _, _ = self.ready.inspector.material.require_original(tx, selection.identity, selection.requested_role)
         row = compaction.context_assembly(tx, selection.identity.run_id, selection.requested_role.request_id)
         if (row is None or row["dispatch_spec"].encode() != spec.content
                 or self.sources._registered(tx, row).input_ref != selection.input_ref):
@@ -216,7 +216,7 @@ class CompactionReplacementService:
                 raise ArtifactIntegrityError("Compaction replacement differs from its original publication")
 
     def _evaluate(self, proof: StoppedCompactionResult) -> MeasuredCompaction:
-        with self.ready.inspector.material._operation():
+        with self.ready.inspector.material.operation():
             self.ready._open(proof.position.identity)
             prepared = self.ready.inspector._inspect_with(proof, self.ready._prepare)
             with self.database.transaction() as tx:

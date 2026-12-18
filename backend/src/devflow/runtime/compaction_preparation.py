@@ -7,19 +7,12 @@ from devflow.application.common.errors import ArtifactError
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, replace
-from hashlib import sha256
-from typing import Any, Literal, cast
+from dataclasses import replace
 
-from contracts.validation import loads
 from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.graph_documents import encode_graph_document
-from devflow.context.builder import ContextError, canonical_bytes
-from devflow.context.compaction_formal import prepare_formal_result_fact
-from devflow.context.compaction_input import prepare_compaction_data
-from devflow.context.compaction_sources import prepare_compaction_sources
+from devflow.context.builder import ContextError
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.memory.short_term_context import historical_guard
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.compaction_selection import CompactionSelectionService
 from devflow.application.common.errors import AdmissionDenied
@@ -28,13 +21,11 @@ from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.ports import GraphIdentity
 from devflow.agent.state.logical_model import ModelLoopLimit
 from devflow.context.compaction_selection_port import LoadedCompactionSelection, PreparedCompactionSelection
-from devflow.context.compaction_source_ports import SourceExcerpt
-from devflow.context.historical import HistoricalRunResult
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.sources import RegisteredContext
-from devflow.application.common.time import utc_timestamp
+from devflow.application.context.compaction_material import MATERIAL_CORRUPT, bind_material, material_receipt
 
 
 class CompactionPreparationService:
@@ -50,7 +41,7 @@ class CompactionPreparationService:
         self.scheduler, self.database = runtime.scheduler, runtime.database
         self.selections = CompactionSelectionService(runtime.scheduler, runtime.sources)
 
-    def _original(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest,
+    def require_original(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest,
                   ) -> tuple[sqlite3.Row, FrozenModelDispatchSpec, ArtifactRef, int]:
         self.selections._scope(tx, identity, request)
         original = self.runtime._request(tx, identity, request)
@@ -79,11 +70,11 @@ class CompactionPreparationService:
         encode_agent_document(request)
         if request.role not in {"planner", "actor", "evaluator", "reporter"}:
             raise ValueError("An original task role is required")
-        with self._operation():
+        with self.operation():
             return self._prepare(identity, request)
 
     @contextmanager
-    def _operation(self) -> Iterator[None]:
+    def operation(self) -> Iterator[None]:
         with self.scheduler.health.lifecycle.operation():
             try:
                 yield
@@ -109,7 +100,7 @@ class CompactionPreparationService:
 
     def _prepare(self, identity: GraphIdentity, request: ModelRoleRequest) -> RegisteredContext | ModelLoopLimit:
         with self.database.transaction() as tx:
-            original, spec, instruction, count = self._original(tx, identity, request)
+            original, spec, instruction, count = self.require_original(tx, identity, request)
             if read_run_limits(tx, identity.run_id).max_loops is not None:
                 prior = self.runtime.gateway.logical_steps.prior(tx, identity, request)
                 if prior is not None:
@@ -124,7 +115,7 @@ class CompactionPreparationService:
         if not exists:
             self.runtime._build(identity, original, spec, instruction)
         with self.database.transaction() as tx:
-            current, current_spec, current_instruction, current_count = self._original(tx, identity, request)
+            current, current_spec, current_instruction, current_count = self.require_original(tx, identity, request)
             if (tuple(current) != tuple(original) or current_spec != spec or current_instruction != instruction
                     or current_count != count):
                 raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
@@ -151,64 +142,21 @@ class CompactionPreparationService:
     def _material(self, identity: GraphIdentity, request: ModelRoleRequest,
                   unit_ids: tuple[str, ...]) -> PreparedCompactionSelection:
         loaded = self.selections.select(identity, request, unit_ids=unit_ids)
-        result = self._bind_material(loaded)
-        command, response, digest = self._material_receipt(result)
-        with self._operation(), self.database.transaction() as tx:
+        result = self.bind_material(loaded)
+        receipt = material_receipt(result)
+        with self.operation(), self.database.transaction() as tx:
             self.selections.check_current(tx, loaded)
-            known = tx.find_receipt("compaction_material:" + identity.run_id, request.request_id, command)
-            if known is None:
-                tx.store_receipt("compaction_material:" + identity.run_id, request.request_id, command,
-                                 201, response, utc_timestamp(self.scheduler.clock()))
-            elif known.response_status != 201 or canonical_bytes(known.response_body) != canonical_bytes(response):
-                raise StorageError("COMPACTION_MATERIAL_CORRUPT")
+            receipt.register(tx, self.scheduler.clock())
             self.scheduler.require_ready()
             tx.commit()
-        return replace(result, sha256=digest)
+        return replace(result, sha256=receipt.digest)
 
-    def _bind_material(self, loaded: LoadedCompactionSelection) -> PreparedCompactionSelection:
-        """Build deterministic bytes; the caller separately verifies source authority."""
-        selection = loaded.selection
-        identity = selection.identity
-        context = {"run_id": identity.run_id, "workspace_id": selection.workspace_id,
-                   "execution_epoch": identity.execution_epoch,
-                   "based_input_seq": selection.basis.applied_input_seq,
-                   "context_revision": selection.basis.context_revision}
-        guard = historical_guard(selection)
-        material = prepare_compaction_sources(source_guard=guard, context=context, current_sources=guard.sources,
-            originals=tuple(replace(original, kind="formal_result") for original in loaded.originals),
-            excerpts=tuple(SourceExcerpt(unit.unit_id, unit.source.source_id, 0, unit.size_bytes)
-                           for unit in selection.units), server_now=self.scheduler.clock())
-        facts = tuple(prepare_formal_result_fact(material=material, context=context,
-            result=HistoricalRunResult(unit.origin_run_id,
-                cast(Literal["succeeded", "failed", "cancelled"], unit.origin_status),
-                unit.message_id, unit.message_id, unit.message_version, unit.source.sha256,
-                selection.session_id, selection.workspace_id, unit.source, original.original.decode("utf-8")))
-            for unit, original in zip(selection.units, loaded.originals, strict=True))
-        data = prepare_compaction_data(material=material, context=context, facts=facts)
-        return PreparedCompactionSelection(selection, loaded.sha256, material, facts, data, "")
-
-    @staticmethod
-    def _material_receipt(result: PreparedCompactionSelection) -> tuple[dict[str, Any], dict[str, Any], str]:
-        selection, material, data, facts = result.original, result.material, result.data, result.facts
-        binding = {"format": "devflow.compaction-material-binding.v1", "selection_sha256": result.selection_sha256,
-                   "material_sha256": material.material_sha256,
-                   "data": {"sha256": data.sha256, "size_bytes": len(data.content),
-                            "context_sha256": data.context_sha256, "material_sha256": data.material_sha256,
-                            "facts_sha256": data.facts_sha256},
-                   "facts": [{"source_id": fact.source_id, "kind": fact.kind, "reference": asdict(fact.reference),
-                              "size_bytes": len(fact.content)} for fact in facts]}
-        digest = sha256(canonical_bytes(binding)).hexdigest()
-        command = {"selection_id": selection.selection_id, "selection_sha256": result.selection_sha256,
-                   "format": binding["format"]}
-        response = loads(canonical_bytes({"sha256": digest, **binding}))
-        return command, response, digest
+    def bind_material(self, loaded: LoadedCompactionSelection) -> PreparedCompactionSelection:
+        return bind_material(loaded, server_now=self.scheduler.clock())
 
     def check_material(self, tx: SqliteUnitOfWork, result: PreparedCompactionSelection) -> None:
-        from devflow.context.compaction_selection_port import LoadedCompactionSelection
         self.selections.check_current(tx, LoadedCompactionSelection(result.original, result.selection_sha256, ()))
-        command, response, digest = self._material_receipt(result)
-        prior = tx.find_receipt("compaction_material:" + result.original.identity.run_id,
-                                result.original.requested_role.request_id, command)
-        if (digest != result.sha256 or prior is None or prior.response_status != 201
-                or canonical_bytes(prior.response_body) != canonical_bytes(response)):
-            raise StorageError("COMPACTION_MATERIAL_CORRUPT")
+        receipt = material_receipt(result)
+        receipt.verify(tx)
+        if receipt.digest != result.sha256:
+            raise StorageError(MATERIAL_CORRUPT)

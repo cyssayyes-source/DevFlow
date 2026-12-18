@@ -77,7 +77,7 @@ class CompactionContextService:
 
     def _prepare(self, material: PreparedCompactionSelection) -> RegisteredCompactionContext:
         identity, request = material.original.identity, material.original.requested_role
-        with self.preparation._operation():
+        with self.preparation.operation():
             with self.database.transaction() as tx:
                 original, count = self._current(tx, material)
             instruction_ref, exposure_ref = self._seed(material, original, count)
@@ -147,7 +147,7 @@ class CompactionContextService:
 
     def _current(self, tx: SqliteUnitOfWork, material: PreparedCompactionSelection) -> tuple[FrozenModelDispatchSpec, int]:
         self.preparation.check_material(tx, material)
-        _, spec, _, count = self.preparation._original(tx, material.original.identity, material.original.requested_role)
+        _, spec, _, count = self.preparation.require_original(tx, material.original.identity, material.original.requested_role)
         row = compaction.context_assembly(
             tx, material.original.identity.run_id, material.original.basis.sources.assembly_id,
         )

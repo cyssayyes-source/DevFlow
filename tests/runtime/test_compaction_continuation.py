@@ -190,7 +190,7 @@ class CompactionContinuationTests(_Fixture, unittest.IsolatedAsyncioTestCase):
     async def test_material_receipt_corruption_during_revalidation_faults(self):
         await self.decide()
         service = self.continuation.fallback.inspector.material
-        bind = service._bind_material
+        bind = service.bind_material
 
         def corrupt(loaded):
             material = bind(loaded)
@@ -201,7 +201,7 @@ class CompactionContinuationTests(_Fixture, unittest.IsolatedAsyncioTestCase):
             return material
 
         before = self.immutable_rows()
-        with patch.object(service, "_bind_material", side_effect=corrupt):
+        with patch.object(service, "bind_material", side_effect=corrupt):
             with self.assertRaisesRegex(StorageError, "COMPACTION_FALLBACK_CORRUPT"):
                 await self.next_segment()
         self.assertEqual(self.health.snapshot().status, "storage_fault")

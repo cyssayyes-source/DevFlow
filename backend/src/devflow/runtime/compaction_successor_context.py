@@ -223,6 +223,6 @@ class SuccessorContextVerifier:
         return result
 
     def inspect(self, identity: GraphIdentity, request: ModelRoleRequest) -> InspectedSuccessorContext:
-        with self.inspector.material._operation():
+        with self.inspector.material.operation():
             return self._inspect(identity, request)
 

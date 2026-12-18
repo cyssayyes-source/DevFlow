@@ -163,7 +163,7 @@ class StoppedCompactionFailure:
         return content
 
     def _inspect(self, proof: StoppedCompactionResult) -> InspectedCompactionFailure:
-        with self.exchange.material._operation():
+        with self.exchange.material.operation():
             facts = self._facts(proof)
             identity = proof.position.identity
             with self.runtime.database.transaction() as tx:

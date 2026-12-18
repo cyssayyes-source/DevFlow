@@ -27,7 +27,7 @@ class AutomaticCompactionPreparation:
     def _prepare(self, facts: StoppedRolePreparation) -> None:
         preparation, sources = self.contexts.preparation, self.contexts.sources
         identity, request = facts.position.identity, facts.request
-        with preparation._operation():
+        with preparation.operation():
             original = preparation.prepare_original_context(identity, request)
             if isinstance(original, ModelLoopLimit):
                 return

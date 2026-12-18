@@ -190,7 +190,7 @@ class CompactionSuccessorService:
                 raise ArtifactIntegrityError("Successor context differs from its original publication")
 
     def _register(self, proof: StoppedCompactionResult) -> CompactionSuccessor:
-        with self.ready.inspector.material._operation():
+        with self.ready.inspector.material.operation():
             self.ready._open(proof.position.identity)
             prepared = self.ready.inspector._inspect_with(proof, self.ready._prepare)
             with self.database.transaction() as tx:

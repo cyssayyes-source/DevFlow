@@ -67,7 +67,7 @@ class CompactionFallbackService:
             "original": original, "suppression": loads(suppression_binding(record.selection))}
 
     def _register(self, proof: StoppedCompactionResult) -> RegisteredCompactionFallback:
-        with self.ready.inspector.material._operation():
+        with self.ready.inspector.material.operation():
             identity = proof.position.identity
             self.ready._open(identity)
             prepared = inspect_candidate_or_rejection(self.ready.inspector, proof)
@@ -135,7 +135,7 @@ class CompactionFallbackService:
                 raise StorageError(CORRUPT)
             self.ready.inspector.material.check_material(tx, rejected.material)
             self.sources.source_check(tx, record.basis, self.runtime.scheduler.clock())
-            _, spec, _, _ = self.ready.inspector.material._original(tx, identity, request.original_request)
+            _, spec, _, _ = self.ready.inspector.material.require_original(tx, identity, request.original_request)
             original_facts = original_binding(tx, record)
         original = self.replacement._original_selection(rejected.material.original)
         bundle = loads(original.input_bytes)

@@ -117,7 +117,7 @@ class CompactionAdoptionService:
             return existing
 
     def _adopt(self, proof: StoppedCompactionLink, check_graph: GraphCheck) -> AdoptedSuccessor:
-        with self.verifier.inspector.material._operation():
+        with self.verifier.inspector.material.operation():
             return self._commit(proof, check_graph)
 
     async def adopt(self, expected: GraphPosition) -> AdoptedSuccessor:

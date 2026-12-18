@@ -37,7 +37,7 @@ class CompactionModelRequests:
         preparation = self.contexts.preparation
         identity, original = facts.position.identity, facts.request
         material = preparation.prepare_material(identity, original, unit_ids=unit_ids)
-        with preparation._operation():
+        with preparation.operation():
             with self.contexts.database.transaction() as tx:
                 dispatch, count = self.contexts._current(tx, material)
                 require_summary_not_suppressed(tx, material.original)

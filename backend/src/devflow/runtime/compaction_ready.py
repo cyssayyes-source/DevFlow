@@ -174,7 +174,7 @@ class CompactionReadyService:
                 raise ArtifactIntegrityError("Compaction ready bytes differ from their original registration")
 
     def _register(self, proof: StoppedCompactionResult) -> ReadyCompaction:
-        with self.inspector.material._operation():
+        with self.inspector.material.operation():
             self._open(proof.position.identity)
             prepared = self.inspector._inspect_with(proof, self._prepare)
             with self.database.transaction() as tx:

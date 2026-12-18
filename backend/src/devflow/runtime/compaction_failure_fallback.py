@@ -52,7 +52,7 @@ class FailedCompactionFallbackService:
         if record.request != proof.request:
             raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
         material = self.inspector.exchange.material
-        _, spec, _, _ = material._original(tx, identity, proof.request.original_request)
+        _, spec, _, _ = material.require_original(tx, identity, proof.request.original_request)
         material.selections._check_registered_sources(tx, record.selection, self.runtime.scheduler.clock())
         self.sources.source_check(tx, record.original_basis, self.runtime.scheduler.clock())
         self.sources.source_check(tx, record.basis, self.runtime.scheduler.clock())
@@ -84,7 +84,7 @@ class FailedCompactionFallbackService:
             loads(original.manifest_bytes), loads(original.input_bytes), self.runtime.scheduler.clock())
 
     def _register(self, proof: StoppedCompactionResult) -> RegisteredCompactionFallback:
-        with self.inspector.exchange.material._operation():
+        with self.inspector.exchange.material.operation():
             inspected = self.inspector._inspect(proof)
             identity, request = proof.position.identity, proof.request
             with self.database.transaction() as tx:

@@ -133,5 +133,5 @@ class FailureFallbackContextVerifier:
         return inspected
 
     def inspect(self, identity: GraphIdentity, request: ModelRoleRequest) -> InspectedFailureFallbackContext:
-        with self.original.inspector.material._operation():
+        with self.original.inspector.material.operation():
             return self._inspect(identity, request)
