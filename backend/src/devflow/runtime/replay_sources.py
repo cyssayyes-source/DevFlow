@@ -21,6 +21,7 @@ from contracts.model_attempt_v1 import validate_agent_attempt_result
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
 from devflow.agent.decisions import DecisionBasis, DecisionSource
 from devflow.context.tool_result_projection import MAX_INLINE_BYTES, result_preview
+from devflow.application.tool_execution import group_results
 from devflow.application.models.documents_v2 import validate_model_document
 from devflow.application.models.attempt_documents import validate_attempt_output
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
@@ -260,12 +261,11 @@ class ReplaySourceService:
                             or physical["status"] not in {"planned", "denied", "cancelled"}):
                         raise AdmissionDenied("CONTEXT_REPLAY_RESULT_MISMATCH")
                     self._by_id(tx, run["id"], closure["evidence_ref"])
-                    value = {"kind": "not_executed", "reason": closure["reason"], "evidence_ref": closure["evidence_ref"]}
+                    value = group_results.closure_value(closure)
                 elif physical is None or physical["status"] == "planned" or physical["result"] is None:
                     raise AdmissionDenied("CONTEXT_REPLAY_GROUP_INCOMPLETE")
                 else:
-                    value = {"kind": "result", "status": physical["status"], "adopted": bool(physical["adopted"]),
-                             "result": loads(physical["result"])}
+                    value = group_results.result_value(physical)
                     result_facts = value["result"]
                     if result_facts["kind"] == "completed":
                         validate_harness("AdapterResult", result_facts)
@@ -273,10 +273,8 @@ class ReplaySourceService:
                             raise AdmissionDenied("CONTEXT_REPLAY_RESULT_MISMATCH")
                         for name in ("data_ref", "evidence_ref"):
                             self._reference(tx, run["id"], result_facts[name])
-                results.append({"call_id": mapping["call_id"], "provider_call_id": mapping["provider_call_id"],
-                                "ordinal": ordinal, "value": value})
-            expected = {"format": "devflow.tool-group-results.v1", "group_ref": group["group_ref"],
-                        "run_id": run["id"], "calls": results}
+                results.append(group_results.entry(mapping["call_id"], mapping["provider_call_id"], ordinal, value))
+            expected = group_results.document(run["id"], group["group_ref"], results)
             reference = self._by_id(tx, run["id"], group_result["evidence_ref"])
             if (loads(group_result["document"]) != expected or reference.sha256 != _hash(expected)
                     or self._by_id(tx, run["id"], group["group_ref"]).sha256 != _hash(original)):

@@ -37,7 +37,8 @@ from devflow.application.common.time import utc_timestamp
 from devflow.application.tool_execution.settle import approval_denial_consumed
 from devflow.application.tool_execution.ports import ToolExecutionGateway
 from devflow.runtime.scheduler import RunScheduler
-from devflow.runtime.tools import PreparedToolCall
+from devflow.application.tool_execution import group_results
+from devflow.application.tool_execution.prepare import PreparedToolCall
 from devflow.application.tool_execution.validation_calls import ValidationToolCalls
 from devflow.tools.validation import canonical_bytes
 
@@ -333,34 +334,23 @@ class ToolCycleService:
         for mapping in self.verifier.mappings(tx, identity, group):
             closure = tool_repository.group_closure(tx, mapping.call_id)
             row = tool_repository.tool_call_for_run(tx, mapping.call_id, identity.run_id)
-            if closure is not None:
-                value = {"kind": "not_executed", "reason": closure["reason"], "evidence_ref": closure["evidence_ref"]}
-            elif row is None or row["status"] in {"planned", "started", "unknown"}:
-                raise AdmissionDenied("TOOL_GROUP_RESULT_INCOMPLETE")
-            else:
-                value = {"kind": "result", "status": row["status"], "adopted": bool(row["adopted"]), "result": loads(row["result"])}
-            calls.append({"call_id": mapping.call_id, "provider_call_id": mapping.provider_call_id,
-                          "ordinal": mapping.ordinal, "value": value})
-        return canonical_bytes({"format": "devflow.tool-group-results.v1", "group_ref": group.group_ref,
-                                "run_id": identity.run_id, "calls": calls})
+            value = group_results.settled_value(closure, row)
+            calls.append(group_results.entry(mapping.call_id, mapping.provider_call_id, mapping.ordinal, value))
+        return canonical_bytes(group_results.document(identity.run_id, group.group_ref, calls))
 
     async def verify_tool_group(self, identity: GraphIdentity, group: ToolGroup) -> str:
         with self.database.transaction() as tx:
             content = self._group_document(tx, identity, group)
             prior = tool_repository.group_result(tx, group.group_ref)
             if prior is not None:
-                if prior["document"].encode() != content:
-                    raise AdmissionDenied("TOOL_GROUP_RESULT_CONFLICT")
-                return cast(str, prior["evidence_ref"])
+                return group_results.replay_reference(prior, content)
         evidence = self.store.publish_raw(identity.run_id, content)
         with self.database.transaction() as tx:
             if self._group_document(tx, identity, group) != content:
                 raise AdmissionDenied("TOOL_GROUP_RESULT_CONFLICT")
             prior = tool_repository.group_result(tx, group.group_ref)
             if prior is not None:
-                if prior["document"].encode() != content:
-                    raise AdmissionDenied("TOOL_GROUP_RESULT_CONFLICT")
-                return cast(str, prior["evidence_ref"])
+                return group_results.replay_reference(prior, content)
             now = utc_timestamp(self.scheduler.clock())
             self.registry.register(tx, evidence, kind="tool_group_result", created_at=now)
             tool_repository.insert_group_result(
@@ -388,17 +378,7 @@ class ToolCycleService:
         self._fresh(tx, mappings[0])
         content = self._group_document(tx, identity, group)
         registered = tool_repository.registered_group_result(tx, group_ref, identity.run_id, evidence_ref)
-        digest = sha256(content).hexdigest()
-        if registered is None:
-            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_REQUIRED")
-        if tuple(registered) != (content.decode(), "tool_group_result", digest, len(content), "restricted_raw"):
-            raise AdmissionDenied("AGENT_TOOL_GROUP_RESULT_CONFLICT")
-        calls = loads(content)["calls"]
-        for call in calls:
-            value = call["value"]
-            if (value["kind"] == "not_executed" and value["reason"] != "denied"
-                    or value["kind"] == "result" and value["status"] == "succeeded" and not value["adopted"]):
-                raise AdmissionDenied("AGENT_TOOL_GROUP_NOT_CURRENT")
+        calls = group_results.current_calls(content, None if registered is None else tuple(registered))
         results = [self._semantic_result(tx, identity, mapping, call["value"])
                    for mapping, call in zip(mappings, calls, strict=True)]
         config = run_repository.execution_policy(tx, identity.run_id)
