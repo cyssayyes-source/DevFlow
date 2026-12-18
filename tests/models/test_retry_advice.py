@@ -14,7 +14,7 @@ from devflow.infrastructure.models.retry_advice import (
     MAX_ADVICE_BYTES, decode_retry_advice, encode_retry_advice, parse_retry_after,
 )
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
-from devflow.runtime.ports.model_retry import RetryAfter
+from devflow.application.models.retry import RetryAfter
 from devflow.tools.validation import canonical_bytes
 from tests.models.generic_fixtures import make_generic_provider
 from tests.models.provider_fixtures import PROVIDERS, RESPONSES, make_provider
