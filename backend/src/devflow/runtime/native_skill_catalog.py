@@ -10,7 +10,7 @@ from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.native_catalog import _NativeCatalogArtifacts, _object
-from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
+from devflow.runtime.native_source_digest import GATEWAY_SOURCES, SOURCE_FORMAT, source_digest
 from devflow.runtime.observation_bindings import DirectoryObservation, ObservationBinding
 from devflow.application.common.errors import StorageError
 from devflow.tools.types import ToolCatalogSnapshot, ToolDefinition, ToolRef
@@ -18,7 +18,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_skills"
-_VERSION = 1
+_VERSION = 3
 _PROFILE = "skill-tools-v1"
 _OPERATIONS = ("search_skills", "read_skill")
 _SOURCE_ID = {"type": "string", "minLength": 1, "maxLength": 64,
@@ -85,7 +85,7 @@ class NativeSkillCatalog(_NativeCatalogArtifacts):
     @staticmethod
     def _implementation(operation: str) -> str:
         package = files("devflow")
-        source_names = ("runtime/tools.py", "runtime/observation_gateway.py", "runtime/observation_bindings.py",
+        source_names = (*GATEWAY_SOURCES, "runtime/observation_gateway.py", "runtime/observation_bindings.py",
             "runtime/agent_sources.py", "runtime/native_skill_catalog.py", "skills/tool_observation.py",
             "skills/run_catalog.py", "skills/loader.py", "skills/registry.py",
             "infrastructure/workspace/windows.py")

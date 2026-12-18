@@ -9,7 +9,8 @@ import unittest
 
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
-from devflow.runtime.run_limits import CumulativeBudget, RunLimits, limits_from_configuration, read_run_limits
+from devflow.application.runs.limits import CumulativeBudget, RunLimits, limits_from_configuration
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from tests.runtime.support import RuntimeFixture
 
 

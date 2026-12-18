@@ -11,7 +11,7 @@ from typing import Any, Literal, cast
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
+from devflow.runtime.native_source_digest import GATEWAY_SOURCES, SOURCE_FORMAT, source_digest
 from devflow.runtime.local_index_bindings import (
     IndexContextProvider, IndexOperation, LocalIndexBuildObservation, LocalIndexObservation,
 )
@@ -25,7 +25,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_local_index"
-_VERSION = 3
+_VERSION = 5
 _OPERATIONS: tuple[IndexOperation, ...] = ("parse_symbols", "build_index", "semantic_search")
 _PROFILE = {"parse_symbols": "local-symbols-v1", "semantic_search": "local-semantic-v1",
     "build_index": "local-index-build-v1"}
@@ -34,7 +34,8 @@ _SOURCE_MODULES = (
     "devflow.runtime.local_index_service", "devflow.runtime.observation_bindings",
     "devflow.runtime.local_index_management", "devflow.runtime.local_index_download",
     "devflow.runtime.local_index_runtime", "devflow.runtime.local_index_progress",
-    "devflow.runtime.observation_gateway", "devflow.runtime.tools", "devflow.runtime.run_limits",
+    "devflow.runtime.observation_gateway",
+    *("devflow." + path.removesuffix(".py").replace("/", ".") for path in GATEWAY_SOURCES),
     "devflow.tools.index_queries", "devflow.tools.local_embeddings", "devflow.tools.semantic_index",
     "devflow.tools.symbol_index", "devflow.tools.local_worker", "devflow.tools.executor",
     "devflow.tools.native_types", "devflow.tools.validation", "devflow.tools.readonly",

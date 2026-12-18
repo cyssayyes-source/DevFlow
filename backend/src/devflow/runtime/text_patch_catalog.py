@@ -9,7 +9,7 @@ from typing import cast
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
+from devflow.runtime.native_source_digest import GATEWAY_SOURCES, SOURCE_FORMAT, source_digest
 from devflow.runtime.native_catalog import _NativeCatalogArtifacts
 from devflow.runtime.native_patch_catalog import _schemas
 from devflow.runtime.patches import NativePatchBinding
@@ -20,7 +20,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_text_patch"
-_VERSION = 4
+_VERSION = 6
 _PROFILE = "exact-text-images-v1"
 _OPERATIONS: tuple[TextWriteOperation, ...] = ("write_file", "edit_file")
 
@@ -48,7 +48,7 @@ class NativeTextPatchCatalog(_NativeCatalogArtifacts):
             "initial_availability": "disabled"}, created_at)
         package = files("devflow")
         sources = {name: source_digest(package.joinpath(name).read_bytes()) for name in (
-            "runtime/tools.py", "runtime/patches.py", "runtime/run_limits.py", "tools/patch.py", "tools/text_write.py",
+            *GATEWAY_SOURCES, "runtime/patches.py", "tools/patch.py", "tools/text_write.py",
             "infrastructure/workspace/windows.py",
         )}
         bindings = []

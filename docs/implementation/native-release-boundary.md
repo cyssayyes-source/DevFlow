@@ -14,15 +14,16 @@ ToolRef. `NativeAgentCatalog.install` rejects unexpected component versions.
 
 | Tool Family | Component Version | Combined ToolRef Version |
 | --- | ---: | ---: |
-| `list_files`, `read_file`, `search_text` | 14 | 15 |
-| `apply_patch` | 12 | 13 |
-| `execute_process` | 11 | 12 |
-| `list_directory` | 5 | 6 |
-| `write_file`, `edit_file` | 4 | 5 |
-| `build_index`, `parse_symbols`, `semantic_search` | 3 | 4 |
+| `list_files`, `read_file`, `search_text` | 16 | 17 |
+| `apply_patch` | 14 | 15 |
+| `execute_process` | 13 | 14 |
+| `list_directory` | 7 | 8 |
+| `write_file`, `edit_file` | 6 | 7 |
+| `build_index`, `parse_symbols`, `semantic_search` | 5 | 6 |
+| `search_skills`, `read_skill` | 3 | 4 |
 
-The combined catalog `devflow_native_agent` is version 4 without index bindings
-and version 5 with index bindings. Component availability and combined
+The combined catalog `devflow_native_agent` is version 7 without index bindings
+and version 8 with index bindings. Component availability and combined
 availability remain independent. Installation publishes tools disabled; selecting
 a catalog neither enables a tool nor grants execution.
 
@@ -30,9 +31,9 @@ a catalog neither enables a tool nor grants execution.
 
 | Selection | Frozen Run Profile Format | Graph / State Version | Catalog |
 | --- | ---: | --- | --- |
-| `desktop-agent-logical-v1` | 2 | `devflow-run-graph-loop-only-v1` / 7 | Combined 4 or 5, fixed by installed bindings |
-| `desktop-readonly-logical-v1` | 2 | `devflow-run-graph-loop-only-v1` / 7 | Read component 14 |
-| `desktop-agent-compaction-v1` | 3 | `devflow-run-graph-compaction-fallback-v1` / 12 | Combined 4 or 5, explicitly selected |
+| `desktop-agent-logical-v1` | 2 | `devflow-run-graph-loop-only-v1` / 7 | Combined 7 or 8, fixed by installed bindings |
+| `desktop-readonly-logical-v1` | 2 | `devflow-run-graph-loop-only-v1` / 7 | Read component 16 |
+| `desktop-agent-compaction-v1` | 3 | `devflow-run-graph-compaction-fallback-v1` / 12 | Combined 7 or 8, explicitly selected |
 
 The normal combined policy is `desktop-agent-logical-v1`. Compaction requires its
 explicit policy and format-3 profile. Existing format-1 read-only policies and
@@ -81,7 +82,14 @@ obsolete profile instead of silently accepting different behavior.
    Reopen the registry snapshot to verify the new preset before starting a new
    Run. A catalog upgrade does not replay an old Run or grant new permissions.
 
-Changes to `runtime/tools.py`, `runtime/run_limits.py` or another covered
+When an otherwise matching profile refers to an earlier version of the same
+catalog, startup excludes it from executable profiles. The stored choice and
+history remain available for review. Register a new profile revision to use
+the current tools. Other preset mismatches still fail validation.
+
+`GATEWAY_SOURCES` in `runtime/native_source_digest.py` lists the shared
+gateway, admission policy, Run limits and SQLite repository sources.
+Changes to any of these files or another covered
 resource still change every dependent implementation digest. Such a release
 must version the affected components and combined definitions coherently and
 verify upgrade fixtures before publication. LF/CRLF normalization is the only
@@ -94,7 +102,7 @@ file or automatic catalog/profile rewrite in this boundary.
 Focused regression commands:
 
 ```powershell
-.venv/Scripts/python.exe -m unittest tests.runtime.test_native_catalog.NativeCatalogTests.test_changed_implementation_cannot_replace_registered_version tests.runtime.test_native_agent_catalog.NativeAgentCatalogTests.test_changed_component_implementation_cannot_replace_combined_definition tests.runtime.test_native_source_digest tests.runtime.test_native_catalog_upgrade.NativeCatalogUpgradeTests.test_read_catalog_v12_to_v14_retains_published_desktop_definition -q
+.venv/Scripts/python.exe -m unittest tests.runtime.test_native_catalog.NativeCatalogTests.test_changed_implementation_cannot_replace_registered_version tests.runtime.test_native_agent_catalog.NativeAgentCatalogTests.test_changed_component_implementation_cannot_replace_combined_definition tests.runtime.test_native_source_digest tests.runtime.test_native_catalog_upgrade.NativeCatalogUpgradeTests.test_read_catalog_v12_to_v16_retains_published_desktop_definition -q
 .venv/Scripts/python.exe -m unittest tests.runtime.test_desktop_profiles.DesktopProfileRegistryTests.test_registration_reopen_and_history_preserve_exact_original_receipts tests.runtime.test_desktop_profiles.DesktopProfileRegistryTests.test_valid_historical_profile_does_not_silently_adopt_new_preset -q
 node --test desktop/tests/windows-package-verifier.test.mjs
 ```

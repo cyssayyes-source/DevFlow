@@ -40,7 +40,7 @@ from devflow.tools.registry import ToolRegistry
 from .sources import ContextPublication, ContextSourceService, EMPTY_EVIDENCE_DIGEST, RegisteredContext, _Fact, _HistorySelection, _json, _time
 from .model_dispatch import FrozenModelDispatchSpec, measure_dispatch, validate_dispatch_request
 from .replay_sources import ReplaySourceService
-from .run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 
 if TYPE_CHECKING:
     from .scheduler import RunScheduler

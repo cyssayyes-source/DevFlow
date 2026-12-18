@@ -40,8 +40,7 @@ from devflow.application.tool_execution.results import validate_native_observati
 from devflow.application.tool_execution.gate import candidate_is_claimable, run_requires_stop
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
-    validate_tool_call_material,
-    validate_tool_run_state,
+    require_call_basis,
 )
 from devflow.application.tool_execution.native_read import (
     prepare_native_read,
@@ -55,7 +54,7 @@ from devflow.application.tool_execution.settle import (
     NotStartedResult as NotStartedResult, ToolCallResult as ToolCallResult, replay,
     can_adopt_completed_result, result_projection_document, result_status, validate_settlement_row,
 )
-from devflow.infrastructure.sqlite.repositories import graph_segments, runs, tool_catalog, tools as tool_ledger
+from devflow.infrastructure.sqlite.repositories import graph_segments, runs, tools as tool_ledger
 from devflow.runtime.runs import RunService
 from devflow.application.runs.limits import RunLimits
 from devflow.infrastructure.sqlite.repositories.accounting import AccountingReader as LimitsReader, read_run_limits
@@ -365,7 +364,7 @@ class ReadOnlyToolGateway:
                     self._tasks.discard(cleanup)
                     self._task_owners.pop(cleanup, None)
 
-    def _basis(self, tx: SqliteUnitOfWork, doc: dict[str, Any], *, reserved: bool = False) -> sqlite3.Row:
+    def _basis(self, tx: SqliteUnitOfWork, doc: dict[str, Any], *, reserved: bool = False) -> None:
         request, config = doc["request"], doc["config"]
         identity = GraphIdentity(**request["identity"])
         self._require_open(identity)
@@ -377,37 +376,16 @@ class ReadOnlyToolGateway:
         else:
             self._scheduler.require_ready()
             self._scheduler.admit(tx, identity)
-        row = tool_ledger.run(tx, identity.run_id)
-        if row is None:
-            raise AdmissionDenied("RUN_NOT_READY")
-        claimed = runs.has_claim(tx, config["workspace_id"], identity.run_id) if reserved else False
-        if reserved:
-            validate_tool_run_state(
-                request, row, reserved=True, worker_id=self._scheduler.worker_id, claimed=claimed,
-            )
-            self._run_limits(tx, identity.run_id).require_time(self._scheduler.clock())
-        else:
-            validate_tool_run_state(
-                request, row, reserved=False, worker_id=self._scheduler.worker_id, claimed=False,
-            )
-        current = tool_ledger.policy(tx, identity.run_id)
-        source = request["source_ref"]
-        found = tool_ledger.source_artifact(tx, identity.run_id, source["artifact_id"])
-        tool = request["tool"]
-        available = tool_catalog.tool_definition(tx, tool["tool_id"], tool["version"], config["catalog_owner_id"])
-        validate_tool_call_material(
-            request,
-            config,
-            policy=current,
-            source_artifact=found,
-            available_tool=available,
+        require_call_basis(
+            tool_ledger.SqliteAdmissionLedger(tx), request, config,
+            reserved=reserved, worker_id=self._scheduler.worker_id,
+            require_time=lambda run_id: self._run_limits(tx, run_id).require_time(self._scheduler.clock()),
         )
         if self._call_check is not None:
             self._call_check(tx, doc, reserved)
         activity = self._scheduler.activity_for(tx, identity)
         if activity is not None:
             activity.ledger.require_available(tx, identity)
-        return row
 
     def _run_limits(self, reader: LimitsReader, run_id: str) -> RunLimits:
         try:

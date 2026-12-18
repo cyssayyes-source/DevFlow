@@ -29,6 +29,7 @@ def durable_rows(database):
 
 def legacy_run(directory):
     from devflow.runtime import native_catalog
+    from devflow.runtime.queries import RunQueries
     from tests.integration.test_readonly_gateway import GatewayFixture
 
     class HistoricalRun(GatewayFixture, unittest.IsolatedAsyncioTestCase):
@@ -41,7 +42,7 @@ def legacy_run(directory):
         async def test_export(self):
             self.assertEqual(native_catalog._VERSION, 4)
             self.assertTrue(Path(native_catalog.__file__).is_relative_to(Path.cwd()))
-            queries = run_queries(self.db)
+            queries = RunQueries(self.db)
             before = queries.snapshot(self.run["id"])
             results = []
             for call, operation, arguments in (
@@ -71,6 +72,7 @@ def legacy_run(directory):
 
 
 def upgrade_and_read(directory, old, revision):
+    from tests.support.run_queries import run_queries
     from devflow.api.observation import ObservationApi, parse_observation
     from devflow.infrastructure.artifacts import LocalArtifactStore
     from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
@@ -97,8 +99,11 @@ def upgrade_and_read(directory, old, revision):
             catalog_registry=SqliteCatalogArtifactRegistry(database))
         catalog = NativeReadCatalog(database, store)
         installed = catalog.install(created_at="2026-12-06T02:00:00Z")
-        check.assertEqual(installed.snapshot["version"], 5)
-        check.assertEqual(durable_rows(database), old["durable"])
+        check.assertEqual(installed.snapshot["version"], 16)
+        # Migration 0046 adds a persisted status to runs that already exposed it in v4.
+        expected = dict(old["durable"])
+        expected["runs"] = [dict(row, validation_status="not_run") for row in expected["runs"]]
+        check.assertEqual(durable_rows(database), expected)
         for name, digest in old["artifacts"].items():
             check.assertEqual(hashlib.sha256((data / "artifacts" / name).read_bytes()).hexdigest(), digest)
 
@@ -139,10 +144,10 @@ def upgrade_and_read(directory, old, revision):
         check.assertEqual(reopened, old["after"])
         events = list(queries.events(identity.run_id, after_seq=0).events)
         check.assertEqual(events, old["events"])
-        check.assertEqual(durable_rows(database), old["durable"])
+        check.assertEqual(durable_rows(database), expected)
         return {"before": old["before"], "historical": old["after"], "reopened": reopened,
             "events": events, "refused": refused, "new_tools": installed.tools,
-            "evidence": {"historical_commit": revision, "old_version": 4, "new_version": 5,
+            "evidence": {"historical_commit": revision, "old_version": 4, "new_version": installed.snapshot["version"],
                 "original_artifacts_verified": len(old["artifacts"]), "completed_calls": len(old["results"]),
                 "durable_tables_preserved": list(FACT_TABLES), "historical_results_read_without_execution": True}}
 
@@ -150,7 +155,7 @@ def upgrade_and_read(directory, old, revision):
 def produce():
     revision = subprocess.run(["git", "rev-parse", HISTORICAL_REF + "^{commit}"], cwd=ROOT,
         capture_output=True, text=True, check=True, timeout=10).stdout.strip()
-    with tempfile.TemporaryDirectory(prefix="devflow-catalog-history-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="devflow-catalog-history-", dir=ROOT) as temporary:
         base = Path(temporary)
         archive, historical, state = base / "historical.tar", base / "source", base / "state"
         historical.mkdir()

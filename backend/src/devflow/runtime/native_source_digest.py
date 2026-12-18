@@ -3,6 +3,15 @@
 from hashlib import sha256
 
 
+# Keep the gateway's application policies and transaction adapters in every native fingerprint.
+GATEWAY_SOURCES = (
+    "runtime/tools.py",
+    "application/tool_execution/admission.py",
+    "infrastructure/sqlite/repositories/tools.py",
+    "application/runs/limits.py",
+    "infrastructure/sqlite/repositories/accounting.py",
+)
+
 SOURCE_FORMAT = "utf8-crlf-to-lf-v1"
 
 

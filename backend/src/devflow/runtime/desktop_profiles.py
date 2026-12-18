@@ -416,6 +416,17 @@ class DesktopProfileRegistry:
                     policy_id = (LOGICAL_POLICY_ID if self.logical else value["loop_policy"]["value"]["policy_id"])
                     expected = self._profile(proposal, policy_id=policy_id)
                     if record.profile != expected:
+                        # A superseded tool set remains readable, but cannot authorize
+                        # the new implementations without an explicit profile revision.
+                        previous = value["tool_catalog"]
+                        current = expected.document()
+                        catalog = current["tool_catalog"]
+                        if (previous["catalog_id"] == catalog["catalog_id"]
+                                and previous["version"] < catalog["version"]):
+                            current["tool_catalog"] = previous
+                            current["actor_tools"] = value["actor_tools"]
+                            if canonical_bytes(current) == record.profile.content:
+                                continue
                         raise AdmissionDenied("DESKTOP_PROFILE_PRESET_CHANGED")
                     profiles.append(record.profile)
                 self._ready()

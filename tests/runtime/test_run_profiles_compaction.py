@@ -15,7 +15,7 @@ from devflow.context.ports import CapacityPolicy
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.models.ports import ModelBinding
 from devflow.agent.state.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.tools.validation import canonical_bytes
 from tests.runtime.support import RuntimeFixture

@@ -28,7 +28,7 @@ test('the current desktop codec preserves actual historical tool versions, resul
     ['native.read_file', 4, 'succeeded'], ['native.list_files', 4, 'succeeded'], ['native.search_text', 4, 'succeeded'],
   ]);
   assert.ok(facts.reopened.tools.every((tool) => typeof tool.result_ref === 'string'));
-  assert.ok(Object.values(facts.new_tools).every((tool) => tool.version === 5));
+  assert.ok(Object.values(facts.new_tools).every((tool) => tool.version === 16));
   assert.deepEqual(new Set(facts.refused), new Set(['native.read_file', 'native.list_files', 'native.search_text']));
   for (const event of facts.events) codec.validateEvent({ id: `${event.run_id}:${event.seq}`,
     event: event.type, data: JSON.stringify(event) }, event);

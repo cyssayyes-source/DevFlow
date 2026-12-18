@@ -26,7 +26,7 @@ storage remain technical capabilities. They are not cumulative Run budgets.
 
 ## A67 Shared Interface
 
-`runtime/run_limits.py` defines immutable `RunLimits` and `CumulativeBudget`.
+`application/runs/limits.py` defines immutable `RunLimits` and `CumulativeBudget`.
 
 - `limits_from_configuration(configuration)` checks the already-owned original
   configuration and returns an immutable value. It grants no execution.
@@ -1160,7 +1160,7 @@ real credential or paid request changed. The overall A objective remains active.
 
 ### A2 Tool Deadline Integration Handoff
 
-The stable helper is runtime.run_limits.read_run_limits(reader, run_id). It
+The stable helper is `infrastructure.sqlite.repositories.accounting.read_run_limits(reader, run_id)`. It
 checks the original configuration hash and its SQL budget/deadline projections.
 Use require_time(now) for the optional cumulative deadline, and
 invocation_deadline(now=..., timeout_ms=original_definition_timeout) for the

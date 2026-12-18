@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.active_time import RunActiveTime
-from devflow.runtime.run_limits import read_run_limits
+from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
 from tests.runtime.support import RuntimeFixture
 
 

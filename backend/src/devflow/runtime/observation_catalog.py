@@ -9,7 +9,7 @@ from typing import cast
 from contracts.validation import loads
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
+from devflow.runtime.native_source_digest import GATEWAY_SOURCES, SOURCE_FORMAT, source_digest
 from devflow.runtime.native_catalog import _NativeCatalogArtifacts, _object
 from devflow.runtime.observation_bindings import DirectoryObservation, ObservationBinding
 from devflow.application.common.errors import StorageError
@@ -19,7 +19,7 @@ from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
 _OWNER = "devflow_native_observations"
-_VERSION = 5
+_VERSION = 7
 _PROFILE = "directory-depth-v1"
 
 
@@ -53,7 +53,7 @@ class NativeObservationCatalog(_NativeCatalogArtifacts):
         output["$id"] = f"https://schemas.devflow.invalid/native-observation/v{_VERSION}/list_directory/output"
         package = files("devflow")
         sources = {name: source_digest(package.joinpath(name).read_bytes()) for name in (
-            "runtime/tools.py", "runtime/run_limits.py", "runtime/observation_bindings.py", "runtime/observation_gateway.py",
+            *GATEWAY_SOURCES, "runtime/observation_bindings.py", "runtime/observation_gateway.py",
             "tools/directory_search.py", "tools/directory-search-v1.json", "tools/readonly.py",
             "infrastructure/workspace/windows.py",
         )}

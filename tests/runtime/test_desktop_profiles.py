@@ -40,6 +40,19 @@ class DesktopProfileRegistryTests(RuntimeFixture, unittest.TestCase):
         with self.db.snapshot() as reader:
             return tuple(reader.iterdump())
 
+    def test_previous_catalog_requires_explicit_revision_without_blocking_startup(self):
+        with patch("devflow.runtime.native_catalog._VERSION", 14):
+            previous = self.manager.install(created_at=NOW)
+        old_registry = DesktopProfileRegistry(self.db, self.health, self.lease, previous, self.manager.metadata)
+        old_registry.register(self.proposal, idempotency_key="previous")
+        original = old_registry.get(self.proposal.config_id).profile
+        self.assertEqual(self.registry.snapshot(), TrustedRunProfiles(()))
+        self.assertEqual(self.registry.get(self.proposal.config_id).profile, original)
+        self.register(replace(self.proposal, expected_version=1), "upgrade")
+        current, = self.registry.snapshot().profiles
+        self.assertEqual(current.document()["tool_catalog"], self.installed.snapshot)
+        self.assertEqual(self.registry.get(self.proposal.config_id, version=1).profile, original)
+
     def test_registration_reopen_and_history_preserve_exact_original_receipts(self):
         with patch("devflow.infrastructure.credentials.persistent.PersistentCredentialResolver.resolve",
                    side_effect=AssertionError("Registration cannot read credentials")):

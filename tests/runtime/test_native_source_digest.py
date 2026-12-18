@@ -13,7 +13,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime import (
     local_index_catalog, native_catalog, native_patch_catalog, native_process_catalog,
-    observation_catalog, text_patch_catalog,
+    native_skill_catalog, observation_catalog, text_patch_catalog,
 )
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.native_source_digest import SOURCE_FORMAT, source_digest
@@ -23,12 +23,13 @@ from devflow.tools.registry import ToolRegistry
 
 NOW = "2026-12-09T06:00:00Z"
 CATALOGS = (
-    (native_catalog, native_catalog.NativeReadCatalog, 12, 14),
-    (native_patch_catalog, native_patch_catalog.NativePatchCatalog, 10, 12),
-    (native_process_catalog, native_process_catalog.NativeProcessCatalog, 9, 11),
-    (observation_catalog, observation_catalog.NativeObservationCatalog, 3, 5),
-    (text_patch_catalog, text_patch_catalog.NativeTextPatchCatalog, 2, 4),
-    (local_index_catalog, local_index_catalog.LocalIndexCatalog, 1, 3),
+    (native_catalog, native_catalog.NativeReadCatalog, 14, 16),
+    (native_patch_catalog, native_patch_catalog.NativePatchCatalog, 12, 14),
+    (native_process_catalog, native_process_catalog.NativeProcessCatalog, 11, 13),
+    (observation_catalog, observation_catalog.NativeObservationCatalog, 5, 7),
+    (text_patch_catalog, text_patch_catalog.NativeTextPatchCatalog, 4, 6),
+    (local_index_catalog, local_index_catalog.LocalIndexCatalog, 3, 5),
+    (native_skill_catalog, native_skill_catalog.NativeSkillCatalog, 1, 3),
 )
 
 
@@ -79,7 +80,9 @@ class PortableCatalogTests(unittest.TestCase):
         manager = NativeAgentCatalog(self.db, self.store)
         with patch.object(Path, "read_bytes", lambda path: source_bytes(path, crlf=False)):
             installed = manager.install(created_at=NOW, index_context=self.no_context)
-        self.assertEqual(installed.snapshot["version"], 5)
+        self.assertEqual(installed.snapshot["version"], 8)
+        for operation in ("build_index", "parse_symbols", "semantic_search"):
+            self.assertEqual(installed.tools[operation]["version"], 6)
         self.assertTrue(reads)
         reads.clear()
         with self.db.snapshot() as reader:
@@ -114,7 +117,7 @@ class PortableCatalogTests(unittest.TestCase):
             before = {table: tuple(tuple(row) for row in reader.execute("SELECT rowid,* FROM " + table)) for table in tables}
 
         combined = NativeAgentCatalog(self.db, self.store).install(created_at=NOW, index_context=self.no_context)
-        self.assertEqual(combined.snapshot["version"], 5)
+        self.assertEqual(combined.snapshot["version"], 8)
         with self.db.snapshot() as reader:
             for table, rows in before.items():
                 for row in rows:

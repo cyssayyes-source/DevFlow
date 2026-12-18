@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import sqlite3
 
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite.repositories import runs, tool_catalog
 
 from devflow.application.tool_execution.settle import AdoptionBasis, CallReceipt
 
@@ -255,3 +256,23 @@ def adoption_basis(tx: SqliteUnitOfWork, run_id: str) -> AdoptionBasis | None:
         (run_id,),
     ).fetchone()
     return None if row is None else AdoptionBasis(**row)
+
+
+@dataclass(frozen=True, slots=True)
+class SqliteAdmissionLedger:
+    tx: SqliteUnitOfWork
+
+    def run(self, run_id: str) -> sqlite3.Row | None:
+        return run(self.tx, run_id)
+
+    def claimed(self, workspace_id: str, run_id: str) -> bool:
+        return runs.has_claim(self.tx, workspace_id, run_id)
+
+    def policy(self, run_id: str) -> sqlite3.Row | None:
+        return policy(self.tx, run_id)
+
+    def source(self, run_id: str, artifact_id: str) -> sqlite3.Row | None:
+        return source_artifact(self.tx, run_id, artifact_id)
+
+    def definition(self, tool_id: str, version: int, owner_id: str) -> sqlite3.Row | None:
+        return tool_catalog.tool_definition(self.tx, tool_id, version, owner_id)
