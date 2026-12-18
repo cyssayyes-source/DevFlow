@@ -19,7 +19,7 @@ from devflow.context.compaction_instruction import parse_instructed_compaction_i
 from devflow.context.compaction_sources import prepare_compaction_sources
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.compaction_sources import SourceExcerpt, SourceQuotation
-from devflow.runtime.ports.context_v2 import HistoricalRunResult
+from devflow.context.historical import HistoricalRunResult
 from tests.context.test_compaction_instruction import fixture as instructed_fixture
 from tests.context.test_compaction_response import fixture as response_fixture, reference
 from tests.context.test_compaction_summary import SECTIONS

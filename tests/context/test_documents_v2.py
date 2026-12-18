@@ -9,7 +9,7 @@ from devflow.context import documents as frozen
 from devflow.context import documents_v2 as generic
 from devflow.context.builder import canonical_bytes
 from devflow.context.builder_v2 import GenericContextBuilder
-from devflow.runtime.ports.context_v2 import HistoricalRunResult
+from devflow.context.historical import HistoricalRunResult
 from tests.context.test_builder_v2 import build_arguments, historical_result
 from tests.context.test_meter_v2 import meter
 from tests.models.generic_fixtures import make_generic_provider

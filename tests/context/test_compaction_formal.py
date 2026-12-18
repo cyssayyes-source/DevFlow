@@ -17,7 +17,7 @@ from devflow.context.compaction_input import CompactionInputError, prepare_compa
 from devflow.context.compaction_instruction import parse_instructed_compaction_input
 from devflow.context.compaction_sources import prepare_compaction_sources
 from devflow.runtime.ports.compaction_sources import CompactionLeafSource, SourceExcerpt, SourceQuotation
-from devflow.runtime.ports.context_v2 import HistoricalRunResult
+from devflow.context.historical import HistoricalRunResult
 from tests.context.test_compaction_instruction import fixture as instructed_fixture
 from tests.context.test_compaction_response import fixture as response_fixture, reference
 from tests.context.test_compaction_sources import fixture as source_fixture
