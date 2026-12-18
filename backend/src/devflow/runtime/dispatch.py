@@ -34,7 +34,7 @@ from devflow.runtime.compaction_versions import (
 from devflow.application.workspace_protection.checkpoint import CheckpointBoundGraph, CheckpointStoreBinding
 from devflow.agent.state.ports import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPort, GraphPosition, InputBatch,
-    ResumeIntent, WaitBinding, WaitEvidence,
+    ResumeIntent,
 )
 from devflow.agent.state.graph_boundary import StoppedBoundaryFacts, StoppedBoundaryReader
 from devflow.agent.state.logical_model import ModelLoopLimit, ModelLoopLimitReader, StoppedModelLoopLimit
@@ -43,6 +43,7 @@ from devflow.agent.state.role_preparation import (
     RolePreparationReader, StoppedRolePreparation,
 )
 from devflow.application.common.errors import IdempotencyConflict, StorageError
+from devflow.application.runs.confirmations import GraphConfirmations, InputLedger, SegmentReceipt, WaitLedger
 from devflow.application.runs.segments import Operation
 from devflow.application.runs import retirement
 from devflow.application.runs.retirement import OwnedSegment, verified_drain
@@ -107,25 +108,18 @@ class _FallbackCheckpointReader(CompactionFallbackCheckpointReader, Protocol):
     pass
 
 
-class HumanWaitLedger(Protocol):
+class HumanWaitLedger(WaitLedger, Protocol):
     def check_advance(self, tx: SqliteUnitOfWork, identity: GraphIdentity, expected: GraphPosition) -> None: ...
-
-    def pending_bindings(self, identity: GraphIdentity) -> tuple[WaitBinding, ...]: ...
-
-    def confirm_wait(self, identity: GraphIdentity, binding: WaitBinding,
-                     evidence: WaitEvidence, segment_id: str) -> None: ...
 
     def reserve_resume(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
                        intent: ResumeIntent, expected: GraphPosition, segment_id: str) -> None: ...
 
 
-class InputApplicationLedger(Protocol):
+class InputApplicationLedger(InputLedger, Protocol):
     def check_advance(self, tx: SqliteUnitOfWork, identity: GraphIdentity, expected: GraphPosition) -> None: ...
 
     def reserve_application(self, tx: SqliteUnitOfWork, identity: GraphIdentity, batch: InputBatch,
                             expected: GraphPosition, segment_id: str) -> None: ...
-
-    def confirm_application(self, identity: GraphIdentity, applied: AppliedInputs, segment_id: str) -> None: ...
 
 
 @dataclass
@@ -148,7 +142,7 @@ class _RunOwnership:
     cleanup: set[asyncio.Task[DrainEvidence]] = field(default_factory=set)
     segments: dict[str, OwnedSegment] = field(default_factory=dict)
     stopped_drivers: int = 0
-    confirmations: dict[str, tuple[tuple[WaitEvidence, ...], AppliedInputs | None]] = field(default_factory=dict)
+    confirmations: dict[str, SegmentReceipt] = field(default_factory=dict)
     reader: _OwnedDriver | None = None
     reads: set[asyncio.Task[Any]] = field(default_factory=set)
 
@@ -170,6 +164,7 @@ class GraphCoordinator:
         self._scheduler, self._factory, self._timeout = scheduler, factory, drain_timeout
         self._human = human
         self._inputs = inputs
+        self._confirmations = GraphConfirmations(human, inputs)
         self._loop_limit_reader = loop_limit_reader
         self._role_preparation_reader = role_preparation_reader
         self._cleanup: set[asyncio.Task[Any]] = set()
@@ -920,12 +915,8 @@ class GraphCoordinator:
 
     def _confirm_captured(self, identity: GraphIdentity) -> None:
         state = self._runs[identity]
-        for segment_id, (waits, applied) in tuple(state.confirmations.items()):
-            self._confirm_waits(identity, segment_id, waits)
-            if applied is not None:
-                if self._inputs is None:
-                    raise AdmissionDenied("INPUT_CONFIRMATION_REQUIRED")
-                self._inputs.confirm_application(identity, applied, segment_id)
+        for segment_id, receipt in tuple(state.confirmations.items()):
+            self._confirmations.confirm(identity, segment_id, receipt)
             del state.confirmations[segment_id]
 
     def record_terminal_retirement(self, tx: SqliteUnitOfWork, identity: GraphIdentity,
@@ -983,34 +974,18 @@ class GraphCoordinator:
             raise AdmissionDenied("INPUT_POSITION_CONFLICT")
         return await self._execute(expected.identity, segment_id, expected=expected, batch=batch)
 
-    async def _wait_evidence(self, driver: GraphPort, identity: GraphIdentity) -> tuple[WaitEvidence, ...]:
-        if self._human is None:
-            return ()
-        return tuple([await driver.inspect_wait(binding) for binding in self._human.pending_bindings(identity)])
-
-    def _confirm_waits(self, identity: GraphIdentity, segment_id: str, evidence: tuple[WaitEvidence, ...]) -> None:
-        if self._human is not None:
-            for item in evidence:
-                self._human.confirm_wait(identity, item.binding, item, segment_id)
-
-    async def _reconcile_waits(self, position: GraphPosition, segment_id: str,
-                               operation: asyncio.Future[None]) -> None:
-        if self._human is None or not self._human.pending_bindings(position.identity):
-            return
-        owned = self._driver(position.identity, operation)
-        owned.checkpoint_id = position.checkpoint_id
-        driver = owned.driver
-        try:
-            if await driver.inspect() != position:
-                raise AdmissionDenied("GRAPH_POSITION_CONFLICT")
-            evidence = await self._wait_evidence(driver, position.identity)
-        finally:
-            drain = await asyncio.shield(self._stop(position.identity, owned, self._timeout))
-        if (drain.identity != position.identity or drain.checkpoint_id != position.checkpoint_id
-                or not drain.driver_stopped or not drain.writers_stopped
-                or drain.pending_writes != 0 or drain.write_failures != 0):
-            raise AdmissionDenied("GRAPH_DRAIN_UNVERIFIED")
-        self._confirm_waits(position.identity, segment_id, evidence)
+    async def _confirm_replay(self, position: GraphPosition, segment_id: str, batch: InputBatch | None,
+                              operation: asyncio.Future[None]) -> None:
+        inspection = None
+        if self._confirmations.needs_inspection(position.identity):
+            owned = self._driver(position.identity, operation)
+            owned.checkpoint_id = position.checkpoint_id
+            try:
+                evidence = await self._confirmations.inspect_settled(owned.driver, position)
+            finally:
+                drain = await asyncio.shield(self._stop(position.identity, owned, self._timeout))
+            inspection = (evidence, drain)
+        self._confirmations.confirm_replay(position, segment_id, batch, inspection)
 
     async def _execute(self, identity: GraphIdentity, segment_id: str, *, initial: dict[str, Any] | None = None,
                        expected: GraphPosition | None = None, intent: ResumeIntent | None = None,
@@ -1058,10 +1033,7 @@ class GraphCoordinator:
             request["batch"] = loads(encode_graph_document(batch))
         known = self._scheduler.completed(identity, segment_id=segment_id, operation=operation, request=request)
         if known is not None:
-            await self._reconcile_waits(known, segment_id, coordination)
-            if batch is not None:
-                assert self._inputs is not None
-                self._inputs.confirm_application(identity, AppliedInputs(batch, known), segment_id)
+            await self._confirm_replay(known, segment_id, batch, coordination)
             return known
 
         def check(tx: SqliteUnitOfWork) -> None:
@@ -1108,7 +1080,7 @@ class GraphCoordinator:
                     position = await driver.resume(expected, intent) if intent is not None else await driver.advance(expected)
             owned.checkpoint_id = position.checkpoint_id
             owned.proof = None
-            evidence = await self._wait_evidence(driver, identity)
+            evidence = await self._confirmations.collect(driver, identity)
             drain = await asyncio.shield(self._stop(identity, owned, self._timeout))
             self._scheduler.settle(reservation, position, drain)
             segment.position_sha256 = hashlib.sha256(encode_graph_document(position)).hexdigest()
@@ -1128,10 +1100,8 @@ class GraphCoordinator:
             raise
         # A failed business confirmation leaves a settled graph segment that can
         # be inspected and confirmed again without repeating advance or resume.
-        state.confirmations[segment_id] = (evidence, AppliedInputs(batch, position) if batch is not None else None)
-        self._confirm_waits(identity, segment_id, evidence)
-        if batch is not None:
-            assert self._inputs is not None
-            self._inputs.confirm_application(identity, AppliedInputs(batch, position), segment_id)
+        receipt = SegmentReceipt(evidence, AppliedInputs(batch, position) if batch is not None else None)
+        state.confirmations[segment_id] = receipt
+        self._confirmations.confirm(identity, segment_id, receipt)
         del state.confirmations[segment_id]
         return position
