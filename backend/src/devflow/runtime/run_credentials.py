@@ -20,12 +20,21 @@ from devflow.application.common.errors import StorageError
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
 from devflow.application.common.time import utc_timestamp
-from devflow.application.runs.credentials import validate_credential_scope, verify_credential_receipt
+from devflow.application.runs.credentials import (
+    credential_state,
+    require_consumed_intent,
+    require_credential_capacity,
+    require_credential_store_open,
+    require_executable_run,
+    require_not_already_installed,
+    require_unstarted_queued_run,
+    validate_credential_scope,
+    verify_credential_receipt,
+)
 from devflow.runtime.scheduler import RunScheduler
 
 
 MAX_SECRET_BYTES = 4096
-_TERMINAL = frozenset({"succeeded", "failed", "cancelled"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,10 +81,8 @@ class RunCredentialStore:
         if type(secret) is not SecretValue or len(secret.reveal()) > MAX_SECRET_BYTES:
             raise AdmissionDenied("RUN_CREDENTIAL_VALUE_INVALID")
         with self.scheduler.health.lifecycle.operation(), self._lock:
-            if self._closed:
-                raise AdmissionDenied("RUN_CREDENTIAL_STORE_CLOSED")
-            if len(self._entries) >= 64:
-                raise AdmissionDenied("RUN_CREDENTIAL_CAPACITY")
+            require_credential_store_open(self._closed)
+            require_credential_capacity(len(self._entries), 64)
             run_id: str | None = None
             inserted = False
             committed = False
@@ -84,18 +91,15 @@ class RunCredentialStore:
                     self.scheduler.require_ready()
                     row, document = self.intents.load_verified(tx, intent_id, digest=digest,
                         confirmation_scope=confirmation_scope)
-                    if row["status"] != "consumed":
-                        raise AdmissionDenied("RUN_NATIVE_CONFIRMATION_REQUIRED")
+                    require_consumed_intent(row["status"])
                     self.intents._confirmed(tx, row, document, confirmation_id)
                     run_id = row["run_id"]
                     assert run_id is not None
                     self.scheduler.authorize_run(tx, run_id, require_native=True)
                     run = run_intents.credential_state(tx, run_id)
-                    if run is None or run["status"] != "queued" or run["execution_epoch"] != 0:
-                        raise AdmissionDenied("RUN_CREDENTIAL_ALREADY_STARTED")
+                    require_unstarted_queued_run(run)
                     scope = "run_credential:" + run_id
-                    if run_intents.has_receipt(tx, scope, "install"):
-                        raise AdmissionDenied("RUN_CREDENTIAL_ALREADY_INSTALLED")
+                    require_not_already_installed(run_intents.has_receipt(tx, scope, "install"))
                     profile = document["configuration"]["runtime_profile"]
                     try:
                         self._configurations.require_current(ProviderBinding(**profile["provider_binding"]))
@@ -159,8 +163,7 @@ class RunCredentialStore:
                 self.scheduler.require_ready()
                 self.scheduler.authorize_run(tx, run_id, require_native=True)
                 run = run_intents.credential_state(tx, run_id)
-                if run is None or run["status"] in _TERMINAL or run["cancel_requested_at"] is not None:
-                    raise AdmissionDenied("RUN_CREDENTIAL_NOT_EXECUTABLE")
+                require_executable_run(run)
                 configuration = self.intents.runs.configuration(run_id)
                 profile = configuration["runtime_profile"]
                 request = loads(entry.request)
@@ -189,9 +192,10 @@ class RunCredentialStore:
             with self.scheduler.database.snapshot() as reader:
                 if entry is not None:
                     self._verify_receipt(reader, run_id, entry)
-                    return "blocked" if closed else "installed"
+                    return credential_state(has_entry=True, closed=closed, durable_install_exists=False)
                 installed = run_intents.has_receipt(reader, "run_credential:" + run_id, "install")
-                return "unavailable" if installed else "absent"
+                return credential_state(has_entry=entry is not None, closed=closed,
+                                        durable_install_exists=installed)
         except (StorageError, sqlite3.DatabaseError):
             self._fault()
             raise

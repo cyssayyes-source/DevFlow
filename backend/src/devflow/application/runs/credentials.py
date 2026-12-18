@@ -13,6 +13,44 @@ PROFILE_FIELDS = (
     "provider_binding", "model_binding", "tool_catalog", "max_output_tokens",
     "timeout_seconds", "streaming", "capacity", "estimate_policy",
 )
+TERMINAL_RUN_STATUSES = frozenset({"succeeded", "failed", "cancelled"})
+
+
+def require_credential_store_open(closed: bool) -> None:
+    if closed:
+        raise AdmissionDenied("RUN_CREDENTIAL_STORE_CLOSED")
+
+
+def require_credential_capacity(entry_count: int, maximum: int) -> None:
+    if entry_count >= maximum:
+        raise AdmissionDenied("RUN_CREDENTIAL_CAPACITY")
+
+
+def require_consumed_intent(status: str) -> None:
+    if status != "consumed":
+        raise AdmissionDenied("RUN_NATIVE_CONFIRMATION_REQUIRED")
+
+
+def require_unstarted_queued_run(run: RunRow | None) -> None:
+    if run is None or run["status"] != "queued" or run["execution_epoch"] != 0:
+        raise AdmissionDenied("RUN_CREDENTIAL_ALREADY_STARTED")
+
+
+def require_not_already_installed(installed: bool) -> None:
+    if installed:
+        raise AdmissionDenied("RUN_CREDENTIAL_ALREADY_INSTALLED")
+
+
+def require_executable_run(run: RunRow | None) -> None:
+    if (run is None or run["status"] in TERMINAL_RUN_STATUSES
+            or run["cancel_requested_at"] is not None):
+        raise AdmissionDenied("RUN_CREDENTIAL_NOT_EXECUTABLE")
+
+
+def credential_state(*, has_entry: bool, closed: bool, durable_install_exists: bool) -> str:
+    if has_entry:
+        return "blocked" if closed else "installed"
+    return "unavailable" if durable_install_exists else "absent"
 
 
 def verify_credential_receipt(
