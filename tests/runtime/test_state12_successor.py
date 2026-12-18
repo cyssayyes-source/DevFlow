@@ -13,7 +13,7 @@ from devflow.runtime.compaction_fallback_steps import ActiveFallbackPreparation
 from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.runtime.compaction_successor_steps import ActiveSuccessorPreparation
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
+from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from tests.runtime import test_successor_execution as execution_support
 from tests.runtime import test_successor_preparation_live as preparation_support
 

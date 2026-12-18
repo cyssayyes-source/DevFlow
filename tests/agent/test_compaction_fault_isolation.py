@@ -11,7 +11,7 @@ from devflow.runtime.compaction_driver import CompactionRunBoundary
 from devflow.runtime.compaction_failure import StoppedCompactionFailure
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import RunGraphError
-from devflow.runtime.ports.compaction_fallback import CompactionFallback
+from devflow.agent.state.compaction_fallback import CompactionFallback
 from tests.runtime import test_compaction_failure as fault_support
 from tests.runtime import test_fallback_execution as support
 

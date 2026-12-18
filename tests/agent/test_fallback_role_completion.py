@@ -12,7 +12,7 @@ from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
-from devflow.runtime.ports.compaction_fallback import CompactionFallback
+from devflow.agent.state.compaction_fallback import CompactionFallback
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from tests.agent import test_compaction_fallback_run as support
 

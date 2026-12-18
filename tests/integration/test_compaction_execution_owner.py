@@ -18,7 +18,7 @@ from devflow.runtime.accounting import read_loop_accounting
 from devflow.runtime.compaction_policy import CompactionPolicy
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.artifacts import ArtifactRef
-from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
+from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.model import ModelBinding
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles

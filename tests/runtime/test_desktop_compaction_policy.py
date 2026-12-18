@@ -14,7 +14,7 @@ from devflow.runtime.desktop_profiles import DesktopProfileProposal, DesktopProf
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
+from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.ports.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.run_limits import read_run_limits

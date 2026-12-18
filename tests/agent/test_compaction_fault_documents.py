@@ -11,7 +11,7 @@ from devflow.agent.compaction_fault_documents import (
     decode_compaction_fault_document as decode, encode_compaction_fault_document as encode,
 )
 from devflow.runtime.ports.agent import ModelOutcome
-from devflow.runtime.ports.compaction_fallback import CompactionFallback
+from devflow.agent.state.compaction_fallback import CompactionFallback
 from devflow.agent.state.compaction_fault import FAULT_GRAPH_VERSION, FAULT_PROTOCOL, FAULT_STATE_VERSION
 from devflow.runtime.ports.logical_model import ModelLoopLimit
 from devflow.application.models.retry_resolution import ModelRetryResolution

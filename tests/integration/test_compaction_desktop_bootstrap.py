@@ -17,7 +17,7 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.desktop_execution import DesktopExecutionOptions
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
+from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
 from devflow.runtime.queries import RunQueries
 from devflow.runtime.run_profiles import TrustedRunProfiles
 from tests.api.test_desktop import startup

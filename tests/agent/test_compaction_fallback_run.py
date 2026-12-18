@@ -16,7 +16,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.ports.agent import ModelGraphError, ModelOutcome, PreparedModelStep, RunGraphError
 from devflow.runtime.ports.artifacts import ArtifactRef
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION
-from devflow.runtime.ports.compaction_fallback import (
+from devflow.agent.state.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION, CompactionFallback, PreparedCompactionFallback,
 )
 from devflow.runtime.ports.graph import GraphIdentity

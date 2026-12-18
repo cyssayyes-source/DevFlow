@@ -13,7 +13,7 @@ from devflow.agent.compaction_fallback_documents import (
 from devflow.agent.compaction_link_documents import encode_compaction_link_document
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, PreparedModelStep
 from devflow.agent.state.compaction_boundary import StoppedCompactionResult
-from devflow.runtime.ports.compaction_fallback import (
+from devflow.agent.state.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_PROTOCOL, FALLBACK_STATE_VERSION,
     CompactionFallback, PreparedCompactionFallback,
 )
