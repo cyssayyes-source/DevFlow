@@ -24,7 +24,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.inputs import InputService
 from devflow.runtime.owners import BackendOwner
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.backend_process import BackendProcessIdentity, BackendProcessObservation
+from devflow.application.tool_execution.backend_process import BackendProcessIdentity, BackendProcessObservation
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError

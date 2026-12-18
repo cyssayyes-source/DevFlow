@@ -218,7 +218,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.agent.ports import AgentRuntime
         from devflow.runtime.ports.execution import ExecutionBackend as LegacyExecutionBackend
         from devflow.application.tool_execution.ports import ExecutionBackend
-        from devflow.runtime.ports.backend_process import BackendProcessIdentity as LegacyBackendProcessIdentity
         from devflow.application.tool_execution.backend_process import BackendProcessIdentity
         from devflow.runtime.ports.validation_facts import EvidenceDocument as LegacyEvidenceDocument
         from devflow.tools.validation_facts import EvidenceDocument
@@ -260,7 +259,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(LegacyGraphIdentity, GraphIdentity)
         self.assertIs(LegacyAgentRuntime, AgentRuntime)
         self.assertIs(LegacyExecutionBackend, ExecutionBackend)
-        self.assertIs(LegacyBackendProcessIdentity, BackendProcessIdentity)
         self.assertIs(LegacyEvidenceDocument, EvidenceDocument)
         self.assertIs(LegacyArtifactRef, ArtifactRef)
         self.assertIs(LegacyModelBinding, ModelBinding)

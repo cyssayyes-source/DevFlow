@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.infrastructure.execution.backend_process import WindowsBackendProcessProbe
-from devflow.runtime.ports.backend_process import (
+from devflow.application.tool_execution.backend_process import (
     BackendProcessError, BackendProcessIdentity, BackendProcessObservation,
 )
 
