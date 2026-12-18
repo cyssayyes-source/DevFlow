@@ -31,6 +31,7 @@ from devflow.application.tool_execution.dispatch import Dispatch as _Dispatch, d
 from devflow.application.tool_execution.hooks import encode_hook_view, run_after_hooks, run_before_hooks
 from devflow.application.tool_execution.failures import failure_result
 from devflow.application.tool_execution.planning import persist_tool_plan
+from devflow.application.tool_execution.invocation import build_reserved_invocation, reservation_document
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
     validate_tool_call_material,
@@ -766,16 +767,15 @@ class ReadOnlyToolGateway:
             "workspace_id": config["workspace_id"], "root_identity": config["root_identity"], "execution_policy_digest": config["execution_policy_digest"]}))
         reservation_id = (doc["process_manifest"]["spec"]["reservation_id"] if request["operation"] == "execute_process"
                           else "reservation_" + uuid4().hex)
-        reservation_record = await asyncio.to_thread(self._store.publish_raw, run_id, canonical_bytes({
-            "reservation_id": reservation_id, "call_id": call_id, "request_hash": digest(request), "identity": request["identity"]}))
+        reservation_record = await asyncio.to_thread(
+            self._store.publish_raw, run_id, canonical_bytes(reservation_document(request, reservation_id))
+        )
         with self._db.snapshot() as connection:
             deadline = self._run_limits(connection, run_id).invocation_deadline(
                 now=self._scheduler.clock(), timeout_ms=definition["limits"]["timeout_ms"])
-        invocation: ReservedInvocation = {"run_id": run_id, "workspace_id": config["workspace_id"], "execution_epoch": request["identity"]["execution_epoch"],
-            "call_id": call_id, "tool": request["tool"], "arguments_ref": _wire(raw), "arguments_hash": raw.reference.sha256,
-            "execution_policy_digest": config["execution_policy_digest"], "execution_workspace_ref": _wire(workspace_record),
-            "reservation_ref": _wire(reservation_record), "deadline_at": deadline, "limits": definition["limits"]}
-        validate_harness("ReservedInvocation", invocation)
+        invocation = build_reserved_invocation(
+            request, config, definition, raw, workspace_record, reservation_record, deadline,
+        )
         with self._db.transaction() as tx:
             self._basis(tx, doc)
             if request["operation"] == "apply_patch":
