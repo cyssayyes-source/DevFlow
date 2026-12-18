@@ -36,7 +36,7 @@ from devflow.runtime.pause import RunPauseService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.graph import DrainEvidence
-from devflow.runtime.ports.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
+from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.runs import RunService
 from devflow.runtime.tool_cycle import ToolCallVerifier, ToolCycleService

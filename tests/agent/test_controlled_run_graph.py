@@ -21,7 +21,7 @@ from devflow.runtime.ports.graph import GraphIdentity, ResumeIntent
 from devflow.runtime.ports.model_retry_resolution import (
     ModelRetryResolution, RETRY_RESOLUTION_GRAPH_VERSION, RETRY_RESOLUTION_STATE_VERSION,
 )
-from devflow.runtime.ports.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
+from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
 from tests.agent.test_retry_resolution import decode_resolution
 from tests.agent.test_run_graph import AgentRuntimeFixture
 from tests.agent.test_tool_interrupt_boundary import SeparateApprovalRuntime

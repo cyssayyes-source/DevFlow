@@ -12,7 +12,7 @@ from devflow.agent.run_graph import compile_run_graph, compile_tool_control_run_
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.ports.agent import ToolCycleError
 from devflow.runtime.ports.graph import ResumeIntent
-from devflow.runtime.ports.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
+from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
 from tests.agent import test_human_control_boundary as fixtures
 from tests.agent.test_run_graph import AgentRuntimeFixture
 from tests.agent.test_tool_interrupt_boundary import SeparateApprovalRuntime

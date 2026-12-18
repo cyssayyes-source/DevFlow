@@ -110,7 +110,6 @@ class ApplicationLayeringTests(unittest.TestCase):
             "devflow.runtime.ports.graph_boundary",
             "devflow.runtime.ports.graph_continuation",
             "devflow.runtime.ports.resource_boundary",
-            "devflow.runtime.ports.tool_control",
             "devflow.runtime.ports.logical_model",
             "devflow.runtime.ports.compaction_request",
             "devflow.runtime.ports.compaction_boundary",
@@ -146,7 +145,7 @@ class ApplicationLayeringTests(unittest.TestCase):
         migrated = {
             "checkpoint_recovery",
             "controlled_run", "graph_boundary", "graph_continuation",
-            "resource_boundary", "tool_control", "logical_model",
+            "resource_boundary", "logical_model",
             "compaction_request", "compaction_boundary",
             "compaction_link", "compaction_fallback",
             "role_preparation", "compaction_candidate", "compaction_exchange",
