@@ -6,7 +6,7 @@ from devflow.application.common.errors import ArtifactError
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
@@ -40,6 +40,7 @@ from devflow.application.models.ports import ModelProvider, ProviderCancelled
 from devflow.application.models.budget import require_attempt_capacity
 from devflow.application.models.protocol import ModelProtocol as ModelProtocol
 from devflow.application.models.retry import RetryAfter
+from devflow.application.models.retry_policy import RETRYABLE_ERRORS, retry_due, schedule_retry
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.logical_steps import LogicalModelSteps
@@ -65,9 +66,6 @@ if TYPE_CHECKING:
     from devflow.runtime.compaction_fallback_steps import FallbackStepPreparation
 
 
-_RETRYABLE = frozenset({"MODEL_RATE_LIMITED", "MODEL_SERVICE_ERROR", "MODEL_CONNECTION_ERROR",
-                        "MODEL_TIMEOUT", "MODEL_RESPONSE_INCOMPLETE", "MODEL_STREAM_INTERRUPTED",
-                        "MODEL_STREAM_INCOMPLETE"})
 _MAX = 9007199254740991
 _ROLE_SCHEMAS = {
     role: role_output_schema(cast(Role, role))
@@ -836,9 +834,9 @@ class ModelGateway:
             attempt_no = 1 if previous is None else previous["attempt_no"] + 1
             if previous is not None:
                 if (step["status"] != "retry_wait" or previous["local_retirement_ref"] is None
-                        or previous["retry_at"] is None or previous["error_code"] not in _RETRYABLE):
+                        or previous["retry_at"] is None or previous["error_code"] not in RETRYABLE_ERRORS):
                     raise AdmissionDenied("MODEL_RETRY_NOT_AUTHORIZED")
-                if self.clock() < datetime.fromisoformat(previous["retry_at"].replace("Z", "+00:00")):
+                if not retry_due(self.clock(), previous["retry_at"]):
                     return ModelOutcome(step["id"], "retry_wait", previous["id"], retry_ref=previous["retry_ref"],
                                         error_code=previous["error_code"])
             if model_steps.has_unretired_attempts(tx, identity.run_id):
@@ -1157,18 +1155,13 @@ class ModelGateway:
                 current = current and not self._closed and identity not in self._stopped
             adopted = (allow_adoption and current and status == "completed" and result["response_complete"]
                        and step["current_attempt_id"] == attempt["id"] and step["accepted_attempt_id"] is None)
-            retryable = (current and not adopted and status != "completed" and result["error_code"] in _RETRYABLE
+            retryable = (current and not adopted and status != "completed" and result["error_code"] in RETRYABLE_ERRORS
                          and attempt["status"] != "unknown" and allow_retry)
             retry_ref, retry_at, delay = None, None, 0.0
             if retryable:
-                jitter = self._jitter()
-                if not 0 <= jitter <= 1:
-                    raise ValueError("Retry jitter must be between zero and one")
-                delay = min(60.0, float(2 ** min(attempt["attempt_no"] - 1, 6))) * (0.5 + 0.5 * jitter)
-                retry_time = settled_at + timedelta(seconds=delay)
-                if retry_after is not None:
-                    retry_time = max(retry_time, retry_after.received_at + timedelta(seconds=retry_after.delay_seconds))
-                    delay = (retry_time - settled_at).total_seconds()
+                retry_time, delay = schedule_retry(
+                    settled_at=settled_at, attempt_no=attempt["attempt_no"], jitter=self._jitter(), retry_after=retry_after,
+                )
                 retry_ref, retry_at = _new("retry_"), utc_timestamp(retry_time)
             encoded_usage = _encode(result["usage"])
             response_ref = result["response_ref"]["artifact_id"] if result["response_ref"] else None
@@ -1272,8 +1265,7 @@ class ModelGateway:
                         and step["current_attempt_id"] is None and step["accepted_attempt_id"] is None
                         and attempt is not None and attempt["local_retirement_ref"] is not None
                         and attempt["retry_ref"] == outcome.retry_ref and attempt["error_code"] == outcome.error_code
-                        and attempt["retry_at"] is not None and self.clock() >=
-                        datetime.fromisoformat(attempt["retry_at"].replace("Z", "+00:00")))
+                        and attempt["retry_at"] is not None and retry_due(self.clock(), attempt["retry_at"]))
 
     def decision_source(self, identity: GraphIdentity, outcome: ModelOutcome) -> tuple[Role, str, DecisionSource]:
         """A-held source for B's role parser, only for a current adopted response."""

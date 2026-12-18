@@ -20,6 +20,7 @@ from devflow.context.compaction_instruction import compaction_instruction
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.application.context.compaction_failure import is_invalid_summary_response
+from devflow.application.models.retry_policy import RETRYABLE_ERRORS
 from devflow.infrastructure.sqlite.repositories import compaction, model_steps
 from devflow.runtime.compaction_fallback_records import (
     CORRUPT, RegisteredCompactionFallback, fallback_command, original_binding, suppression_binding,
@@ -137,8 +138,6 @@ def _retirement(tx: SqliteUnitOfWork, identity: GraphIdentity, attempt: sqlite3.
 
 
 def _retry(tx: SqliteUnitOfWork, proof: StoppedCompactionResult, step: sqlite3.Row, attempt: sqlite3.Row) -> None:
-    from devflow.runtime.models import _RETRYABLE
-
     resolution = proof.retry_resolution
     if resolution is None:
         _require(attempt["attempt_no"] == 1)
@@ -156,7 +155,7 @@ def _retry(tx: SqliteUnitOfWork, proof: StoppedCompactionResult, step: sqlite3.R
         and previous["execution_epoch"] == identity.execution_epoch
         and previous["status"] in {"failed", "unknown"} and previous["retry_ref"] == outcome.retry_ref
         and bool(outcome.retry_ref) and previous["error_code"] == outcome.error_code
-        and outcome.error_code in _RETRYABLE and previous["retry_at"] is not None)
+        and outcome.error_code in RETRYABLE_ERRORS and previous["retry_at"] is not None)
     request, result = _attempt_documents(step, previous, identity)
     _require(result["response_complete"] is False
         and datetime.fromisoformat(previous["retry_at"].replace("Z", "+00:00")).tzinfo is not None)

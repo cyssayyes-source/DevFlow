@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from datetime import datetime
 import sqlite3
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from contracts.validation import loads
 from devflow.agent.agent_documents import decode_agent_document, encode_agent_document
@@ -15,10 +15,12 @@ from devflow.agent.decisions import DecisionBasis, DecisionSource, PlanDocument
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork, request_digest
 from devflow.infrastructure.sqlite.repositories import (
-    accounting, agent_ledger, agent_plans, compaction, graph_segments, model_steps, role_candidates,
+    accounting, agent_ledger, agent_plans, compaction, context_sources, graph_segments, model_steps, role_candidates,
 )
 from devflow.runtime.agent_sources import AgentSourceService
-from devflow.runtime.models import ModelGateway, ModelProtocol, _RETRYABLE
+from devflow.runtime.models import ModelGateway
+from devflow.application.models.protocol import ModelProtocol
+from devflow.application.models.retry_policy import Disposition, RETRYABLE_ERRORS, require_retry_reason, resolve_retry
 from devflow.runtime.compaction_attempts import require_compaction_preparation
 from devflow.runtime.compaction_successor_authority import require_adopted_successor
 from devflow.runtime.compaction_successor_records import require_successor_record
@@ -39,9 +41,7 @@ from devflow.application.common.time import utc_timestamp
 from devflow.tools.validation import canonical_bytes
 
 
-Disposition = Literal["wait", "ready", "superseded"]
 _FORMAT = "devflow.model-retry-decision.v1"
-_SOURCE_CHANGES = frozenset({"CONTEXT_SOURCE_CHANGED", "CONTEXT_SOURCE_EXPIRED", "CONTEXT_SUPERSEDED"})
 
 
 class ModelRetryService:
@@ -113,7 +113,7 @@ class ModelRetryService:
                 or (attempt["execution_epoch"], attempt["worker_id"]) != (
                     identity.execution_epoch, self.scheduler.worker_id)
                 or attempt["retry_ref"] != outcome.retry_ref or not outcome.retry_ref
-                or attempt["error_code"] != outcome.error_code or outcome.error_code not in _RETRYABLE
+                or attempt["error_code"] != outcome.error_code or outcome.error_code not in RETRYABLE_ERRORS
                 or attempt["status"] not in {"failed", "unknown"} or attempt["retry_at"] is None
                 or attempt["result"] is None or attempt["local_finished_at"] is None):
             raise AdmissionDenied("MODEL_RETRY_BINDING_MISMATCH")
@@ -175,10 +175,7 @@ class ModelRetryService:
             encode_graph_document(resolution.identity)
             encode_agent_document(resolution.step)
             encode_agent_document(resolution.original_outcome)
-            if (body["reason"] is not None if resolution.disposition != "superseded" else
-                    body["reason"] not in _SOURCE_CHANGES | {"MODEL_CONTEXT_SUPERSEDED", "CONTEXT_SOURCE_INVALIDATED",
-                        "AGENT_PLAN_SUPERSEDED", "AGENT_EVIDENCE_SUPERSEDED"}):
-                raise ValueError("Original retry reason differs")
+            require_retry_reason(resolution.disposition, body["reason"])
             if canonical_bytes(asdict(resolution)) != canonical_bytes(value) or resolution.decision_ref != "retry_decision_" + key or (
                     value["identity"], value["step"], value["original_outcome"]) != (
                     request["identity"], request["step"], request["outcome"]):
@@ -318,27 +315,28 @@ class ModelRetryService:
             adopted = require_adopted_successor(tx, self.scheduler, identity, step)
             successor = require_successor_record(tx, identity, adopted.proof.link.successor.request)
             source_basis = successor.original.original_basis
-        if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
-                basis.applied_input_seq, basis.applied_input_seq, basis.context_revision):
-            return "superseded", "MODEL_CONTEXT_SUPERSEDED"
-        try:
-            self.sources.source_check(tx, basis, self.gateway.clock())
-        except AdmissionDenied as error:
-            if error.code == "CONTEXT_SOURCE_INVALIDATED":
-                # Absence is not positive invalidation evidence.
-                heads = [self.sources._head(tx, identity.run_id, item.source_id) for item in source_basis.sources.sources]
-                if not heads or any(row is None for row in heads) or not any(
-                        row is not None and row["status"] in {"stale", "superseded", "deleted"}
-                        and row["validity_version"] > item.validity_version
-                        for row, item in zip(heads, source_basis.sources.sources)):
-                    raise
-            elif error.code in {"AGENT_PLAN_SUPERSEDED", "AGENT_EVIDENCE_SUPERSEDED"}:
-                self._positive_source_supersession(tx, source_basis, error.code, self.gateway.clock())
-            elif error.code not in _SOURCE_CHANGES:
-                raise
-            return "superseded", error.code
-        return ("ready" if self.gateway.clock() >= datetime.fromisoformat(
-            attempt["retry_at"].replace("Z", "+00:00")) else "wait"), None
+
+        def invalidation_proven() -> bool:
+            # A missing head is not positive invalidation evidence.
+            sources = source_basis.sources.sources
+            heads = [context_sources.source_head(tx, identity.run_id, item.source_id) for item in sources]
+            return all(row is not None for row in heads) and any(
+                row is not None and row["status"] in {"stale", "superseded", "deleted"}
+                and row["validity_version"] > item.validity_version
+                for row, item in zip(heads, sources, strict=True)
+            )
+
+        return resolve_retry(
+            received_input_seq=run["received_input_seq"], applied_input_seq=run["applied_input_seq"],
+            context_revision=run["context_revision"], expected_input_seq=basis.applied_input_seq,
+            expected_revision=basis.context_revision,
+            check_source=lambda: self.sources.source_check(tx, basis, self.gateway.clock()),
+            invalidation_proven=invalidation_proven,
+            require_agent_change=lambda code: self._positive_source_supersession(
+                tx, source_basis, code, self.gateway.clock(),
+            ),
+            clock=self.gateway.clock, retry_at=attempt["retry_at"],
+        )
 
     def should_advance(self, position: GraphPosition, prepared: PreparedModelStep, outcome: ModelOutcome) -> bool:
         """Read-only polling; the original graph gate commits the actual decision."""
