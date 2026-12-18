@@ -122,10 +122,10 @@ class RunCreationIntentService:
     ) -> dict[str, Any]:
         return self._service.verified_receipt(self._store.adapt(reader), row, document)
 
-    def _original(self, transaction: SqliteUnitOfWork, row: sqlite3.Row) -> None:
+    def require_original(self, transaction: SqliteUnitOfWork, row: sqlite3.Row) -> None:
         self._service.require_original(self._store.adapt(transaction), row)
 
-    def _unused(self, row: sqlite3.Row) -> None:
+    def require_unused(self, row: sqlite3.Row) -> None:
         self._service.require_unused(row)
 
     def _confirmed(
