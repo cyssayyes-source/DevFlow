@@ -1,31 +1,14 @@
 """Local model management commands for the trusted settings boundary."""
 
-import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from time import monotonic
 from typing import Any
 
+from devflow.application.common.workers import run_joined_worker
 from devflow.application.common.errors import StorageError
 from devflow.application.common.health import HealthCapability
 from devflow.application.local_index.ports import LocalIndexManagementPort
 from devflow.tools.executor import ExecutionControl
-
-
-async def _worker[T](work: Callable[[], T]) -> T:
-    """Keep the caller's lifecycle operation open until the original thread exits."""
-    task = asyncio.create_task(asyncio.to_thread(work))
-    cancelled = False
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            cancelled = True
-        except Exception:
-            break
-    result = task.result()
-    if cancelled:
-        raise asyncio.CancelledError
-    return result
 
 
 class LocalIndexCommands:
@@ -52,15 +35,15 @@ class LocalIndexCommands:
             )
         if operation == "select-model":
             control = ExecutionControl(monotonic() + 120, self._stopping)
-            return await _worker(
+            return await run_joined_worker(
                 lambda: self._management.select_model(
                     request["native_selected_path"], control=control, expected_revision=revision
                 )
             )
         if operation == "set-enabled":
-            return await _worker(lambda: self._management.set_enabled(request["enabled"], expected_revision=revision))
+            return await run_joined_worker(lambda: self._management.set_enabled(request["enabled"], expected_revision=revision))
         if operation == "cancel-download":
-            return await _worker(self._management.cancel_download)
+            return await run_joined_worker(self._management.cancel_download)
         if operation == "status":
-            return await _worker(self._management.status)
+            return await run_joined_worker(self._management.status)
         raise ValueError("Unknown local-index management operation")

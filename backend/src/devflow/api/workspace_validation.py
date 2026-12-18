@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
 import sqlite3
-from typing import Any, TypeVar
+from typing import Any
 
 from contracts.validation import ContractError, loads
 from contracts.workspace_validation_v1 import (
@@ -13,6 +12,7 @@ from contracts.workspace_validation_v1 import (
 )
 from devflow.api.desktop import DesktopProtocolError, DesktopSession
 
+from devflow.application.common.workers import run_joined_worker
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import ArtifactError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
@@ -23,7 +23,6 @@ from devflow.application.runs.execution import ExecutionOwner
 CAPABILITY = CONTRACT_VERSION
 PREFIX = "/workspace-validation/v1/"
 _REQUESTS = {"get": "GetRequest", "configure": "ConfigureRequest"}
-_T = TypeVar("_T")
 
 
 def is_workspace_validation_path(path: str) -> bool:
@@ -50,22 +49,6 @@ def workspace_validation_error(error: Exception) -> tuple[int, bytes]:
     elif isinstance(error, (ContractError, ValueError, TypeError)):
         code, status = "INVALID_REQUEST", 422
     return status, workspace_validation_to_json("Error", {"error_code": code})
-
-
-async def _worker(work: Callable[[], _T]) -> _T:
-    task = asyncio.create_task(asyncio.to_thread(work))
-    cancelled = False
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            cancelled = True
-        except Exception:
-            break
-    result = task.result()
-    if cancelled:
-        raise asyncio.CancelledError
-    return result
 
 
 class WorkspaceValidationApi:
@@ -104,7 +87,7 @@ class WorkspaceValidationApi:
     async def _dispatch(self, operation: str, request: dict[str, Any]) -> tuple[int, bytes]:
         try:
             with self.session.health.lifecycle.operation():
-                return await _worker(lambda: self._settings(operation, request))
+                return await run_joined_worker(lambda: self._settings(operation, request))
         except IdempotencyConflict:
             raise
         except (StorageError, sqlite3.DatabaseError, ArtifactError, OSError):
