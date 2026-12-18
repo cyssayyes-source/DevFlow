@@ -34,6 +34,7 @@ from devflow.application.tool_execution.hooks import encode_hook_view, run_after
 from devflow.application.tool_execution.failures import failure_result
 from devflow.application.tool_execution.planning import persist_tool_plan
 from devflow.application.tool_execution.invocation import build_reserved_invocation, reservation_document
+from devflow.application.tool_execution.retirement import validate_retirement_facts
 from devflow.application.tool_execution.admission import (
     validate_cancel_planned_call_basis,
     validate_tool_call_material,
@@ -47,7 +48,7 @@ from devflow.application.tool_execution.native_read import (
 from devflow.application.tool_execution.prepare import PreparedToolCall as PreparedToolCall, ToolPreflight
 from devflow.application.tool_execution.reserve import reserve
 from devflow.application.tool_execution.settle import (
-    TERMINAL as _TERMINAL, CallResult as CallResult, InputSupersededResult as InputSupersededResult,
+    CallResult as CallResult, InputSupersededResult as InputSupersededResult,
     NotStartedResult as NotStartedResult, ToolCallResult as ToolCallResult, replay,
     can_adopt_completed_result, result_projection_document, result_status,
 )
@@ -548,29 +549,24 @@ class ReadOnlyToolGateway:
                           identity: GraphIdentity, *, quiescent: bool = False) -> dict[str, Any]:
         self._scheduler.lease.require_held()
         with self._ownership_lock:
-            if ((quiescent and (self._closed or identity in self._stopped))
-                    or (not quiescent and (identity not in self._stopped or identity not in self._drained))
-                    or any(owner == identity and not task.done() for task, owner in self._task_owners.items())):
+            if any(owner == identity and not task.done() for task, owner in self._task_owners.items()):
                 raise AdmissionDenied("TOOL_RETIREMENT_UNVERIFIED")
             owned = frozenset(self._owned_calls.get(identity, ()))
-            if owned & self._cleanup_pending:
-                raise AdmissionDenied("TOOL_RETIREMENT_UNVERIFIED")
         run = graph_segments.execution_identity(tx, identity.run_id)
-        if run is None or tuple(run) != (identity.execution_epoch, self._scheduler.worker_id, identity.graph_thread_id,
-                                        identity.graph_version, identity.state_schema_version):
-            raise AdmissionDenied("EXECUTION_EPOCH_CONFLICT")
         rows = tool_ledger.retirement_calls(tx, identity.run_id)
-        for row in rows:
-            if (quiescent and row["id"] in owned and row["execution_epoch"] == identity.execution_epoch
-                    and row["worker_id"] == self._scheduler.worker_id and row["status"] == "planned"
-                    and row["reservation_id"] is None and row["result"] is None and row["finished_at"] is None):
-                continue
-            if (row["id"] not in owned or row["execution_epoch"] != identity.execution_epoch
-                    or row["worker_id"] != self._scheduler.worker_id or row["status"] not in _TERMINAL - {"unknown"}
-                    or row["result"] is None or row["finished_at"] is None):
-                raise AdmissionDenied("TOOL_RETIREMENT_UNVERIFIED")
-        return {"identity": asdict(identity), "worker_id": self._scheduler.worker_id,
-                "calls": [{**dict(row), "result": None if row["result"] is None else digest(loads(row["result"]))} for row in rows]}
+        with self._ownership_lock:
+            return validate_retirement_facts(
+                identity,
+                worker_id=self._scheduler.worker_id,
+                execution_identity=None if run is None else tuple(run),
+                rows=rows,
+                owned_calls=owned,
+                cleanup_pending=frozenset(self._cleanup_pending),
+                stopped=frozenset(self._stopped),
+                drained=frozenset(self._drained),
+                closed=self._closed,
+                quiescent=quiescent,
+            )
 
     async def cancel_planned(self, identity: GraphIdentity, call_id: str) -> ToolCallResult:
         """Dispose an owned, unreserved original call without entering its adapter."""
