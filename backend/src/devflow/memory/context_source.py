@@ -9,7 +9,8 @@ import re
 import sqlite3
 from typing import Literal
 
-from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
+from devflow.application.common.serialization import canonical_digest
+from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.application.memory.policy import require_workspace_scope, workspace_digest
 from devflow.infrastructure.sqlite.repositories.memory_candidates import terminal_source
 from devflow.infrastructure.sqlite.repositories.memory_context import (
@@ -70,7 +71,7 @@ class MemoryCandidateContext:
 
     def source_version(self) -> SourceVersion:
         """Return the source identity for the consumer's existing SourceGuard."""
-        digest = request_digest({
+        digest = canonical_digest({
             "workspace_sha256": self.workspace_sha256, "title": self.title, "content_sha256": self.content_sha256,
             "applies_when": self.applies_when, "source_sha256": self.source.sha256,
         })
@@ -233,6 +234,22 @@ class WorkspaceExperienceSource:
             raise MemoryConflict("Workspace exceeds experimental index capacity")
         return tuple(item for row in rows
                      if (item := _item(row, scope, row["workspace_sha256"], "fts_keyword")) is not None)
+
+    def validate_index_hits(
+        self, workspace_id: str, candidates: tuple[MemoryCandidateContext | None, ...], *,
+        clock: Callable[[], datetime],
+    ) -> tuple[MemoryCandidateContext | None, ...]:
+        """Recheck each ranked hit independently against a single business snapshot."""
+        verified: list[MemoryCandidateContext | None] = []
+        with self.database.snapshot() as reader:
+            for item in candidates:
+                if item is None:
+                    verified.append(None)
+                    continue
+                key = item.reference_version().source_id
+                current = self.current(reader, workspace_id, (key,), now=clock()).get(key)
+                verified.append(item if current == item else None)
+        return tuple(verified)
 
     def current(self, reader: _SqlReader, workspace_id: str, source_ids: tuple[str, ...], *,
                 now: datetime, verify_files: bool = True) -> dict[str, MemoryCandidateContext]:

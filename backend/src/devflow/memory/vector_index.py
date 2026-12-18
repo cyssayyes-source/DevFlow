@@ -17,7 +17,7 @@ import struct
 from time import monotonic
 from typing import TYPE_CHECKING
 
-from devflow.infrastructure.sqlite import request_digest
+from devflow.application.common.serialization import canonical_digest
 from devflow.application.memory.policy import require_workspace_scope
 from devflow.memory.context_source import MemoryCandidateContext, WorkspaceExperienceSource
 from devflow.memory.layers import LongTermMemoryReference
@@ -38,7 +38,7 @@ class LanceMemoryIndex:
         if not root.is_absolute() or ".." in root.parts or (os.name == "nt" and len(root.drive) != 2):
             raise ValueError("Memory index requires an absolute local root")
         self.max_cosine_distance = max_cosine_distance
-        self.directory = root / "memory-v1" / request_digest(workspace_id)
+        self.directory = root / "memory-v1" / canonical_digest(workspace_id)
         self.model = model
         self.workspace_id = workspace_id
         self.dimensions = int(model.manifest["dimensions"])
@@ -53,8 +53,9 @@ class LanceMemoryIndex:
         return str(self.directory)
 
     def generation(self, items: tuple[MemoryCandidateContext, ...]) -> str:
-        return request_digest([self.workspace_id, self.model.profile_sha256,
-                               [asdict(item.source_version()) for item in items]])
+        return canonical_digest([
+            self.workspace_id, self.model.profile_sha256, [asdict(item.source_version()) for item in items],
+        ])
 
     async def embed(self, texts: tuple[str, ...]) -> list[list[float]]:
         from devflow.tools.executor import ExecutionControl
@@ -133,17 +134,15 @@ class VectorRecallExperiment:
     def _validate(self, items: tuple[MemoryCandidateContext, ...],
                   hits: list[str | None]) -> list[LongTermMemoryReference | None]:
         expected = {item.memory_id: item for item in items}
-        result: list[LongTermMemoryReference | None] = []
-        with self.source.database.snapshot() as reader:
-            for hit in hits:
-                item = expected.get(hit) if hit else None
-                if item is None or len(json.dumps(asdict(item), ensure_ascii=False).encode()) > 4096:
-                    result.append(None)
-                    continue
-                key = item.reference_version().source_id
-                current = self.source.current(reader, self.scope.id, (key,), now=self.clock()).get(key)
-                result.append(replace(item.as_reference(), selection_reason="vector") if current == item else None)
-        return result
+        candidates: list[MemoryCandidateContext | None] = []
+        for hit in hits:
+            item = expected.get(hit) if hit else None
+            if item is not None and len(json.dumps(asdict(item), ensure_ascii=False).encode()) > 4096:
+                item = None
+            candidates.append(item)
+        verified = self.source.validate_index_hits(self.scope.id, tuple(candidates), clock=self.clock)
+        return [replace(item.as_reference(), selection_reason="vector") if item is not None else None
+                for item in verified]
 
     async def search(self, queries: tuple[str, ...], *,
                      lexical_first: bool = False) -> list[LongTermMemoryReference | None]:
