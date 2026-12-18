@@ -9,6 +9,10 @@ APPLICATION_ROOT = Path(__file__).resolve().parents[2] / "backend" / "src" / "de
 SOURCE_ROOT = APPLICATION_ROOT.parent
 
 
+def _unavailable_methods(owner: type, names: tuple[str, ...]) -> set[str]:
+    return {name for name in names if not callable(getattr(owner, name, None))}
+
+
 class ApplicationLayeringTests(unittest.TestCase):
     def test_runtime_uses_skill_catalog_port(self):
         for source in (SOURCE_ROOT / "runtime").glob("*.py"):
@@ -57,12 +61,30 @@ class ApplicationLayeringTests(unittest.TestCase):
                     violations.append(f"{source.name}:{node.lineno}: {ast.unparse(node)}")
         self.assertEqual(violations, [])
 
-        models = ast.parse((runtime / "models.py").read_text(encoding="utf-8"))
-        gateway = next(node for node in models.body if isinstance(node, ast.ClassDef) and node.name == "ModelGateway")
-        public_capabilities = {node.name for node in gateway.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
-        self.assertTrue({"source_check", "tool_check", "checkpoint_check", "require_open", "read_step", "basis",
-                         "check_tools", "current", "verify_result", "artifact", "charge", "validate_document",
-                         "attempt_limits", "prepared", "track"} <= public_capabilities)
+    def test_model_gateway_exposes_public_capabilities(self):
+        from devflow.application.models.budget import token_charge
+        from devflow.runtime.models import ModelGateway
+
+        for name in ("source_check", "tool_check", "checkpoint_check"):
+            with self.subTest(capability=name):
+                descriptor = getattr(ModelGateway, name, None)
+                self.assertIsInstance(descriptor, property)
+                self.assertTrue(callable(descriptor.fget))
+
+        methods = (
+            "require_open", "read_step", "basis", "check_tools", "current", "verify_result",
+            "artifact", "charge", "validate_document", "attempt_limits", "prepared", "track",
+        )
+        self.assertEqual(_unavailable_methods(ModelGateway, methods), set())
+        self.assertIsInstance(vars(ModelGateway)["charge"], staticmethod)
+        self.assertIs(ModelGateway.charge, token_charge)
+
+    def test_gateway_method_check_rejects_missing_and_non_callable_bindings(self):
+        class Gateway:
+            charge = staticmethod(abs)
+            track = None
+
+        self.assertEqual(_unavailable_methods(Gateway, ("charge", "track", "read_step")), {"track", "read_step"})
 
     def test_controlled_transport_has_canonical_entrypoints(self):
         from devflow.api.server import DesktopHttpServer as LegacyServer
