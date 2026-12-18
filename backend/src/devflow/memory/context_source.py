@@ -21,7 +21,7 @@ from devflow.application.memory.policy import (
 from devflow.infrastructure.sqlite.repositories.memory import (
     SqlReader as _SqlReader, recall_allowed as _recall_allowed, require_workspace as _require_workspace,
 )
-from devflow.memory.workspace_version import WorkspaceMemoryVersions
+from devflow.application.memory.ports import WorkspaceVersionReader
 from devflow.application.memory.models import WorkspaceBinding
 from devflow.infrastructure.sqlite.repositories.workspace_memory import binding as workspace_binding
 from devflow.context.ports import SourceVersion
@@ -203,7 +203,7 @@ class MemoryContextSource:
 class WorkspaceExperienceSource:
     """Read confirmed, file-bound experiences for the runtime's authorized Workspace."""
 
-    def __init__(self, database: SqliteDatabase, versions: WorkspaceMemoryVersions) -> None:
+    def __init__(self, database: SqliteDatabase, versions: WorkspaceVersionReader) -> None:
         self.database, self._versions = database, versions
 
     @staticmethod

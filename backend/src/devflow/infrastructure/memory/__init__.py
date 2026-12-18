@@ -1,0 +1,1 @@
+"""Memory-specific infrastructure adapters."""

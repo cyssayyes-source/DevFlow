@@ -309,6 +309,28 @@ class ApplicationLayeringTests(unittest.TestCase):
                     self.assertTrue(violations(ast.parse(statement), package))
             self.assertEqual(violations(ast.parse("from . import local"), package), [])
 
+    def test_layer_guard_covers_agent_tools_infrastructure_and_nested_memory_imports(self):
+        from devflow.check_architecture import violations
+
+        forbidden_imports = (
+            ("devflow.agent.nodes", "from devflow.infrastructure.sqlite import SqliteDatabase"),
+            ("devflow.agent.nodes", "from devflow.api.app import create_api_router"),
+            ("devflow.infrastructure.sqlite", "from devflow.runtime.scheduler import RunScheduler"),
+            ("devflow.infrastructure.sqlite", "from devflow.api.app import create_api_router"),
+            ("devflow.tools.native", "from devflow.runtime.tools import ToolGateway"),
+            ("devflow.tools.native", "from devflow.api.app import create_api_router"),
+            ("devflow.api.routes", "from devflow.memory.layers import WorkingMemoryProjection"),
+        )
+        for package, statement in forbidden_imports:
+            with self.subTest(package=package, statement=statement):
+                self.assertTrue(violations(ast.parse(statement), package))
+
+    def test_memory_workspace_version_compatibility_exports_infrastructure_adapter(self):
+        from devflow.infrastructure.memory.workspace_version import WorkspaceMemoryVersions
+        from devflow.memory.workspace_version import WorkspaceMemoryVersions as LegacyWorkspaceMemoryVersions
+
+        self.assertIs(LegacyWorkspaceMemoryVersions, WorkspaceMemoryVersions)
+
     def test_api_does_not_import_private_sqlite_serialization(self):
         violations = []
         for source in (SOURCE_ROOT / "api").rglob("*.py"):

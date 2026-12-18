@@ -42,7 +42,7 @@ from devflow.infrastructure.sqlite.repositories.memory import SqliteMemoryStore
 from devflow.infrastructure.sqlite.repositories.memory_candidates import SqliteMemoryCandidateStore
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.infrastructure.sqlite.repositories.memory import verify_search_index
-from devflow.memory.workspace_version import WorkspaceMemoryVersions
+from devflow.infrastructure.memory.workspace_version import WorkspaceMemoryVersions
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.health import HealthGate
 from devflow.application.runs.observation import RunQueries

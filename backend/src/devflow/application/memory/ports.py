@@ -1,10 +1,22 @@
 """Memory capabilities bound to one snapshot or one write transaction."""
 
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from typing import Literal, Protocol
 
 from devflow.application.common.ports import BusinessUnitOfWork
-from devflow.application.memory.models import MemoryCandidate, MemoryDetails, MemoryKind, MemoryRecord, MemoryScope, MemoryStatus, TerminalMemorySource, WorkspaceVersion
+from devflow.application.memory.models import (
+    MemoryCandidate, MemoryDetails, MemoryKind, MemoryRecord, MemoryScope, MemoryStatus, TerminalMemorySource,
+    WorkspaceBinding, WorkspaceVersion,
+)
+
+
+class WorkspaceVersionReader(Protocol):
+    """Re-observe file bindings without exposing their storage implementation."""
+
+    def capture(self, workspace_id: str, source_paths: Sequence[str]) -> WorkspaceVersion: ...
+
+    def observe(self, binding: WorkspaceBinding, source_paths: Sequence[str]) -> WorkspaceVersion: ...
 
 
 class MemoryReader(Protocol):

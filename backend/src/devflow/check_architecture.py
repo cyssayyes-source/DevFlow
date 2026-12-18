@@ -1,4 +1,4 @@
-"""Check dependency boundaries for the API and application packages."""
+"""Check import direction across the backend's primary architectural layers."""
 
 from __future__ import annotations
 
@@ -8,11 +8,22 @@ from pathlib import Path
 import sys
 
 
-_FORBIDDEN = {"devflow.infrastructure", "devflow.runtime"}
+_FORBIDDEN_BY_LAYER = {
+    "devflow.api": {"devflow.infrastructure", "devflow.runtime", "devflow.memory"},
+    "devflow.application": {"devflow.infrastructure", "devflow.runtime"},
+    "devflow.agent": {"devflow.api", "devflow.infrastructure", "devflow.runtime"},
+    "devflow.infrastructure": {"devflow.api", "devflow.runtime"},
+    "devflow.tools": {"devflow.api", "devflow.runtime"},
+}
 
 
 def violations(tree: ast.AST, package: str) -> list[tuple[int, str]]:
     """Check imports at every nesting level, including type-only references."""
+    forbidden = next(
+        (modules for layer, modules in _FORBIDDEN_BY_LAYER.items()
+         if package == layer or package.startswith(layer + ".")),
+        {"devflow.infrastructure", "devflow.runtime"},
+    )
     result: list[tuple[int, str]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -23,8 +34,7 @@ def violations(tree: ast.AST, package: str) -> list[tuple[int, str]]:
         else:
             continue
         for module in modules:
-            prefix = ".".join(module.split(".")[:2])
-            if prefix in _FORBIDDEN or (package.startswith("devflow.api") and module == "devflow.memory"):
+            if any(module == prefix or module.startswith(prefix + ".") for prefix in forbidden):
                 result.append((node.lineno, module))
     return result
 
@@ -32,7 +42,7 @@ def violations(tree: ast.AST, package: str) -> list[tuple[int, str]]:
 def main() -> int:
     root = Path(__file__).parent
     errors: list[str] = []
-    for layer in ("api", "application"):
+    for layer in ("api", "application", "agent", "infrastructure", "tools"):
         for source in sorted((root / layer).rglob("*.py")):
             package = ".".join(("devflow", *source.parent.relative_to(root).parts))
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
@@ -41,7 +51,7 @@ def main() -> int:
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
-    print("API and application dependency boundaries passed")
+    print("Backend dependency boundaries passed")
     return 0
 
 

@@ -16,7 +16,7 @@ from devflow.application.memory.models import MemoryAccess, MemoryCandidate, Mem
 from devflow.application.memory.policy import MemoryConflict, MemoryIntentRequired, MemoryNotFound, MemoryScopeError, SensitiveMemoryError
 from devflow.application.memory.service import MemoryService
 from devflow.application.memory.candidates import MemoryCandidateService, SAVING_ACTIONS
-from devflow.memory.workspace_version import WorkspaceMemoryVersions
+from devflow.application.memory.ports import WorkspaceVersionReader
 
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import IdempotencyConflict, StorageError
@@ -119,7 +119,7 @@ def _candidate(candidate: MemoryCandidate) -> dict[str, Any]:
 
 class MemoryApi:
     def __init__(self, session: DesktopSession, lifecycle: DesktopRuntime, *,
-                 versions: WorkspaceMemoryVersions | None = None,
+                 versions: WorkspaceVersionReader | None = None,
                  records: Callable[[MemoryAccess], MemoryService],
                  candidates: Callable[[MemoryAccess], MemoryCandidateService]) -> None:
         if session.runtime is not lifecycle or session.health is not lifecycle.health:
