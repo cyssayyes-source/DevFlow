@@ -4,7 +4,8 @@ import tempfile
 import unittest
 
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.workbench import _SESSION_QUERY, WorkbenchQueries
+from devflow.infrastructure.sqlite.repositories.workbench import SESSION_QUERY as _SESSION_QUERY
+from tests.support.workbench_queries import workbench_queries
 
 
 class WorkbenchMigrationTests(unittest.TestCase):
@@ -23,17 +24,17 @@ class WorkbenchMigrationTests(unittest.TestCase):
                 tx.execute("INSERT INTO workspaces VALUES ('workspace','Project','C:/project','1:2','2026-12-07T00:00:00Z')")
                 tx.execute("INSERT INTO sessions VALUES ('session','workspace','Repair',NULL,'2026-12-07T00:00:00Z')")
                 tx.commit()
-            before = WorkbenchQueries(old).sessions()
+            before = workbench_queries(old).sessions()
             current = SqliteDatabase(path)
             current.initialize()
-            self.assertEqual(WorkbenchQueries(current).sessions(), before)
+            self.assertEqual(workbench_queries(current).sessions(), before)
             with current.snapshot() as connection:
                 self.assertGreaterEqual(connection.execute("PRAGMA user_version").fetchone()[0], 31)
                 plan = connection.execute("EXPLAIN QUERY PLAN " + _SESSION_QUERY, (0, 100, 2)).fetchall()
                 self.assertTrue(any("SEARCH previous USING COVERING INDEX runs_by_session" in row[3] for row in plan), plan)
                 self.assertEqual(connection.execute("SELECT count(*) FROM runs").fetchone()[0], 0)
             current.initialize()
-            self.assertEqual(WorkbenchQueries(current).sessions(), before)
+            self.assertEqual(workbench_queries(current).sessions(), before)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ from devflow.api.desktop import DesktopSession
 from devflow.api.server import DesktopHttpServer
 from devflow.api.workbench import WorkbenchApi
 from devflow.conversations.service import ConversationService
-from devflow.runtime.workbench import WorkbenchQueries
+from tests.support.workbench_queries import workbench_queries
 from devflow.workspaces.service import WorkspaceService
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.database import SqliteUnitOfWork
@@ -30,7 +30,7 @@ class WorkbenchHttpTests(unittest.IsolatedAsyncioTestCase):
         return WorkbenchApi(
             workspaces=WorkspaceService(database, observe_root=observe, health=self.health),
             conversations=ConversationService(database, health=self.health),
-            queries=WorkbenchQueries(database, health=self.health),
+            queries=workbench_queries(database, health=self.health),
         )
 
     async def asyncSetUp(self):

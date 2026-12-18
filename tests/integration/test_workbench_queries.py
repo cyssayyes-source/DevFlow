@@ -18,7 +18,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import FileIdentity, WorkspaceError
 from devflow.application.common.errors import QueryError
-from devflow.runtime.workbench import WorkbenchQueries
+from tests.support.workbench_queries import reopened_workbench_queries, workbench_queries
 from devflow.workspaces.service import WorkspaceRoot, WorkspaceService
 from tests.runtime.support import NOW, RuntimeFixture
 
@@ -31,7 +31,7 @@ class WorkbenchQueryTests(unittest.TestCase):
         self.db.initialize()
         self.health = HealthGate()
         self.health.finish_reconcile(0)
-        self.queries = WorkbenchQueries(self.db, health=self.health)
+        self.queries = workbench_queries(self.db, health=self.health)
         self.conversations = ConversationService(self.db, health=self.health)
 
     def workspace(self, index):
@@ -58,7 +58,7 @@ class WorkbenchQueryTests(unittest.TestCase):
                     cursor = page["next_cursor"]
                 self.assertEqual(values, expected)
                 self.assertEqual(query()["items"], expected + [later])
-        reopened = WorkbenchQueries(SqliteDatabase(self.db.path))
+        reopened = reopened_workbench_queries(str(self.db.path))
         self.assertEqual(reopened.workspaces(), self.queries.workspaces())
         self.assertEqual(reopened.sessions(), self.queries.sessions())
 
@@ -70,7 +70,7 @@ class WorkbenchQueryTests(unittest.TestCase):
         cursor = self.queries.workspaces(limit=1)["next_cursor"]
         for query, candidate in (
             (self.queries.sessions, cursor),
-            (WorkbenchQueries(self.db).workspaces, cursor),
+            (workbench_queries(self.db).workspaces, cursor),
             (self.queries.workspaces, cursor[:-1] + ("A" if cursor[-1] != "A" else "B")),
             (self.queries.workspaces, cursor + "="),
             (self.queries.workspaces, ""),
@@ -180,7 +180,7 @@ class WorkbenchQueryTests(unittest.TestCase):
 class WorkbenchRunQueryTests(RuntimeFixture, unittest.TestCase):
     def setUp(self):
         self.setup_runtime()
-        self.queries = WorkbenchQueries(self.db, health=self.health)
+        self.queries = workbench_queries(self.db, health=self.health)
 
     def test_session_projects_latest_run_including_terminal_and_exact_configuration(self):
         first = self.new_run()
@@ -210,7 +210,7 @@ class WorkbenchRunQueryTests(RuntimeFixture, unittest.TestCase):
                                         graph_version="runtime-fixture-v1", state_schema_version=1, capabilities=frozenset())
         latest = self.service.create("first", request, idempotency_key="second-run", prepared=prepared)
         self.assertEqual(self.queries.sessions()["items"][0]["current_run"], latest)
-        reopened = WorkbenchQueries(SqliteDatabase(self.db.path))
+        reopened = reopened_workbench_queries(str(self.db.path))
         self.assertEqual(reopened.sessions(), self.queries.sessions())
 
     def test_session_projection_uses_one_read_snapshot_without_per_session_run_queries(self):
