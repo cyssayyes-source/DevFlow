@@ -23,7 +23,7 @@ from devflow.runtime.ports.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, LOGICAL_RUN_PROTOCOL,
     ModelLoopLimit, PreparedLogicalModel,
 )
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
+from devflow.application.models.retry_resolution import ModelRetryResolution
 from tests.agent.test_run_graph import AgentRuntimeFixture
 from tests.agent.test_tool_interrupt_boundary import SeparateApprovalRuntime
 

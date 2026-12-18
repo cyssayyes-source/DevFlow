@@ -21,7 +21,7 @@ from devflow.runtime.ports.compaction_fallback import (
 )
 from devflow.runtime.ports.graph import GraphIdentity
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
+from devflow.application.models.retry_resolution import ModelRetryResolution
 from tests.agent import test_compaction_adopted_run as adopted_support
 from tests.agent import test_compaction_run as compaction_support
 from tests.agent.test_run_graph import AgentRuntimeFixture

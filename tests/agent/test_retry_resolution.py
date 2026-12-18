@@ -17,7 +17,7 @@ from devflow.agent.run_graph import compile_retry_resolution_run_graph, compile_
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.ports.agent import ModelGraphError, ModelOutcome, PreparedModelStep
 from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
-from devflow.runtime.ports.model_retry_resolution import (
+from devflow.application.models.retry_resolution import (
     ModelRetryResolution, RETRY_RESOLUTION_GRAPH_VERSION, RETRY_RESOLUTION_STATE_VERSION,
 )
 from tests.agent.test_run_graph import AgentRuntimeFixture
@@ -275,7 +275,7 @@ class RetryResolutionValueTests(unittest.TestCase):
                        {"original_outcome": ModelOutcome("step", "stale", "attempt", error_code="stale")}):
             with self.subTest(fields=fields), self.assertRaises(ModelGraphError):
                 replace(value, **fields)
-        result = subprocess.run([sys.executable, "-c", "import sys; import devflow.runtime.ports.model_retry_resolution; "
+        result = subprocess.run([sys.executable, "-c", "import sys; import devflow.application.models.retry_resolution; "
             "assert not any(x.split('.')[0] in {'langgraph','langchain_core','openai'} for x in sys.modules)"],
             capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stderr)

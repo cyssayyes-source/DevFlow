@@ -14,7 +14,7 @@ from devflow.runtime.ports.agent import ModelOutcome
 from devflow.runtime.ports.compaction_fallback import CompactionFallback
 from devflow.agent.state.compaction_fault import FAULT_GRAPH_VERSION, FAULT_PROTOCOL, FAULT_STATE_VERSION
 from devflow.runtime.ports.logical_model import ModelLoopLimit
-from devflow.runtime.ports.model_retry_resolution import ModelRetryResolution
+from devflow.application.models.retry_resolution import ModelRetryResolution
 from tests.agent.test_compaction_fallback_documents import fallback_fixture
 from tests.agent.test_compaction_link_documents import canonical
 
