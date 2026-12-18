@@ -8,7 +8,7 @@ from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.model_telemetry import publish_model_evidence
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.storage import IdempotencyConflict
-from devflow.runtime.ports.telemetry import NoopTelemetry
+from devflow.integrations.telemetry.ports import NoopTelemetry
 from devflow.runtime.telemetry import event_document, observation_id
 from tests.runtime import test_models as fixtures
 from tests.runtime.support import RuntimeFixture

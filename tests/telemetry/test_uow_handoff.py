@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 from devflow.infrastructure.write_barrier import storage_write_barrier
-from devflow.runtime.ports.telemetry import TelemetryEvent
+from devflow.integrations.telemetry.ports import TelemetryEvent
 
 
 class UowHandoffTests(unittest.TestCase):

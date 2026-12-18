@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.integrations.telemetry.sdk import LangfuseSdkExporter, TelemetryExportError
-from devflow.runtime.ports.telemetry import TelemetryEvent, TelemetryUsage
+from devflow.integrations.telemetry.ports import TelemetryEvent, TelemetryUsage
 from devflow.runtime.telemetry import observation_id, trace_id
 
 

@@ -12,7 +12,6 @@ class TelemetryArchitectureTests(unittest.TestCase):
         for directory in paths:
             for path in directory.rglob("*.py"):
                 if path in {
-                    root / "runtime/ports/telemetry.py",
                     root / "runtime/ports/telemetry_product.py",
                 }:
                     continue
@@ -37,7 +36,7 @@ class TelemetryArchitectureTests(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom):
                 module = node.module or ""
                 self.assertTrue(
-                    module in {"devflow.runtime.ports.telemetry", "devflow.integrations.telemetry.ports"}
+                    module == "devflow.integrations.telemetry.ports"
                     or module.split(".")[0] in allowed,
                     module,
                 )

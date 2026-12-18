@@ -15,7 +15,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.integrations.telemetry.worker import ProcessTelemetry, TelemetryConfig, _Ring, build_telemetry
-from devflow.runtime.ports.telemetry import TelemetryEvent, TelemetryUsage
+from devflow.integrations.telemetry.ports import TelemetryEvent, TelemetryUsage
 from devflow.runtime.telemetry import MAX_EVENT_BYTES
 
 

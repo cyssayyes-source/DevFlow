@@ -4,7 +4,7 @@ from dataclasses import replace
 import json
 import unittest
 
-from devflow.runtime.ports.telemetry import NoopTelemetry, TelemetryEvent
+from devflow.integrations.telemetry.ports import NoopTelemetry, TelemetryEvent
 from devflow.runtime.telemetry import (
     MAX_EVENT_BYTES, decode_event, encode_event, event_document, event_id,
     observation_id, project_committed, trace_id, validate_event,
