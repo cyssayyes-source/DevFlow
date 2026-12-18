@@ -23,7 +23,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
-from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.runtime.ports.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.runtime.stopped_compaction import StoppedCompactionPreparation
 from tests.runtime import test_stopped_compaction as support

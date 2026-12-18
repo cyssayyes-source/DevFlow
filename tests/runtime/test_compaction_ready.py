@@ -14,7 +14,7 @@ from devflow.runtime.models import ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
-from devflow.runtime.ports.compaction_request import CompactionRequest
+from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.storage import StorageError
 from tests.runtime import test_compaction_execution as execution_support
