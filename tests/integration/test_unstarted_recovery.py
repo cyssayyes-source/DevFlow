@@ -25,7 +25,7 @@ from devflow.runtime.inputs import InputService
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.tool_execution.backend_process import BackendProcessIdentity, BackendProcessObservation
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.runs.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import RunScheduler

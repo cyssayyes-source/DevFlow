@@ -17,7 +17,7 @@ from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.tool_execution.ports import ExecutionError
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture

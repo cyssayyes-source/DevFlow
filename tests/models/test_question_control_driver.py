@@ -8,7 +8,7 @@ import asyncio
 import os
 import unittest
 
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.models import test_retained_run_driver as retained
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

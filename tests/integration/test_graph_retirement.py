@@ -9,7 +9,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.agent.test_human import compile_root
 from tests.integration.test_graph_dispatch import State
 from tests.runtime.support import RuntimeFixture

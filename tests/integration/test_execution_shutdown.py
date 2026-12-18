@@ -19,7 +19,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.execution_shutdown import ExecutionShutdown
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.capture import RuntimeCapture
 from devflow.tools.readonly import ReadOnlyTools

@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.runtime import test_state12_run_driver as support
 
 

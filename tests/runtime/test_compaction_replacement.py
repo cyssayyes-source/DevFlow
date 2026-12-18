@@ -12,7 +12,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime import compaction_replacement as replacement
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_compaction_ready as ready_support
 from tests.runtime import test_stopped_compaction as source_support

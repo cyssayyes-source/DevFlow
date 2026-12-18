@@ -29,7 +29,7 @@ from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.context.ports import SourceGuard
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.models.ports import ModelBinding
 from tests.agent.test_workflows import compile_workflow_root

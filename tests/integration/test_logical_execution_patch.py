@@ -17,7 +17,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_patch_catalog import NativePatchCatalog
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.tools import NativeReadBinding

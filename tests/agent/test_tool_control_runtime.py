@@ -34,7 +34,7 @@ from devflow.runtime.native_patch_catalog import NativePatchCatalog
 from devflow.runtime.patches import PatchJournal
 from devflow.runtime.pause import RunPauseService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.runs.graph import DrainEvidence
 from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
 from devflow.runtime.role_candidates import RoleCandidateService

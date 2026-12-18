@@ -13,7 +13,7 @@ from devflow.runtime.activity import RunActivityService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.pause import RunPauseService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.models.test_facade_controls import BeforeTerminalStream, FacadeControlContract
 from tests.models.test_owned_graph_stop import CountedTransport
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture

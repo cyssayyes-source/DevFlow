@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactError
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.runtime.validation_applicability import ValidationApplicabilityService
 from devflow.runtime.validation_requirements import ValidationRequirementsService
 from tests.integration.test_process_validation import ValidationProcessFixture

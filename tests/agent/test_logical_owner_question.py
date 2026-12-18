@@ -16,7 +16,7 @@ from contracts.validation import loads
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.runs.graph import AppliedInputs, GraphPosition, ResumeIntent
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION

@@ -16,7 +16,7 @@ from devflow.infrastructure.models.retry_advice import decode_retry_advice, enco
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.models.retry import RetryAfter
 from devflow.runtime.scheduler import _stamp
 from tests.runtime import test_models as model_fixtures

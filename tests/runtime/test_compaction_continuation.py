@@ -15,7 +15,7 @@ from devflow.runtime.compaction_fallback import CompactionFallbackService
 from devflow.runtime.compaction_successor import CompactionSuccessorService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_compaction_replacement as support
 from tests.runtime import test_compaction_successor as successor_support

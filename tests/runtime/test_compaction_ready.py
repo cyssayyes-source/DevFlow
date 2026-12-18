@@ -15,7 +15,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_compaction_execution as execution_support
 from tests.runtime import test_logical_preparation as logical_support

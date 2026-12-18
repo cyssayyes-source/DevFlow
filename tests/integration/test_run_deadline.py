@@ -18,7 +18,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.pause import RunPauseService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from devflow.runtime.scheduler import _stamp
 from tests.integration.test_graph_retirement import checkpoint_counts

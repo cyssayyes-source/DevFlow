@@ -13,7 +13,7 @@ from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.pause import RunPauseService
 from devflow.runtime.models import ModelGateway
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.models.test_facade_controls import FacadeControlContract
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 from tests.integration.test_process_gateway import ProcessFixture

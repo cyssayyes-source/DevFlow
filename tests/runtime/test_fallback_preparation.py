@@ -16,7 +16,7 @@ from devflow.runtime.compaction_fallback_records import load_original_fallback
 from devflow.runtime.compaction_fallback_steps import ActiveFallbackPreparation
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import CompactionFallback
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.common.errors import StorageError
 from tests.runtime.test_compaction_continuation import _Fixture as ContinuationFixture

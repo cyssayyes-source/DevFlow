@@ -16,7 +16,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.inputs import InputService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.runs.graph import AppliedInputs, WaitBinding
 from tests.agent.test_human import compile_root
 import tests.agent.test_human_recovery_window as recovery_fixture

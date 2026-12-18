@@ -8,7 +8,7 @@ from unittest.mock import patch
 from devflow.runtime.cancellation import RunCancellationService
 from devflow.runtime.finalization import RunFinalizer
 from devflow.application.runs.graph import WaitBinding
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.supervision import RunSupervisor
 from tests.integration.test_run_supervision import SupervisorFixture

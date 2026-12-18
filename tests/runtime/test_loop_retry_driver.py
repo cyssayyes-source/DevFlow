@@ -10,7 +10,7 @@ import httpx
 from contracts.validation import loads
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.runtime import test_loop_run_driver as support
 
 

@@ -5,7 +5,7 @@ import unittest
 from devflow.api.desktop import DrainFacts
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.runtime.queries import RunQueries
 from tests.runtime.support import RuntimeFixture
 

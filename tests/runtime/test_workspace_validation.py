@@ -15,7 +15,7 @@ from unittest.mock import Mock, patch
 from devflow.runtime.finalization import RunFinalizer
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.runs.graph import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection

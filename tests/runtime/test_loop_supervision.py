@@ -11,7 +11,7 @@ from devflow.runtime.activity import RunActivityService
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.pause import RunPauseService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from devflow.runtime.supervision import RunSupervisor
 from tests.runtime import test_attempt_agent_runtime as support

@@ -29,7 +29,7 @@ from devflow.runtime.inputs import InputService
 from devflow.runtime.patches import NativePatchBinding, PatchJournal
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.credentials import ProviderBinding
 from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.runs import RunService

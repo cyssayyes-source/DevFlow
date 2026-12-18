@@ -16,7 +16,7 @@ from devflow.runtime.active_time import RunActiveTime
 from devflow.runtime.activity import RunActivityService
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.runtime.run_driver import RunDriver
 from tests.integration import test_profiled_agent as profiled
 from tests.models import test_owned_graph_stop as stream_fixture

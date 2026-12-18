@@ -9,7 +9,7 @@ from devflow.agent.graph_documents import encode_graph_document
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.human import HumanWaitService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.runs.graph import DrainEvidence, GraphPosition, TaskPosition, WaitEvidence, WaitPosition
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.scheduler import _stamp

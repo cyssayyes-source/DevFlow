@@ -21,7 +21,7 @@ from devflow.runtime.compaction_fallback_records import (
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_compaction_failure as failure_support
 from tests.runtime import test_compaction_ready as ready_support

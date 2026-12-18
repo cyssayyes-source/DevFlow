@@ -9,7 +9,7 @@ import os
 import unittest
 
 from contracts.validation import loads
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.integration import test_run_driver as driver_fixture
 from tests.models.test_owned_graph_stop import CountedTransport
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture

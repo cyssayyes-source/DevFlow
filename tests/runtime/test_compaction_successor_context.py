@@ -9,7 +9,7 @@ from devflow.runtime.compaction_successor_context import SuccessorContextVerifie
 from devflow.runtime.compaction_successor_records import require_successor_record
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_compaction_replacement as support
 from tests.runtime import test_compaction_successor as successor_support

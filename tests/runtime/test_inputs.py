@@ -13,7 +13,7 @@ from contracts.validation import ContractError
 from devflow.conversations.messages import MessageSourceUnavailable
 from devflow.runtime.inputs import InputService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.runs.graph import DrainEvidence, GraphPosition, TaskPosition, WaitEvidence, WaitPosition
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.runtime.scheduler import _stamp

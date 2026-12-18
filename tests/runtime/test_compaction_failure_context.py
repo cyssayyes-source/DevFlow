@@ -13,7 +13,7 @@ from devflow.runtime.compaction_failure_fallback import FailedCompactionFallback
 from devflow.runtime.compaction_fallback_context import FallbackContextVerifier
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactIntegrityError
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError
 from tests.runtime.test_compaction_failure_fallback import _FailureFixture
 

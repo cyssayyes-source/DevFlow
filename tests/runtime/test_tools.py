@@ -9,7 +9,7 @@ from unittest.mock import patch
 from contracts.validation import ContractError, loads
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.hooks import ProjectionIntegrityHook

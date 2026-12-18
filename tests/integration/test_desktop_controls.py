@@ -12,7 +12,7 @@ from devflow.api.controls import DesktopControlsApi
 from devflow.api.server import DesktopHttpServer
 from devflow.runtime.desktop_controls import DesktopControls
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import IdempotencyConflict, StorageError
 from tests.api.test_desktop import HEADER, startup
 from tests.integration.test_generation import GenerationFixture

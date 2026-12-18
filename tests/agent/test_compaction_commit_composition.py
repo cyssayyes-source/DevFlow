@@ -12,7 +12,7 @@ from langgraph.errors import NodeCancelledError
 from devflow.agent.graph_adapter import GraphConflict
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.runs.graph import GraphPosition
 from devflow.agent.state.logical_model import PreparedLogicalModel
 from tests.runtime import test_compaction_model as support

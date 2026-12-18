@@ -13,7 +13,7 @@ from devflow.runtime.backup import BackupExporter
 from devflow.runtime.capture import RuntimeCapture
 from devflow.runtime.pause import RunPauseService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.integration.test_run_supervision import SupervisorFixture
 
 

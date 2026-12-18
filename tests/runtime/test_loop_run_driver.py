@@ -13,7 +13,7 @@ from devflow.runtime.activity import RunActivityService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelOutcome
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.runtime.run_driver import RunDriver
 from devflow.runtime.runs import RunService
 from tests.runtime import test_attempt_agent_runtime as support

@@ -16,7 +16,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.pause import RunPauseService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 from tests.integration.test_readonly_gateway import GatewayFixture
 from devflow.tools.executor import ToolExecutor

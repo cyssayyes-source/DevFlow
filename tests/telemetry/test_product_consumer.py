@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.models import ModelGateway
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.integrations.telemetry.ports import TelemetryStats
 from devflow.runtime.telemetry import event_document
 from devflow.runtime.telemetry_consumer import CommittedTelemetryConsumer

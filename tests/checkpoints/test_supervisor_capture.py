@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from contracts.validation import loads
 from devflow.runtime.pause import RunPauseService
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from tests.integration.test_run_supervision import SupervisorFixture
 
 

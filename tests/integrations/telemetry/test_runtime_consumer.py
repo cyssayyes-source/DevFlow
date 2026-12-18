@@ -18,7 +18,7 @@ import httpx
 from contracts.validation import loads
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.human import HumanWaitService
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.runtime.telemetry import (
     encode_event,
     event_id,

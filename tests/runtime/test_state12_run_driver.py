@@ -15,7 +15,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.compaction_fallback import (
     FALLBACK_GRAPH_VERSION, FALLBACK_STATE_VERSION, CompactionFallback,
 )
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_compaction_loop_failure as limit_support
 from tests.runtime import test_compaction_run_driver as pump_support

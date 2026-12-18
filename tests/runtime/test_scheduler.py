@@ -5,7 +5,7 @@ import threading
 import unittest
 
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.control import PauseCommand
+from devflow.application.runs.control import PauseCommand
 from devflow.application.runs.graph import DrainEvidence, GraphPosition, TaskPosition
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.scheduler import RunScheduler
