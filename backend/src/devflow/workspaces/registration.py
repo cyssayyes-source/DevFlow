@@ -6,7 +6,7 @@ import re
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.workspaces.policy import validate_relative_path
 from devflow.workspaces.models import WorkspaceError
-from devflow.workspaces.service import WorkspaceRoot
+from devflow.workspaces.models import WorkspaceRoot
 
 
 def _local_path(value: str) -> Path:

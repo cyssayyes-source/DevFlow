@@ -27,7 +27,8 @@ from devflow.application.conversations.service import ConversationService
 from devflow.infrastructure.sqlite.repositories.conversations import SqliteConversationStore
 from devflow.application.workbench.service import WorkbenchQueries
 from devflow.infrastructure.sqlite.repositories.workbench import SqliteWorkbenchStore
-from devflow.workspaces.service import WorkspaceService
+from devflow.application.workspaces.registration import WorkspaceRegistrationService
+from devflow.infrastructure.sqlite.repositories.workspace_registration import SqliteWorkspaceRegistrationStore
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegistry
 from devflow.infrastructure.checkpoints.layout import ReadOnlyPreflight
@@ -443,7 +444,9 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         if stop_requested.is_set():
             return
         workbench = WorkbenchApi(
-            workspaces=WorkspaceService(database, observe_root=workspace_observer, health=health),
+            workspaces=WorkspaceRegistrationService(
+                SqliteWorkspaceRegistrationStore(database), observe_root=workspace_observer, health=health,
+            ),
             conversations=ConversationService(SqliteConversationStore(database), health=health),
             queries=WorkbenchQueries(SqliteWorkbenchStore(database), health=health),
         )

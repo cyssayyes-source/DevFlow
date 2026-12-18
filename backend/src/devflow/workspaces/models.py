@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
+from pathlib import PureWindowsPath
 from typing import Any, Literal, Protocol
 
 
@@ -18,6 +19,29 @@ class WorkspaceError(RuntimeError):
 class FileIdentity:
     volume: int
     file_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceRoot:
+    """Verified canonical workspace directory identity supplied by infrastructure."""
+
+    canonical_root: str
+    identity: FileIdentity
+
+    def __post_init__(self) -> None:
+        path = PureWindowsPath(self.canonical_root)
+        if (
+            not path.is_absolute() or path.anchor.startswith("\\\\") or path == PureWindowsPath(path.anchor)
+            or ".." in path.parts or not 1 <= len(self.canonical_root) <= 4096
+            or not isinstance(self.identity, FileIdentity)
+            or type(self.identity.volume) is not int or self.identity.volume < 0
+            or type(self.identity.file_id) is not int or self.identity.file_id < 0
+        ):
+            raise WorkspaceError("WORKSPACE_IDENTITY_UNAVAILABLE", "A verified local workspace root is required.")
+
+    @property
+    def identity_key(self) -> str:
+        return f"{self.identity.volume}:{self.identity.file_id}"
 
 
 @dataclass(frozen=True)

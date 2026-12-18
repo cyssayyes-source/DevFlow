@@ -19,7 +19,7 @@ from devflow.application.common.errors import StorageError
 from devflow.workspaces.models import WorkspaceError
 from devflow.application.common.errors import QueryError
 from devflow.application.workbench.queries import WorkbenchReadQueries
-from devflow.workspaces.service import WorkspaceService
+from devflow.application.workspaces.registration import WorkspaceRegistrationService
 
 
 _WORKSPACES = "/api/v2/workspaces"
@@ -102,7 +102,7 @@ def workbench_error_code(error: Exception) -> str:
 
 
 class WorkbenchApi:
-    def __init__(self, *, workspaces: WorkspaceService, conversations: ConversationService,
+    def __init__(self, *, workspaces: WorkspaceRegistrationService, conversations: ConversationService,
                  queries: WorkbenchReadQueries) -> None:
         self._workspaces = workspaces
         self._conversations = conversations
