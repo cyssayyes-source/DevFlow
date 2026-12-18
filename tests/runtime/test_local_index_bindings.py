@@ -17,7 +17,7 @@ from devflow.runtime.local_index_bindings import (
 )
 from devflow.runtime.local_index_catalog import LocalIndexCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied
+from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.index_queries import IndexWorkspace
 from devflow.tools.local_embeddings import SemanticSearchSettings

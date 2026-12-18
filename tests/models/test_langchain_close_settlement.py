@@ -4,7 +4,7 @@ import asyncio
 import unittest
 
 from contracts.validation import loads
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from tests.models.test_langchain_failure_composition import _FailureFixture
 from tests.models.test_owned_graph_stop import CountedTransport
 

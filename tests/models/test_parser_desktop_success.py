@@ -24,7 +24,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.desktop_execution import compose_desktop_execution
 from devflow.runtime.local_index_service import LocalIndexService
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.tools.local_embeddings import LocalEmbeddings
 from devflow.tools.symbol_index import TreeSitterSymbols
 from tests.api.test_desktop import HEADER, startup

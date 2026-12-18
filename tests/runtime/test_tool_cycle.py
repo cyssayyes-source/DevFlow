@@ -17,7 +17,7 @@ from devflow.runtime.human import HumanWaitService
 from devflow.runtime.inputs import InputService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ToolCallState
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.ports.model import ModelBinding

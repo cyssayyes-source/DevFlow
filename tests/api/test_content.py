@@ -8,7 +8,7 @@ from devflow.api.desktop import DesktopProtocolError
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
+from devflow.application.common.artifacts import ArtifactAccessDenied, ArtifactIntegrityError, ArtifactLimitExceeded
 
 
 NOW = "2026-12-06T00:00:00Z"

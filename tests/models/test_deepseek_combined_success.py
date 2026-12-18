@@ -14,7 +14,7 @@ import httpx
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from contracts.validation import loads
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import SecretValue
 from devflow.tools.validation import canonical_bytes
 from tests.models import test_deepseek_combined_owner as support

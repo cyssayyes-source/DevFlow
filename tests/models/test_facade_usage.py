@@ -7,7 +7,7 @@ import unittest
 import httpx
 
 from contracts.validation import loads
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.tools.validation import canonical_bytes
 from tests.models.streaming_fixtures import WireStream, event

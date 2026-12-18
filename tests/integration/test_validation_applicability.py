@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from contracts.validation import loads
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.artifacts import ArtifactError
+from devflow.application.common.artifacts import ArtifactError
 from devflow.runtime.validation_applicability import ValidationApplicabilityService
 from devflow.tools.input_manifest import ManifestCollector
 from tests.integration.test_process_validation import ValidationProcessFixture

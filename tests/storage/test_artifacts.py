@@ -13,7 +13,7 @@ from unittest.mock import patch
 from contracts.validation import validate
 from contracts.runtime_v2 import validate_artifact_projection
 from devflow.infrastructure.artifacts import LocalArtifactStore
-from devflow.runtime.ports.artifacts import (
+from devflow.application.common.artifacts import (
     ArtifactAccessDenied, ArtifactError, ArtifactIntegrityError,
     ArtifactLimitExceeded, ArtifactRecord,
 )

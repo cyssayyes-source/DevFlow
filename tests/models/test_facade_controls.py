@@ -7,7 +7,7 @@ import httpx
 
 from contracts.validation import loads
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.control import PauseCommand
 from tests.models.streaming_fixtures import WireStream
 from tests.models.test_owned_graph_stop import CountedTransport

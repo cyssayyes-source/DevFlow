@@ -10,7 +10,7 @@ from devflow.agent.graph_adapter import GraphConflict
 from devflow.agent.logical_model import preparation
 from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.agent import ModelOutcome, PreparedModelStep
 from devflow.agent.state.compaction_fallback import CompactionFallback
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel

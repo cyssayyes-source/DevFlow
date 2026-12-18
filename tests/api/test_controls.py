@@ -16,7 +16,7 @@ from devflow.api.desktop import DesktopProtocolError, DesktopSession
 from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.health import HealthGate
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError
+from devflow.application.common.artifacts import ArtifactError
 from devflow.runtime.ports.storage import IdempotencyConflict, StorageError
 from tests.api.test_desktop import HEADER, VERSIONS, startup
 

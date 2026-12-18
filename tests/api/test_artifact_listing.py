@@ -13,7 +13,7 @@ from devflow.api.observation import ObservationApi
 from devflow.api.server import DesktopHttpServer
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.inputs import InputService
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied
+from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.runtime.queries import RunQueries
 from tests.api.test_desktop import Runtime, VERSIONS, startup
 from tests.api import test_observation as observation_fixture

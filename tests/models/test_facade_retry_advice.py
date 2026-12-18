@@ -11,7 +11,7 @@ from contracts.validation import loads
 from devflow.agent.graph_adapter import GraphConflict
 from devflow.infrastructure.models.retry_advice import decode_retry_advice
 from devflow.infrastructure.models.sdk_transport import OpenAISDKTransport
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from tests.models.test_facade_retry import FacadeRetryContract
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

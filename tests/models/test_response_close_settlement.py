@@ -6,7 +6,7 @@ import unittest
 import httpx
 
 from contracts.validation import loads
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from tests.integration.test_langchain_dispatch import _LangChainFixture
 from tests.models.test_langchain_failure_composition import _FailureFixture
 from tests.models.test_response_close_evidence import ClosingBody

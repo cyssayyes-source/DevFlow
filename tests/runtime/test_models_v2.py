@@ -162,7 +162,7 @@ class GenericGatewayTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
 
     @staticmethod
     def artifact_ref(value):
-        from devflow.runtime.ports.artifacts import ArtifactRef
+        from devflow.application.common.artifacts import ArtifactRef
         return ArtifactRef(**value)
 
     async def test_old_gateway_cannot_reuse_decision_or_correct_generic_usage(self):

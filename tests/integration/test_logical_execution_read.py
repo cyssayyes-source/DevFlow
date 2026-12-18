@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from contracts.model_attempt_v1 import validate_attempt_request, validate_attempt_result
 from contracts.validation import loads
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from tests.integration import test_logical_execution_owner as logical
 from tests.models import test_execution_owner_read as native
 from tests.runtime.support import RuntimeFixture

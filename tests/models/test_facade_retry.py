@@ -9,7 +9,7 @@ import httpx
 from contracts.validation import loads
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from tests.models.test_owned_graph_stop import CountedTransport
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 

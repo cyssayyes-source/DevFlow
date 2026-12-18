@@ -21,7 +21,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.inputs import InputService
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelOutcome, ModelRoleRequest, ToolGroup
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError
+from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.role_candidates import RoleCandidateContext, RoleCandidateService

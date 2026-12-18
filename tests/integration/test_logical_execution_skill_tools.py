@@ -12,7 +12,7 @@ from devflow.conversations.service import ConversationService
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.infrastructure.skills import SkillSourceStore
 from devflow.runtime.native_agent_catalog import NativeAgentCatalog
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.skills.loader import LocalSkillLoader

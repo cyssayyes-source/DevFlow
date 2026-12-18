@@ -27,7 +27,7 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, GenericModel
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.agent.role_output import role_output_schema
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError
+from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.context import CapacityPolicy
 from devflow.runtime.ports.model import ModelBinding
 from devflow.application.common.credentials import ProviderBinding

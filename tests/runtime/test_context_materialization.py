@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError
+from devflow.application.common.artifacts import ArtifactIntegrityError
 from tests.runtime import test_sources_v2 as source_support
 from tests.runtime import test_replay_sources as replay_support
 

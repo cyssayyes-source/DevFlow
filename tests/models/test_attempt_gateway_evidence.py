@@ -23,7 +23,7 @@ from devflow.agent.role_output_v2 import prepare_generic_role_output
 from devflow.runtime.model_dispatch import GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.tools.validation import canonical_bytes
 from tests.models.streaming_fixtures import WireStream, chunks
 from tests.runtime import test_attempt_gateway as support

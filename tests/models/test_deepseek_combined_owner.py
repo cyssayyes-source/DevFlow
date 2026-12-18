@@ -16,7 +16,7 @@ from contracts.validation import loads
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.desktop_profile_preset import build_desktop_agent_profile
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding, SecretValue
 from devflow.runtime.run_profiles import TrustedRunProfiles
 from tests.integration import test_desktop_agent_composition as combined

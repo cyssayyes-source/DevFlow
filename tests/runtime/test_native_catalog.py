@@ -13,7 +13,7 @@ from devflow.infrastructure.artifacts.catalog import SqliteCatalogArtifactRegist
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.native_catalog import NativeReadCatalog
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError
+from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.storage import StorageError
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes, digest

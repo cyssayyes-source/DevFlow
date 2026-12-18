@@ -19,7 +19,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.health import HealthGate
 from devflow.runtime.native_catalog import NativeReadCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler

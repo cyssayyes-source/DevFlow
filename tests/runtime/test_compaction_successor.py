@@ -12,7 +12,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.runtime.compaction_successor import CompactionSuccessorService
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError
+from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.runtime.ports.control import PauseCommand
 from devflow.runtime.ports.storage import StorageError

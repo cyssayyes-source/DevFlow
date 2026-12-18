@@ -9,7 +9,7 @@ import httpx
 
 from contracts.validation import loads
 from devflow.runtime.dispatch import GraphCoordinator
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.tools.readonly import ReadOnlyTools
 from tests.models.streaming_fixtures import WireStream, event
 from tests.models.test_owned_graph_stop import CountedTransport

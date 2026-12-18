@@ -195,7 +195,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.application.common.errors import AdmissionDenied, ArtifactError, StorageError
         from devflow.runtime.ports.admission import AdmissionDenied as LegacyAdmissionDenied
         from devflow.runtime.ports.admission import RunAdmission as LegacyRunAdmission
-        from devflow.runtime.ports.artifacts import ArtifactError as LegacyArtifactError
         from devflow.runtime.ports.storage import StorageError as LegacyStorageError
         from devflow.workspaces.models import FileSnapshot
         from devflow.application.runs.admission import RunAdmission
@@ -206,7 +205,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.application.tool_execution.ports import ExecutionBackend
         from devflow.application.tool_execution.backend_process import BackendProcessIdentity
         from devflow.tools.validation_facts import EvidenceDocument
-        from devflow.runtime.ports.artifacts import ArtifactRef as LegacyArtifactRef
         from devflow.application.common.artifacts import ArtifactRef
         from devflow.runtime.ports.model import ModelBinding as LegacyModelBinding
         from devflow.application.models.ports import ModelBinding
@@ -230,12 +228,10 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.agent.state.resource import ResourceBoundary
 
         self.assertIs(LegacyAdmissionDenied, AdmissionDenied)
-        self.assertIs(LegacyArtifactError, ArtifactError)
         self.assertIs(LegacyStorageError, StorageError)
         self.assertIs(LegacyRunAdmission, RunAdmission)
         self.assertIs(LegacyGraphIdentity, GraphIdentity)
         self.assertIs(LegacyAgentRuntime, AgentRuntime)
-        self.assertIs(LegacyArtifactRef, ArtifactRef)
         self.assertIs(LegacyModelBinding, ModelBinding)
         self.assertIs(LegacySourceVersion, SourceVersion)
 

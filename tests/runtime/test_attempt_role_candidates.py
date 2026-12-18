@@ -20,7 +20,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.model_dispatch import GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactIntegrityError
+from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.runtime.ports.storage import StorageError
 from devflow.runtime.role_candidates import RoleCandidateContext, RoleCandidateService
 from devflow.tools.validation import canonical_bytes

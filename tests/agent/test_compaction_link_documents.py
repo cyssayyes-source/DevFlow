@@ -11,7 +11,7 @@ from devflow.agent.compaction_link_documents import (
     decode_compaction_link_document as decode, encode_compaction_link_document as encode,
 )
 from devflow.runtime.ports.agent import ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.agent.state.compaction_link import (
     PreparedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,

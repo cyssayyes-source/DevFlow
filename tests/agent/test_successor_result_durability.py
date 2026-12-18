@@ -26,7 +26,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.compaction_adoption_records import load_adoption_record
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.graph import GraphPosition
 from tests.agent import test_compaction_adoption_durability as support
 

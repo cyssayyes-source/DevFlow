@@ -10,7 +10,7 @@ import unittest
 from devflow.infrastructure.artifacts.store import LocalArtifactStore
 from devflow.infrastructure.credentials.resolver import TrustedCredentialResolver
 from devflow.infrastructure.models.runtime_bindings import BoundModelCredentials, RunModelArtifacts
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied
+from devflow.application.common.artifacts import ArtifactAccessDenied
 from devflow.application.common.credentials import CredentialBindingRejected, ProviderBinding
 from devflow.runtime.ports.model import ModelBinding
 from tests.models.provider_fixtures import profile

@@ -13,7 +13,7 @@ from devflow.infrastructure.backups import verify_backup
 from devflow.infrastructure.backups.materialize import BackupMaterializationError, materialize_backup
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.artifacts import ArtifactError
+from devflow.application.common.artifacts import ArtifactError
 from devflow.runtime.ports.storage import StorageError
 from tests.storage import test_backup_verification as fixtures
 

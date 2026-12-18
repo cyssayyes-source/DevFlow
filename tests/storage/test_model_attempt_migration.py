@@ -14,7 +14,7 @@ from unittest.mock import patch
 from contracts.model_attempt_v1 import MAX_ATTEMPT_NUMBER, validate_attempt_request
 from contracts.validation import ROOT, read_json
 from devflow.infrastructure.sqlite import SqliteDatabase
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from tests.runtime import test_agent_ledger as agent_support
 from tests.runtime import test_models as model_support
 from tests.runtime.loop_limits_support import insert_loop_run

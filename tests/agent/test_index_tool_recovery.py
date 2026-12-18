@@ -20,7 +20,7 @@ from devflow.runtime.local_index_runtime import LocalIndexRuntime
 from devflow.runtime.local_index_service import LocalIndexService
 from devflow.runtime.observation_gateway import ObservationGateway
 from devflow.runtime.ports.agent import ToolCallState
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.local_embeddings import LocalEmbeddings
 from devflow.tools.symbol_index import TreeSitterSymbols

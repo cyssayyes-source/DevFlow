@@ -9,7 +9,7 @@ from contracts.validation import loads
 from devflow.agent.role_instructions import role_instruction
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.finalization import RunFinalizer
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 
 

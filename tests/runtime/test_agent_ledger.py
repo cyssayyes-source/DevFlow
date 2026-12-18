@@ -70,7 +70,7 @@ class AgentLedgerTests(unittest.IsolatedAsyncioTestCase):
         outcome = await self.model.gateway.request_once(self.identity, prepared)
         self.assertEqual(outcome.kind, 'accepted')
         source = DecisionSource(self.current, identifier, outcome.attempt_id, outcome.response_ref)
-        from devflow.runtime.ports.artifacts import ArtifactRef
+        from devflow.application.common.artifacts import ArtifactRef
         with self.db.snapshot() as connection:
             artifact = connection.execute('SELECT * FROM artifacts WHERE id=?', (outcome.response_ref,)).fetchone()
         reference = {'artifact_id': artifact['id'], 'sha256': artifact['content_hash'], 'size_bytes': artifact['size'],

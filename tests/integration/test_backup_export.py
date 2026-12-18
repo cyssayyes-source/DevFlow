@@ -19,7 +19,7 @@ from devflow.infrastructure.private_directory import PrivateDirectoryError
 from devflow.infrastructure.write_barrier import WriteBarrierError
 from devflow.runtime.backup import BackupExporter, BackupPublishedError
 from devflow.runtime.capture import FrozenRuntime, RuntimeCapture
-from devflow.runtime.ports.artifacts import ArtifactError
+from devflow.application.common.artifacts import ArtifactError
 from devflow.runtime.ports.storage import StorageError
 from tests.integration.test_run_supervision import SupervisorFixture
 

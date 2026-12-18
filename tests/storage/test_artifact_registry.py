@@ -9,7 +9,7 @@ import unittest
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.artifacts import ArtifactAccessDenied, ArtifactRecord, ArtifactRef
+from devflow.application.common.artifacts import ArtifactAccessDenied, ArtifactRecord, ArtifactRef
 from devflow.runtime.ports.storage import StorageError
 
 

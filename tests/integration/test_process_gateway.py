@@ -30,7 +30,7 @@ from devflow.runtime.health import HealthGate
 from devflow.runtime.human import HumanWaitService
 from devflow.runtime.native_process_catalog import NativeProcessCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.artifacts import ArtifactError, ArtifactRef
+from devflow.application.common.artifacts import ArtifactError, ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.tool_execution.ports import ExecutionError
 from devflow.runtime.ports.storage import IdempotencyConflict

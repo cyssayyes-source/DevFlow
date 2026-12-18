@@ -18,7 +18,7 @@ from devflow.infrastructure.models.attempt_documents import validate_attempt_out
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION, AttemptLangChainTransport
 from devflow.runtime import model_dispatch
 from devflow.runtime.models import ModelProtocol
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.application.common.credentials import ProviderBinding
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.runtime.ports.model import ModelBinding

@@ -17,7 +17,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.models.langchain_transport import ADAPTER_VERSION, LangChainTransport
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.agent import ModelRoleRequest
-from devflow.runtime.ports.artifacts import ArtifactRef
+from devflow.application.common.artifacts import ArtifactRef
 from devflow.runtime.ports.storage import IdempotencyConflict
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from tests.integration.test_langchain_dispatch import _LangChainFixture
