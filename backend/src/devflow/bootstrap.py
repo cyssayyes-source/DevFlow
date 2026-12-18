@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict
 import os
 from pathlib import Path
 import sqlite3
@@ -15,7 +14,8 @@ from uuid import uuid4
 
 import contracts
 from devflow.api.content import ProjectionContentService
-from devflow.api.desktop import DesktopSession, DrainFacts
+from devflow.api.desktop import DesktopSession
+from devflow.application.common.lifecycle import DrainFacts
 from devflow.api.memory import CANDIDATE_CAPABILITY, CAPABILITY as MEMORY_CAPABILITY, MemoryApi
 from devflow.api.skill_sources import CAPABILITY as SKILL_SOURCES_CAPABILITY
 from devflow.api.owner import OwnerWatch
@@ -378,7 +378,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                                     else SqliteProviderConfigurations(database)),
                     protection=protection, skill_sources=skill_registry,
                     backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier),
-                    instance_id=lifecycle._instance_id, profile_registry=profile_registry,
+                    instance_id=lifecycle.instance_id, profile_registry=profile_registry,
                     http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry,
                     experiences=WorkspaceExperienceSource(database, memory_versions) if memory_recall else None)
 
@@ -496,14 +496,11 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                         pass
         finally:
             health.hold("backend_exit")
-            if lifecycle._shutdown_id is None:
+            if not lifecycle.shutdown_requested:
                 session.owner_lost()
             await lifecycle.wait_shutdown()
             while True:
-                assert lifecycle._shutdown_id is not None
-                evidence = lifecycle.shutdown_evidence(lifecycle._shutdown_id)
-                if (not evidence.active_runs and evidence.evidence_refs
-                        and all(value is True for value in asdict(evidence.drain).values())):
+                if lifecycle.safe_to_exit():
                     release_allowed = True
                     break
                 # Unknown outcomes remain inspectable. A later explicit shutdown

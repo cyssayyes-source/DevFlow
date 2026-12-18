@@ -11,16 +11,15 @@ from threading import RLock
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from devflow.api.desktop import ActiveRun, DrainFacts, ShutdownEvidence, StartupEvidence
+from devflow.application.common.lifecycle import ActiveRun, DrainFacts, ShutdownEvidence, StartupEvidence
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite.repositories import backend_lifecycle, graph_segments, model_steps, runs, tools
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
 from devflow.application.common.errors import StorageError
-from devflow.application.runs.queued_cancellation import try_cancel_queued
+from devflow.application.recovery.desktop import reconcile_run, stage_shutdown
 from devflow.infrastructure.sqlite.repositories.run_cancellation import SqliteQueuedCancellationLedger
-from devflow.infrastructure.sqlite.repositories.events import append_run_event
 from devflow.application.common.time import utc_timestamp
 
 if TYPE_CHECKING:
@@ -54,6 +53,15 @@ class DesktopLifecycle:
         self._drain = DrainFacts(False, False, False, False, False, False, False)
         self._evidence: tuple[str, ...] = ()
 
+    @property
+    def instance_id(self) -> str:
+        return self._instance_id
+
+    @property
+    def shutdown_requested(self) -> bool:
+        with self._lock:
+            return self._shutdown_id is not None
+
     def reconcile(self) -> None:
         with self.health.lifecycle.operation():
             self._reconcile()
@@ -85,18 +93,9 @@ class DesktopLifecycle:
             if not backend_lifecycle.database_integrity_ok(tx):
                 raise StorageError("Business database integrity check failed")
             rows = runs.active_runs(tx)
+            transitions = backend_lifecycle.SqliteRunTransitions(tx, now)
             for row in rows:
-                has_claim = runs.has_workspace_claim_for_run(tx, row["id"])
-                if row["status"] == "queued" and not has_claim and row["execution_epoch"] == 0:
-                    continue
-                if row["status"] == "queued":
-                    raise StorageError("Queued Run has inconsistent execution ownership")
-                if row["status"] != "recovery_required":
-                    if row["status"] != "recovering":
-                        runs.mark_recovering(tx, row["id"])
-                        append_run_event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": "recovering"}, now)
-                    runs.mark_recovery_required(tx, row["id"], "RESTART_REQUIRES_EXECUTION_RECONCILIATION")
-                    append_run_event(tx, row["id"], "run.status_changed", {"from": "recovering", "to": "recovery_required"}, now)
+                reconcile_run(transitions, row, has_claim=runs.has_workspace_claim_for_run(tx, row["id"]))
             backend_lifecycle.insert_evidence(
                 tx, "startup_" + uuid4().hex, self._instance_id, None, "startup",
                 json.dumps({"health_revision": revision, "examined_runs": [row["id"] for row in rows]}), now,
@@ -139,15 +138,9 @@ class DesktopLifecycle:
         with self.database.transaction() as tx:
             self.lease.require_held()
             queued = SqliteQueuedCancellationLedger(tx, messages)
+            transitions = backend_lifecycle.SqliteRunTransitions(tx, now)
             for row in runs.active_runs(tx):
-                if try_cancel_queued(queued, row, now) is not None:
-                    continue
-                target = "cancelling"
-                if row["status"] == target and row["cancel_requested_at"] is not None:
-                    continue
-                runs.request_cancellation(tx, row["id"], now)
-                if row["status"] != target:
-                    append_run_event(tx, row["id"], "run.status_changed", {"from": row["status"], "to": target}, now)
+                stage_shutdown(transitions, queued, row, now)
             tx.commit()
 
     async def _shutdown(self) -> None:
@@ -228,6 +221,12 @@ class DesktopLifecycle:
             rows = runs.active_run_summaries(connection)
         with self._lock:
             return ShutdownEvidence(request_id, tuple(ActiveRun(*row) for row in rows), self._drain, self._evidence)
+
+    def safe_to_exit(self) -> bool:
+        """Only release resources on durable evidence for the original request."""
+        with self._lock:
+            request_id = self._shutdown_id
+        return request_id is not None and self.shutdown_evidence(request_id).safe_to_exit
 
     async def wait_shutdown(self) -> None:
         await asyncio.sleep(0)

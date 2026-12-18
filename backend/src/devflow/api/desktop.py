@@ -16,6 +16,10 @@ from contracts.desktop_v1 import desktop_from_json, validate_desktop
 from contracts import desktop_v2
 from devflow.api.owner import OwnerWatch
 from devflow.application.common.health import HealthCapability
+from devflow.application.common.lifecycle import (
+    ActiveRun as ActiveRun, DrainFacts as DrainFacts,
+    ShutdownEvidence as ShutdownEvidence, StartupEvidence as StartupEvidence,
+)
 
 
 MAX_HANDSHAKE_BYTES = 16384
@@ -118,41 +122,6 @@ def verify_listening(request_document: bytes, response_document: bytes, *, proto
             or not hmac.compare_digest(response["proof"], _proof(bytes.fromhex(request["token"]), response, protocol_version=protocol_version))):
         raise DesktopProtocolError("HANDSHAKE_BINDING_MISMATCH")
     return BackendBinding(response["host"], response["port"], response["instance_id"], compatible, request["token"])
-
-
-@dataclass(frozen=True, slots=True)
-class StartupEvidence:
-    health_revision: int
-    lease_held: bool
-    storage_initialized: bool
-    supervisor_initialized: bool
-    reconciled: bool
-
-
-@dataclass(frozen=True, slots=True)
-class ActiveRun:
-    run_id: str
-    status: str
-    pause_status: str
-
-
-@dataclass(frozen=True, slots=True)
-class DrainFacts:
-    graph_writers_stopped: bool
-    model_requests_stopped: bool
-    processes_stopped: bool
-    reservations_settled: bool
-    business_flushed: bool
-    checkpoint_flushed: bool
-    artifacts_flushed: bool
-
-
-@dataclass(frozen=True, slots=True)
-class ShutdownEvidence:
-    request_id: str
-    active_runs: tuple[ActiveRun, ...]
-    drain: DrainFacts
-    evidence_refs: tuple[str, ...]
 
 
 class DesktopLease(Protocol):
@@ -325,7 +294,7 @@ class DesktopSession:
             if evidence.request_id != self._shutdown_id:
                 raise DesktopProtocolError("SHUTDOWN_EVIDENCE_MISMATCH")
             drain = asdict(evidence.drain)
-            safe = not evidence.active_runs and all(value is True for value in drain.values()) and bool(evidence.evidence_refs)
+            safe = evidence.safe_to_exit
             result = {"protocol_version": 1, "instance_id": self._instance_id, "request_id": self._shutdown_id,
                       "phase": "safe_to_exit" if safe else "draining", "safe_to_exit": safe,
                       "active_runs": [asdict(item) for item in evidence.active_runs], "drain": drain,
