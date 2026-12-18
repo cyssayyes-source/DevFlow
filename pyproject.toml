@@ -170,6 +170,7 @@ files = [
     "backend/src/devflow/application/runs/profiles.py",
     "backend/src/devflow/application/runs/creation_intents.py",
     "backend/src/devflow/application/runs/intent_documents.py",
+    "backend/src/devflow/application/runs/intent_receipts.py",
     "backend/src/devflow/agent/state/versions.py",
     "backend/src/devflow/tools/contracts.py",
     "backend/src/devflow/tools/types.py",

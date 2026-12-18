@@ -4,46 +4,24 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import sqlite3
-from typing import Any, cast
+from typing import Any
 
 from contracts.validation import loads
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import run_revocations
 from devflow.infrastructure.sqlite.repositories import run_intents
-from devflow.infrastructure.sqlite.database import request_digest
 from devflow.runtime.owners import BackendOwner
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
-from devflow.application.runs.snapshots import encode_snapshot as _encode, snapshot_hash as _hash
-from devflow.application.common.errors import RunCreationError
+from devflow.application.runs.snapshots import snapshot_hash as _hash
 from devflow.application.runs.intent_documents import creation_document
+from devflow.application.runs.intent_receipts import verify_creation_receipt
 
 
 def creation_receipt(reader: SqliteUnitOfWork | sqlite3.Connection, row: sqlite3.Row,
                      document: dict[str, Any]) -> dict[str, Any]:
     receipt, config, inputs = run_intents.receipt_facts(reader, row)
-    try:
-        if (receipt is None or config is None or inputs is None
-                or receipt["response_status"] != 201 or receipt["request_hash"] != request_digest(document["request"])
-                or _hash(receipt["response_body"]) != row["receipt_hash"]
-                or _hash(config["config_snapshot"]) != config["config_hash"]
-                or _hash(inputs["input_snapshot"]) != inputs["input_hash"]):
-            raise ValueError("Original receipt bytes differ")
-        original, configuration, source = (loads(receipt["response_body"]),
-            loads(config["config_snapshot"]), loads(inputs["input_snapshot"]))
-        if (original.get("id") != row["run_id"] or original.get("session_id") != row["session_id"]
-                or configuration.get("creation_intent_id") != row["id"]
-                or configuration.get("creation_intent_hash") != row["document_hash"]
-                or any(_encode(configuration.get(key)) != _encode(value)
-                       for key, value in document["configuration"].items())
-                or _encode(source.get("source_messages")) != _encode(document["sources"])
-                or _encode(loads(inputs["source_message_ids"])) != _encode([item["id"] for item in document["sources"]])
-                or source.get("trigger_message", {}).get("content") != document["request"]["text"]
-                or source.get("config_hash") != config["config_hash"]):
-            raise ValueError("Original creation facts differ")
-        return cast(dict[str, Any], original)
-    except (ValueError, KeyError, TypeError, AttributeError, RunCreationError) as error:
-        raise StorageError("RUN_CREATION_RECEIPT_CORRUPT") from error
+    return verify_creation_receipt(row, document, receipt, config, inputs)
 
 
 def require_run_authorization(tx: SqliteUnitOfWork, run_id: str, *, owner: BackendOwner | None,
