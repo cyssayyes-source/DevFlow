@@ -20,6 +20,7 @@ from devflow.application.tool_execution.prepare import ToolPreflight
 from devflow.application.tool_execution.reserve import ReservationLedger, reserve
 from devflow.application.tool_execution.settle import (
     AdoptionBasis, CallReceipt, approval_denial_consumed, can_adopt_completed_result, replay,
+    result_projection_document, result_status,
 )
 
 
@@ -80,6 +81,15 @@ class ToolLifecycleTests(unittest.TestCase):
         self.assertTrue(can_adopt_completed_result(result, basis, **facts))
         facts["workspace_claimed"] = False
         self.assertFalse(can_adopt_completed_result(result, basis, **facts))
+
+    def test_result_status_and_projection_are_redacted(self):
+        result = {"kind": "completed", "call_id": "call", "tool": {"tool_id": "read_file", "version": 1},
+                  "outcome": "failed", "data_ref": {"secret": "omitted"}, "evidence_ref": {},
+                  "error_code": "FILE_NOT_FOUND", "truncated": False}
+        self.assertEqual(result_status(result), "failed")
+        self.assertEqual(result_projection_document(result, "call"), {
+            "call_id": "call", "kind": "completed", "outcome": "failed", "error_code": "FILE_NOT_FOUND",
+        })
 
 
 class DispatchTests(unittest.IsolatedAsyncioTestCase):

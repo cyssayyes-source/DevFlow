@@ -45,7 +45,7 @@ from devflow.application.tool_execution.reserve import reserve
 from devflow.application.tool_execution.settle import (
     TERMINAL as _TERMINAL, CallResult as CallResult, InputSupersededResult as InputSupersededResult,
     NotStartedResult as NotStartedResult, ToolCallResult as ToolCallResult, replay,
-    can_adopt_completed_result,
+    can_adopt_completed_result, result_projection_document, result_status,
 )
 from devflow.infrastructure.sqlite.repositories import graph_segments, runs, tool_catalog, tools as tool_ledger
 from devflow.runtime.runs import RunService
@@ -1112,9 +1112,9 @@ class ReadOnlyToolGateway:
             tx.commit()
         projection = cast(ArtifactRecord | None, doc.get("_validation_result_projection"))
         if projection is None:
-            projection = await asyncio.to_thread(self._projection, raw_result, {"call_id": call_id, "kind": result["kind"],
-                                                 "outcome": result["status"] if result["kind"] == "not_started" else result.get("outcome", "unknown"),
-                                                 "error_code": result.get("error_code", result.get("reason_code"))})
+            projection = await asyncio.to_thread(
+                self._projection, raw_result, result_projection_document(result, call_id)
+            )
             if "validation_request_hash" in request:
                 doc["_validation_result_projection"] = projection
         assert projection is not None
@@ -1182,7 +1182,7 @@ class ReadOnlyToolGateway:
                     self._call_check(tx, doc, False)
                 except AdmissionDenied:
                     adopted = False
-            status = result["status"] if result["kind"] == "not_started" else cast(str, result.get("outcome", "unknown"))
+            status = result_status(result)
             self._register(tx, [*records, (projection, "tool_result_projection")])
             if adopted and request["operation"] == "observe" and self._observations is not None:
                 def recheck_observation(current_tx: SqliteUnitOfWork) -> None:

@@ -1,7 +1,7 @@
 """Tool dispositions and replay decisions independent of storage."""
 
 from dataclasses import dataclass
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, cast
 
 from contracts.validation import loads
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict
@@ -32,6 +32,23 @@ class InputSupersededResult(TypedDict):
 
 
 CallResult = AdapterResult | NotStartedResult | InputSupersededResult
+
+
+def result_status(result: CallResult) -> str:
+    """Map an adapter or not-started disposition to its durable status."""
+    if result["kind"] == "not_started":
+        return result["status"]
+    return cast(str, result.get("outcome", "unknown"))
+
+
+def result_projection_document(result: CallResult, call_id: str) -> dict[str, str | None]:
+    """Build the redacted projection metadata without exposing result bodies."""
+    return {
+        "call_id": call_id,
+        "kind": result["kind"],
+        "outcome": result_status(result),
+        "error_code": cast(str | None, result.get("error_code", result.get("reason_code"))),
+    }
 
 
 @dataclass(frozen=True, slots=True)
