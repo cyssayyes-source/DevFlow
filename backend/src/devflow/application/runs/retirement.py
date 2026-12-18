@@ -34,6 +34,48 @@ def verified_drain(drain: DrainEvidence | None, identity: GraphIdentity) -> bool
     )
 
 
+@dataclass(frozen=True, slots=True)
+class DriverStop:
+    """A finished cleanup task alone cannot prove that graph writers stopped."""
+
+    operation_done: bool
+    cleanup_done: bool
+    proof: DrainEvidence | None
+
+    def verified(self, identity: GraphIdentity) -> bool:
+        return self.operation_done and self.cleanup_done and verified_drain(self.proof, identity)
+
+    def matches_checkpoint(self, identity: GraphIdentity, checkpoint_id: str | None) -> bool:
+        return self.verified(identity) and self.proof is not None and self.proof.checkpoint_id == checkpoint_id
+
+
+@dataclass(frozen=True, slots=True)
+class LocalRetirement:
+    """Local evidence for a single owner, captured before reading persisted segments."""
+
+    closed: bool
+    drained: bool
+    terminal_drained: bool
+    confirmations_pending: bool
+    work_pending: bool
+    drivers: Mapping[int, DriverStop]
+
+    def ready(self, identity: GraphIdentity, *, terminal: bool) -> bool:
+        # A checkpoint mismatch can support termination but never ordinary retirement.
+        return not self.work_pending and (
+            not self.drivers or (terminal and all(driver.verified(identity) for driver in self.drivers.values()))
+        )
+
+    def require(self, identity: GraphIdentity, *, coordinator_closed: bool, quiescent: bool, terminal: bool) -> None:
+        if quiescent:
+            if coordinator_closed or self.closed or self.confirmations_pending:
+                raise AdmissionDenied("GRAPH_QUIESCENCE_UNVERIFIED")
+        elif not self.closed or not (self.terminal_drained if terminal else self.drained):
+            raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
+        if not self.ready(identity, terminal=terminal):
+            raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
+
+
 def require_execution_identity(current: RunRow | None, identity: GraphIdentity, worker_id: str) -> None:
     if current is None or (
         current["execution_epoch"],

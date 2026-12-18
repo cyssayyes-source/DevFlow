@@ -46,7 +46,7 @@ from devflow.application.common.errors import IdempotencyConflict, StorageError
 from devflow.application.runs.confirmations import GraphConfirmations, InputLedger, SegmentReceipt, WaitLedger
 from devflow.application.runs.segments import Operation
 from devflow.application.runs import retirement
-from devflow.application.runs.retirement import OwnedSegment, verified_drain
+from devflow.application.runs.retirement import DriverStop, LocalRetirement, OwnedSegment
 from devflow.runtime.scheduler import RunScheduler
 
 
@@ -131,6 +131,9 @@ class _OwnedDriver:
     proof: DrainEvidence | None = None
     segment: OwnedSegment | None = None
 
+    def stop_evidence(self) -> DriverStop:
+        return DriverStop(self.operation.done(), self.cleanup is not None and self.cleanup.done(), self.proof)
+
 
 @dataclass
 class _RunOwnership:
@@ -145,6 +148,14 @@ class _RunOwnership:
     confirmations: dict[str, SegmentReceipt] = field(default_factory=dict)
     reader: _OwnedDriver | None = None
     reads: set[asyncio.Task[Any]] = field(default_factory=set)
+
+    def local_retirement(self, reader: asyncio.Task[Any] | None = None) -> LocalRetirement:
+        return LocalRetirement(
+            closed=self.closed, drained=self.drained, terminal_drained=self.terminal_drained,
+            confirmations_pending=bool(self.confirmations),
+            work_pending=bool(self.operations or self.cleanup) or any(task is not reader for task in self.reads),
+            drivers={key: owned.stop_evidence() for key, owned in self.drivers.items()},
+        )
 
 
 class GraphCoordinator:
@@ -499,10 +510,8 @@ class GraphCoordinator:
         state = self._runs[expected.identity]
         self._compact(expected.identity, state)
         owned = state.reader
-        if (owned is None or owned.segment is None or not owned.operation.done()
-                or owned.cleanup is None or not owned.cleanup.done()
-                or not verified_drain(owned.proof, expected.identity) or owned.proof is None
-                or owned.proof.checkpoint_id != expected.checkpoint_id):
+        if (owned is None or owned.segment is None or owned.proof is None
+                or not owned.stop_evidence().matches_checkpoint(expected.identity, expected.checkpoint_id)):
             raise AdmissionDenied("GRAPH_STOPPED_READER_REQUIRED")
         self._bound_reader(owned)
         with self._scheduler.database.snapshot() as connection:
@@ -723,9 +732,7 @@ class GraphCoordinator:
 
     def _compact(self, identity: GraphIdentity, state: _RunOwnership) -> None:
         for key, owned in tuple(state.drivers.items()):
-            if (owned.operation.done() and owned.cleanup is not None and owned.cleanup.done()
-                    and verified_drain(owned.proof, identity) and owned.proof is not None
-                    and owned.proof.checkpoint_id == owned.checkpoint_id):
+            if owned.stop_evidence().matches_checkpoint(identity, owned.checkpoint_id):
                 del state.drivers[key]
                 state.stopped_drivers += 1
                 if owned.segment is not None:
@@ -805,10 +812,7 @@ class GraphCoordinator:
                 if unfinished:
                     return False
             self._compact(identity, state)
-            stopped = not state.drivers or (terminal and all(
-                owned.operation.done() and owned.cleanup is not None and owned.cleanup.done()
-                and verified_drain(owned.proof, identity) for owned in state.drivers.values()))
-            if not state.operations and not state.cleanup and not state.reads and stopped:
+            if state.local_retirement().ready(identity, terminal=terminal):
                 # Unknown segments remain unsafe even if their local driver stopped.
                 if not terminal and any(item.drain_sha256 is None for item in state.segments.values()):
                     return False
@@ -880,23 +884,17 @@ class GraphCoordinator:
                            identity: GraphIdentity, *, terminal: bool = False, quiescent: bool = False,
                            reader: asyncio.Task[Any] | None = None) -> dict[str, Any]:
         state = self._runs.get(identity)
-        if quiescent and (self._closed or state is None or state.closed or state.confirmations):
-            raise AdmissionDenied("GRAPH_QUIESCENCE_UNVERIFIED")
-        if (state is None or (not quiescent and (
-                not state.closed or not (state.terminal_drained if terminal else state.drained)))
-                or state.operations or state.cleanup or any(task is not reader for task in state.reads)
-                or (state.drivers and not terminal)):
-            raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
-        if terminal and any(not owned.operation.done() or owned.cleanup is None or not owned.cleanup.done()
-                            or not verified_drain(owned.proof, identity) for owned in state.drivers.values()):
-            raise AdmissionDenied("GRAPH_RETIREMENT_UNVERIFIED")
+        if state is None:
+            raise AdmissionDenied("GRAPH_QUIESCENCE_UNVERIFIED" if quiescent else "GRAPH_RETIREMENT_UNVERIFIED")
+        local = state.local_retirement(reader)
+        local.require(identity, coordinator_closed=self._closed, quiescent=quiescent, terminal=terminal)
         self._scheduler.lease.require_held()
         current = graph_segments.execution_identity(tx, identity.run_id)
         retirement.require_execution_identity(current, identity, self._scheduler.worker_id)
         return retirement.retirement_facts(
             identity, self._scheduler.worker_id, graph_segments.history(tx, identity.run_id), state.segments,
             terminal=terminal, stopped_drivers=state.stopped_drivers + (len(state.drivers) if terminal else 0),
-            proofs={key: driver.proof for key, driver in state.drivers.items()}, encode_drain=encode_graph_document,
+            proofs={key: driver.proof for key, driver in local.drivers.items()}, encode_drain=encode_graph_document,
         )
 
     def confirm_retired(self, identity: GraphIdentity) -> None:
