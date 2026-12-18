@@ -80,6 +80,20 @@ class ApplicationLayeringTests(unittest.TestCase):
             text = source.read_text(encoding="utf-8")
             self.assertNotIn("infrastructure.workspace.windows import decode_text", text, source.name)
 
+    def test_catalogs_depend_on_native_tool_contracts_without_loading_gateway(self):
+        runtime = SOURCE_ROOT / "runtime"
+        for name in ("desktop_execution.py", "desktop_profile_preset.py", "native_catalog.py",
+                     "native_agent_catalog.py"):
+            source = runtime / name
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            imported = {
+                node.module for node in ast.walk(tree)
+                if isinstance(node, ast.ImportFrom) and node.module is not None
+            }
+            with self.subTest(module=name):
+                self.assertIn("devflow.tools.contracts", imported)
+                self.assertNotIn("devflow.runtime.tools", imported)
+
     def test_agent_depends_on_checkpoint_port(self):
         violations = []
         for source in (SOURCE_ROOT / "agent").rglob("*.py"):

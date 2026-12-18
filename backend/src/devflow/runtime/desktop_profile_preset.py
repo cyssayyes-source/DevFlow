@@ -22,7 +22,7 @@ from devflow.application.models.ports import ModelBinding
 from devflow.tools.types import ToolCatalogSnapshot, ToolRef
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.runs.profiles import FrozenRunProfile
-from devflow.runtime.tools import NativeReadBinding, ReadOperation
+from devflow.tools.contracts import NativeReadBinding, ReadOperation
 from devflow.tools.validation import canonical_bytes
 
 

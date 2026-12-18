@@ -46,7 +46,7 @@ from devflow.runtime.run_credentials import RunCredentialStore
 from devflow.application.runs.profiles import TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
-from devflow.runtime.tools import NativeReadBinding
+from devflow.tools.contracts import NativeReadBinding
 from devflow.tools.registry import ToolRegistry
 from devflow.tools.validation import canonical_bytes
 from devflow.workspaces.models import WorkspaceRoot

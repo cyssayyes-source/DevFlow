@@ -21,8 +21,8 @@ from devflow.runtime.patches import NativePatchBinding
 from devflow.application.common.errors import StorageError
 from devflow.tools.types import ArtifactRef, ToolCatalogSnapshot, ToolDefinition, ToolRef
 from devflow.runtime.processes import NativeProcessBinding
-from devflow.runtime.tools import NativeReadBinding
 from devflow.runtime.text_patch_catalog import NativeTextPatchCatalog
+from devflow.tools.contracts import NativeReadBinding
 from devflow.tools.validation import canonical_bytes, digest, validate_harness
 
 
