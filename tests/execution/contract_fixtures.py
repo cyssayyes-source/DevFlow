@@ -3,7 +3,7 @@
 import hashlib
 
 from contracts.execution_v2 import execution_spec_digest
-from devflow.runtime.ports.execution import (
+from devflow.application.tool_execution.ports import (
     ExecutionCapabilities, ExecutionOutput, ExecutionReservation, ExecutionSpec,
     ExecutionWorkspace, ProcessIdentity, ProcessObservation,
 )

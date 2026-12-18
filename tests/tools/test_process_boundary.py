@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from devflow.infrastructure.execution.windows import execution_spec_digest
-from devflow.runtime.ports.execution import (
+from devflow.application.tool_execution.ports import (
     ExecutionError, ExecutionReservation, ProcessIdentity, ProcessObservation,
 )
 from devflow.tools.executor import ExecutionControl

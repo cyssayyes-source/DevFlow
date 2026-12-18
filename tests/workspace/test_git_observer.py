@@ -11,7 +11,7 @@ import uuid
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend, execution_spec_digest
 from devflow.infrastructure.workspace.git import GIT_ENVIRONMENT, GitCommandResult, GitObserver
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.execution import ExecutionReservation, ExecutionSpec
+from devflow.application.tool_execution.ports import ExecutionReservation, ExecutionSpec
 from devflow.runtime.ports.workspace import WorkspaceError
 
 

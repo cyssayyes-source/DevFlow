@@ -6,7 +6,7 @@ from unittest.mock import create_autospec
 
 from contracts.execution_v2 import execution_to_wire
 from contracts.validation import ContractError
-from devflow.runtime.ports.execution import ProcessIdentity, ProcessObservation
+from devflow.application.tool_execution.ports import ProcessIdentity, ProcessObservation
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.managed_process import (ManageProcessTool, ManagedLogLine, ManagedProcessFacts,
     ManagedProcessLedger, manage_process_input_schema, manage_process_output_schema,

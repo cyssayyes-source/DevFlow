@@ -11,7 +11,7 @@ from contracts.execution_v2 import execution_from_json, execution_to_json
 from contracts.validation import ContractError
 
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend, execution_spec_digest
-from devflow.runtime.ports.execution import ExecutionError, ExecutionReservation, ExecutionSpec
+from devflow.application.tool_execution.ports import ExecutionError, ExecutionReservation, ExecutionSpec
 
 
 @unittest.skipUnless(os.name == "nt", "Real Windows Job Object test")

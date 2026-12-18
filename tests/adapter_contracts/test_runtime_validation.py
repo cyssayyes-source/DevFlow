@@ -28,7 +28,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.failure import RunFailureService
 from devflow.runtime.models import ModelGateway
 from devflow.runtime.ports.admission import AdmissionDenied
-from devflow.runtime.ports.execution import ExecutionError
+from devflow.application.tool_execution.ports import ExecutionError
 from devflow.runtime.processes import ProcessJournal
 from devflow.runtime.supervision import RunSupervisor
 from devflow.runtime.tools import ReadOnlyToolGateway

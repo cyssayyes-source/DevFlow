@@ -12,7 +12,7 @@ from devflow.conversations.service import ConversationService
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.execution import ExecutionError
+from devflow.application.tool_execution.ports import ExecutionError
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.readonly import ReadOnlyTools
 from devflow.workspaces.service import WorkspaceRoot, WorkspaceService

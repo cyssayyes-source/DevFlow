@@ -32,7 +32,7 @@ from devflow.runtime.validation_tool_calls import (
 )
 from devflow.runtime.validation_child_environment import expected_environment
 from devflow.runtime.validation_applicability import ValidationApplicabilityService
-from devflow.runtime.ports.execution import ExecutionError
+from devflow.application.tool_execution.ports import ExecutionError
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
 from devflow.runtime.workspace_validation import UnittestScope, WorkspaceValidationPolicies
 from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection

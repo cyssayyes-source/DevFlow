@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend
-from devflow.runtime.ports.execution import ExecutionError
+from devflow.application.tool_execution.ports import ExecutionError
 from devflow.tools.process import ForegroundProcessTool, ShellProfile
 from devflow.tools.terminal import ExecuteShellTool
 

@@ -1,5 +1,4 @@
 import dataclasses
-import os
 from pathlib import Path
 import sys
 import tempfile
@@ -8,7 +7,7 @@ from unittest.mock import patch
 
 from execution_factories import ControlledExecutionBackend, execution_factories
 from devflow.infrastructure.execution.windows import execution_spec_digest
-from devflow.runtime.ports.execution import ExecutionError, ExecutionReservation, ExecutionSpec
+from devflow.application.tool_execution.ports import ExecutionError, ExecutionReservation, ExecutionSpec
 
 
 class ExecutionBackendContract(unittest.TestCase):

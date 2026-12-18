@@ -20,7 +20,7 @@ from devflow.infrastructure.execution.windows import (
     WindowsExecutionBackend, _directory, _identity, execution_spec_digest,
 )
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.execution import ExecutionError, ExecutionReservation, ExecutionSpec
+from devflow.application.tool_execution.ports import ExecutionError, ExecutionReservation, ExecutionSpec
 
 
 @dataclass(frozen=True)

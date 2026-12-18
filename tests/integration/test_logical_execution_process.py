@@ -20,7 +20,7 @@ from devflow.runtime.models import ModelProtocol
 from devflow.runtime.native_process_catalog import NativeProcessCatalog
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.execution import ExecutionError
+from devflow.application.tool_execution.ports import ExecutionError
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles
 from devflow.runtime.runs import RunService
 from devflow.runtime.tools import NativeReadBinding

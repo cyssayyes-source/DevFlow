@@ -5,7 +5,7 @@ from pathlib import Path
 import uuid
 
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend, execution_spec_digest
-from devflow.runtime.ports.execution import (
+from devflow.application.tool_execution.ports import (
     ExecutionCapabilities, ExecutionError, ExecutionOutput, ExecutionWorkspace,
     ProcessIdentity, ProcessObservation,
 )

@@ -11,7 +11,7 @@ import unittest
 
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend, execution_spec_digest
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
-from devflow.runtime.ports.execution import ExecutionReservation, ExecutionSpec
+from devflow.application.tool_execution.ports import ExecutionReservation, ExecutionSpec
 from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection, ValidationFactsError, ValidationLimits
 from devflow.runtime.validation_child_environment import bound_environment, capture_child_environment
 from devflow.tools.executor import ExecutionControl

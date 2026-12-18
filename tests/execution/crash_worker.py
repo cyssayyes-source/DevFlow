@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 from devflow.infrastructure.execution.windows import WindowsExecutionBackend, execution_spec_digest
-from devflow.runtime.ports.execution import ExecutionReservation, ExecutionSpec
+from devflow.application.tool_execution.ports import ExecutionReservation, ExecutionSpec
 
 
 def main():
