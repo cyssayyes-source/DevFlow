@@ -12,7 +12,7 @@ from contracts.model_attempt_v1 import validate_attempt_result
 from contracts.validation import loads
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.graph import AppliedInputs, GraphPosition, ResumeIntent
+from devflow.application.runs.graph import AppliedInputs, GraphPosition, ResumeIntent
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_logical_preparation as preparation_support

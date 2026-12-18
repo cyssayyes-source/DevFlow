@@ -19,7 +19,7 @@ from devflow.agent.graph_adapter import GraphConflict
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.agent.logical_model import preparation
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.application.runs.graph import GraphPosition
 from devflow.agent.state.logical_model import PreparedLogicalModel
 from tests.agent import test_compaction_fallback_run as support
 

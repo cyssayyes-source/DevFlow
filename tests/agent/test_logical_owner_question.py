@@ -18,7 +18,7 @@ from devflow.infrastructure.credentials.persistent import SqliteProviderConfigur
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
 from devflow.runtime.ports.control import PauseCommand
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.graph import AppliedInputs, GraphPosition, ResumeIntent
+from devflow.application.runs.graph import AppliedInputs, GraphPosition, ResumeIntent
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.application.models.ports import ModelBinding
 from devflow.runtime.run_profiles import FrozenRunProfile, TrustedRunProfiles

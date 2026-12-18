@@ -12,7 +12,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.human import WaitRequest
 from devflow.agent.tool_cycle import compile_tool_cycle_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import ResumeIntent, WaitBinding
+from devflow.application.runs.graph import ResumeIntent, WaitBinding
 from tests.agent import test_stopped_boundary as fixtures
 from tests.agent import test_unstarted_boundary as question_fixtures
 from tests.agent.test_human import LedgerRuntime, compile_root

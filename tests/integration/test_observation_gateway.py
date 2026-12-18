@@ -36,7 +36,7 @@ from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactError, ArtifactRef
 from devflow.context.ports import CapacityPolicy
 from devflow.application.common.credentials import ProviderBinding
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.application.models.ports import ModelBinding
 from devflow.workspaces.models import WorkspaceError
 from devflow.runtime.run_authorization_service import RunAuthorizationService

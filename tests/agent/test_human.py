@@ -15,7 +15,7 @@ from devflow.agent.human import (
     HumanState, WaitEntry, WaitProtocolError, WaitRequest, compile_human_graph,
 )
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphIdentity, ResumeIntent, WaitBinding
+from devflow.application.runs.graph import GraphIdentity, ResumeIntent, WaitBinding
 
 
 class LedgerRuntime:

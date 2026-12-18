@@ -8,7 +8,7 @@ from contracts.validation import loads
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.runtime.approval_display import ApprovalRedactionPolicy
 from devflow.runtime.cancellation import RunCancellationService
-from devflow.runtime.ports.graph import AppliedInputs, GraphPosition
+from devflow.application.runs.graph import AppliedInputs, GraphPosition
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 
 

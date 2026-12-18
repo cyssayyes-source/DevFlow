@@ -18,7 +18,7 @@ from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.agent.run_graph import compile_controlled_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.agent.ports import ModelGraphError, ModelOutcome
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, ResumeIntent
+from devflow.application.runs.graph import GraphIdentity, GraphPosition, ResumeIntent
 from devflow.agent.state.logical_model import (
     LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION, LOGICAL_RUN_PROTOCOL,
     ModelLoopLimit, PreparedLogicalModel,

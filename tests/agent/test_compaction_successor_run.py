@@ -15,7 +15,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.agent.ports import ModelGraphError, PreparedModelStep
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.agent.state.compaction_link import PreparedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from tests.agent import test_compaction_run as support
 from tests.agent.test_compaction_link_documents import link_fixture

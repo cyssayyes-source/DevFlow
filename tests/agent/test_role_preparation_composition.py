@@ -19,7 +19,7 @@ from devflow.runtime.compaction_preparation import CompactionPreparationService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.application.runs.graph import GraphPosition
 from devflow.agent.state.logical_model import PreparedLogicalModel
 from devflow.agent.state.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION
 from devflow.runtime.sources import RegisteredContext

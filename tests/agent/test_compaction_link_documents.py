@@ -19,7 +19,7 @@ from devflow.agent.state.compaction_link import (
 from devflow.agent.state.compaction_request import CompactionRequest
 from devflow.agent.state.compaction_successor import CompactionSuccessor
 from devflow.context.ports import InputMeasurement, SourceGuard, SourceVersion
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 
 

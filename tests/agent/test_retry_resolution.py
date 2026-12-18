@@ -16,7 +16,7 @@ from devflow.agent.graph_documents import decode_graph_document, encode_graph_do
 from devflow.agent.run_graph import compile_retry_resolution_run_graph, compile_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.agent.ports import ModelGraphError, ModelOutcome, PreparedModelStep
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.application.runs.graph import GraphIdentity, GraphPosition
 from devflow.application.models.retry_resolution import (
     ModelRetryResolution, RETRY_RESOLUTION_GRAPH_VERSION, RETRY_RESOLUTION_STATE_VERSION,
 )

@@ -10,7 +10,7 @@ from devflow.agent.logical_run import compile_logical_run_graph
 from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.agent.role_preparation import compile_role_preparation_run_graph, StoppedRolePreparationReader
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphIdentity, ResumeIntent
+from devflow.application.runs.graph import GraphIdentity, ResumeIntent
 from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
 from devflow.agent.state.role_preparation import (
     ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION,

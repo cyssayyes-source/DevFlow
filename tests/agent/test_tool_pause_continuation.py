@@ -11,7 +11,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.run_graph import compile_run_graph, compile_tool_control_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.agent.ports import ToolCycleError
-from devflow.runtime.ports.graph import ResumeIntent
+from devflow.application.runs.graph import ResumeIntent
 from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
 from tests.agent import test_human_control_boundary as fixtures
 from tests.agent.test_run_graph import AgentRuntimeFixture

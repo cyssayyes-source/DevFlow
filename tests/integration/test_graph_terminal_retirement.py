@@ -11,7 +11,7 @@ from devflow.context.builder import ContextError
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.graph import DrainEvidence
+from devflow.application.runs.graph import DrainEvidence
 from devflow.tools.validation import canonical_bytes
 from tests.context.test_facade_capacity import FacadeCapacityContract
 from tests.integration.test_graph_retirement import checkpoint_counts, compile_boundary, initial

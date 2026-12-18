@@ -23,7 +23,7 @@ from devflow.agent.graph_documents import decode_graph_document, encode_graph_do
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.agent.ports import ModelOutcome
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.application.runs.graph import GraphIdentity, GraphPosition
 from tests.agent.test_compaction_run import CompactionFixture
 
 

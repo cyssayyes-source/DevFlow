@@ -32,7 +32,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.health import HealthGate
 from devflow.runtime.human import HumanWaitService
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.graph import GraphPosition, WaitBinding
+from devflow.application.runs.graph import GraphPosition, WaitBinding
 from devflow.runtime.scheduler import RunScheduler
 from tests.agent.test_human import compile_root
 from tests.runtime.test_human import HumanFixture

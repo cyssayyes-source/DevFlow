@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.tools.validation_facts import EnvironmentSelection, ManifestSelection, ValidationLimits
 from devflow.runtime.validation_applicability import ValidationApplicability
 from devflow.runtime.validation_records import ValidationRequest

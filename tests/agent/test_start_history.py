@@ -13,7 +13,7 @@ from langgraph.checkpoint.base import empty_checkpoint
 
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphIdentity, WaitBinding
+from devflow.application.runs.graph import GraphIdentity, WaitBinding
 from tests.agent.test_graph_adapter import compile_fixture
 
 

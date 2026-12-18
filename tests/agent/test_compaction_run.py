@@ -16,7 +16,7 @@ from devflow.agent.ports import ModelGraphError, ModelOutcome, ModelRoleRequest,
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.agent.state.compaction_boundary import COMPACTION_GRAPH_VERSION, COMPACTION_STATE_VERSION
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.models.retry_resolution import ModelRetryResolution
 from devflow.agent.state.role_preparation import ROLE_PREPARATION_GRAPH_VERSION, ROLE_PREPARATION_STATE_VERSION

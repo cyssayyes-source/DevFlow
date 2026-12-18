@@ -35,7 +35,7 @@ from devflow.runtime.patches import PatchJournal
 from devflow.runtime.pause import RunPauseService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.graph import DrainEvidence
+from devflow.application.runs.graph import DrainEvidence
 from devflow.agent.state.tool_control import TOOL_CONTROL_GRAPH_VERSION, TOOL_CONTROL_STATE_VERSION
 from devflow.runtime.role_candidates import RoleCandidateService
 from devflow.runtime.runs import RunService

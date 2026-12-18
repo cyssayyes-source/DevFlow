@@ -21,7 +21,7 @@ from devflow.agent.graph_documents import decode_graph_document
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactRef
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.application.runs.graph import GraphPosition
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.tools.validation import canonical_bytes
 from tests.models.streaming_fixtures import WireStream, event

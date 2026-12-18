@@ -13,7 +13,7 @@ from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.health import HealthGate
 from devflow.runtime.owners import BackendOwner
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.unstarted_recovery import UnstartedRunRecovery
 

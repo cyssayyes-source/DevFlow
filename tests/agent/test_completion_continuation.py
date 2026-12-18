@@ -11,7 +11,7 @@ from unittest.mock import patch
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.run_graph import compile_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from tests.agent.test_run_graph import AgentRuntimeFixture
 
 

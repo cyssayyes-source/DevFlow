@@ -7,7 +7,7 @@ from unittest.mock import patch
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.run_graph import compile_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import ResumeIntent, WaitBinding
+from devflow.application.runs.graph import ResumeIntent, WaitBinding
 from tests.agent import test_stopped_boundary as fixtures
 
 

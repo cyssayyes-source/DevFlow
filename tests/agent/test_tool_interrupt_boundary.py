@@ -12,7 +12,7 @@ import unittest
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.agent.graph_adapter import GraphConflict
 from devflow.agent.ports import ToolCallState, WaitEntry, WaitRequest
-from devflow.runtime.ports.graph import ResumeIntent, WaitBinding
+from devflow.application.runs.graph import ResumeIntent, WaitBinding
 from tests.agent import test_consumed_boundary as boundary_fixtures
 from tests.agent import test_workflows as workflow_fixtures
 

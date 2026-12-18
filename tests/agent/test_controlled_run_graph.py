@@ -17,7 +17,7 @@ from devflow.agent.state.controlled_run import (
     CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_PROTOCOL, CONTROLLED_RUN_STATE_VERSION,
 )
 from devflow.agent.ports import ModelGraphError, ModelOutcome
-from devflow.runtime.ports.graph import GraphIdentity, ResumeIntent
+from devflow.application.runs.graph import GraphIdentity, ResumeIntent
 from devflow.application.models.retry_resolution import (
     ModelRetryResolution, RETRY_RESOLUTION_GRAPH_VERSION, RETRY_RESOLUTION_STATE_VERSION,
 )

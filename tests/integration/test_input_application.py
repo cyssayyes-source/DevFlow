@@ -17,7 +17,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.inputs import InputService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.graph import AppliedInputs, WaitBinding
+from devflow.application.runs.graph import AppliedInputs, WaitBinding
 from tests.agent.test_human import compile_root
 import tests.agent.test_human_recovery_window as recovery_fixture
 from tests.runtime.test_inputs import InputFixture
@@ -43,7 +43,7 @@ def application_graph(saver, human, inputs, *, question=False):
         return {'input_route': await inputs.require_confirmed_inputs(inputs_identity(value), value['input_cursor'], value.get('input_batch'))}
 
     def inputs_identity(value):
-        from devflow.runtime.ports.graph import GraphIdentity
+        from devflow.application.runs.graph import GraphIdentity
         return GraphIdentity(**value['identity'])
 
     graph.add_node('initialize', lambda _: {})

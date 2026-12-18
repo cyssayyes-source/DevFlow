@@ -18,7 +18,7 @@ from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.runtime.local_index_service import LocalIndexService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.artifacts import ArtifactAccessDenied
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.workspaces.models import FileIdentity, FileObservation, FileSnapshot, WorkspaceError
 from devflow.tools.executor import ExecutionControl
 from devflow.tools.index_queries import IndexWorkspace, SemanticProfile

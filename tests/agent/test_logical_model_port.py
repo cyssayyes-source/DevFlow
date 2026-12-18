@@ -7,7 +7,7 @@ import unittest
 
 from devflow.agent.logical_model import preparation
 from devflow.agent.ports import ModelGraphError, ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 
 

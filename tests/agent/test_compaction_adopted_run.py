@@ -14,7 +14,7 @@ from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.agent.ports import ModelGraphError, ModelOutcome
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_PROTOCOL, ADOPTED_STATE_VERSION
 from devflow.agent.state.compaction_link import PreparedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_STATE_VERSION
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.application.models.retry_resolution import ModelRetryResolution
 from tests.agent import test_compaction_successor_run as support
 from tests.agent import test_logical_run as logical_support

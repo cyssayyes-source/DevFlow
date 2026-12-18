@@ -18,7 +18,7 @@ from devflow.agent.state.compaction_fallback import (
     CompactionFallback, PreparedCompactionFallback,
 )
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, TaskPosition
+from devflow.application.runs.graph import GraphIdentity, GraphPosition, TaskPosition
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.models.retry_resolution import ModelRetryResolution
 from tests.agent.test_compaction_link_documents import canonical, link_fixture, reference

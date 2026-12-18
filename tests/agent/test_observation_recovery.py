@@ -23,7 +23,7 @@ from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
 from devflow.agent.run_graph import ObservationProgress, compile_run_graph
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition
+from devflow.application.runs.graph import GraphIdentity, GraphPosition
 from tests.agent.test_run_graph import AgentRuntimeFixture
 
 

@@ -86,7 +86,7 @@ def actual_suite():
 
 class IndexBuildProgressTests(unittest.TestCase):
     def test_receipt_identity_does_not_inflate_progress_but_original_sources_do(self):
-        from devflow.runtime.ports.graph import GraphIdentity
+        from devflow.application.runs.graph import GraphIdentity
 
         identity = GraphIdentity("run", "thread", 1, "graph", 1)
         reference = lambda key: {"artifact_id": key, "sha256": "a" * 64, "size_bytes": 1, "classification": "restricted_raw"}

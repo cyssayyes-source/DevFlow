@@ -11,7 +11,7 @@ from devflow.context.builder import canonical_bytes
 from devflow.infrastructure.sqlite import request_digest
 from devflow.runtime.compaction_adoption_records import load_adoption_record, segment_binding
 from devflow.agent.state.compaction_link import StoppedCompactionLink
-from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition
+from devflow.application.runs.graph import DrainEvidence, GraphPosition, TaskPosition
 from devflow.application.common.errors import StorageError
 from tests.agent.test_compaction_link_documents import link_fixture
 from tests.storage import test_sqlite as storage_support

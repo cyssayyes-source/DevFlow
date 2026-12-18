@@ -10,7 +10,7 @@ from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
 from devflow.runtime.human import HumanWaitService
 from devflow.application.common.errors import AdmissionDenied
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition, WaitEvidence, WaitPosition
+from devflow.application.runs.graph import DrainEvidence, GraphPosition, TaskPosition, WaitEvidence, WaitPosition
 from devflow.application.common.errors import IdempotencyConflict
 from devflow.runtime.scheduler import _stamp
 from devflow.tools.validation import canonical_bytes

@@ -18,7 +18,7 @@ from devflow.agent.tool_cycle import (
     ToolCallState, ToolCycleState, ToolGroup, ToolObservation, compile_tool_cycle_graph,
 )
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphIdentity, ResumeIntent
+from devflow.application.runs.graph import GraphIdentity, ResumeIntent
 from tests.agent.test_decisions import basis
 from tests.agent.test_human import LedgerRuntime, RootState
 

@@ -16,7 +16,7 @@ from devflow.runtime import native_catalog, native_patch_catalog, native_process
 from devflow.runtime.health import HealthGate
 from devflow.runtime.patches import PatchJournal
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.graph import GraphIdentity
+from devflow.application.runs.graph import GraphIdentity
 from devflow.application.common.errors import StorageError
 from devflow.runtime.processes import ProcessJournal
 from devflow.runtime.runs import RunService

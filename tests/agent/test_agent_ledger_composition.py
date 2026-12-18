@@ -29,7 +29,7 @@ from devflow.infrastructure.sqlite.instance import DataDirectoryLease
 from devflow.runtime.agent_ledger import AgentLedger
 from devflow.runtime.health import HealthGate
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.application.runs.graph import GraphPosition
 from devflow.runtime.scheduler import RunScheduler
 from tests.runtime import test_agent_ledger as ledger_support
 

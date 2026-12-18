@@ -26,7 +26,7 @@ from devflow.infrastructure.backups.manifest import (
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.ports.graph import DrainEvidence, GraphIdentity, GraphPosition, TaskPosition
+from devflow.application.runs.graph import DrainEvidence, GraphIdentity, GraphPosition, TaskPosition
 
 
 NOW = "2026-12-06T00:00:00Z"

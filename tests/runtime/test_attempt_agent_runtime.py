@@ -26,7 +26,7 @@ from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.models import ModelProtocol
-from devflow.runtime.ports.graph import GraphPosition
+from devflow.application.runs.graph import GraphPosition
 from devflow.agent.state.logical_model import ModelLoopLimit, PreparedLogicalModel
 from devflow.application.models.ports import ModelBinding
 from devflow.tools.validation import canonical_bytes

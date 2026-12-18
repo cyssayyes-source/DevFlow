@@ -29,7 +29,7 @@ from devflow.agent.run_graph import (
     compile_run_graph, select_ready_step,
 )
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphIdentity, GraphPosition, InputBatch
+from devflow.application.runs.graph import GraphIdentity, GraphPosition, InputBatch
 from tests.agent.test_decisions import basis
 from tests.agent.test_workflows import ToolRuntimeFixture
 

@@ -181,21 +181,10 @@ class ApplicationLayeringTests(unittest.TestCase):
             with self.subTest(service=source.stem):
                 self.assertEqual(direct_sql, [])
 
-    def test_graph_port_compatibility_preserves_concrete_types(self):
-        from devflow.agent.state import ports
-        from devflow.application.runs import graph
-        from devflow.runtime.ports import graph as legacy
-
-        for name in legacy.__all__:
-            with self.subTest(name=name):
-                self.assertIs(getattr(ports, name), getattr(graph, name))
-                self.assertIs(getattr(legacy, name), getattr(graph, name))
-
     def test_legacy_ports_reexport_canonical_errors_and_workspace_facts(self):
         from devflow.application.common.errors import AdmissionDenied, ArtifactError, StorageError
         from devflow.workspaces.models import FileSnapshot
         from devflow.application.runs.admission import RunAdmission
-        from devflow.runtime.ports.graph import GraphIdentity as LegacyGraphIdentity
         from devflow.agent.state.ports import GraphIdentity
         from devflow.agent.ports import AgentRuntime
         from devflow.application.tool_execution.ports import ExecutionBackend
@@ -220,8 +209,6 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
         from devflow.agent.state.graph_recovery import UnenteredWaitProof
         from devflow.agent.state.resource import ResourceBoundary
-
-        self.assertIs(LegacyGraphIdentity, GraphIdentity)
 
     def test_api_and_application_dependencies(self):
         from devflow.check_architecture import main

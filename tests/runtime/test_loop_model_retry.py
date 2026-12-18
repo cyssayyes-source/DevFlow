@@ -12,7 +12,7 @@ from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.models import ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.state.controlled_run import CONTROLLED_RUN_GRAPH_VERSION, CONTROLLED_RUN_STATE_VERSION
-from devflow.runtime.ports.graph import DrainEvidence, GraphPosition, TaskPosition
+from devflow.application.runs.graph import DrainEvidence, GraphPosition, TaskPosition
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_attempt_gateway as support
 

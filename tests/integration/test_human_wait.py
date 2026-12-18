@@ -13,7 +13,7 @@ from devflow.runtime.dispatch import GraphCoordinator
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import WaitConsumption
 from devflow.runtime.ports.control import PauseCommand
-from devflow.runtime.ports.graph import WaitBinding
+from devflow.application.runs.graph import WaitBinding
 from tests.agent.test_human import compile_root
 from tests.runtime.test_human import HumanFixture
 

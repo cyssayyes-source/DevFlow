@@ -7,7 +7,7 @@ import unittest
 
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.agent.graph_adapter import GraphConflict
-from devflow.runtime.ports.graph import ResumeIntent
+from devflow.application.runs.graph import ResumeIntent
 from tests.agent import test_consumed_boundary as consumed_fixtures
 from tests.agent import test_tool_interrupt_boundary as tool_fixtures
 

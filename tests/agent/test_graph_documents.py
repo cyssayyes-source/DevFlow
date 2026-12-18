@@ -12,7 +12,7 @@ from devflow.agent.graph_documents import (
     GRAPH_DOCUMENT_SCHEMA, GRAPH_SCHEMA_URI, GraphDocumentError,
     decode_graph_document, encode_graph_document,
 )
-from devflow.runtime.ports.graph import (
+from devflow.application.runs.graph import (
     AppliedInputs, DrainEvidence, GraphIdentity, GraphPosition, InputBatch,
     ResumeIntent, TaskPosition, WaitBinding, WaitEvidence, WaitPosition,
 )

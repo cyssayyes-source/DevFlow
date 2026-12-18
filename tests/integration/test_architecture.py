@@ -48,7 +48,7 @@ class ArchitectureTests(unittest.TestCase):
 
     def test_port_gate_allows_plain_types_and_unrelated_names(self):
         source = ("from dataclasses import dataclass\nfrom typing import Protocol\n"
-                  "from devflow.runtime.ports.graph import GraphIdentity\n"
+                  "from devflow.application.runs.graph import GraphIdentity\n"
                   "import langchainish, deepagent\n")
         self.assertEqual(_forbidden_port_imports(source), ())
 

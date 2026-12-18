@@ -15,7 +15,7 @@ from langgraph.types import interrupt
 
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
-from devflow.runtime.ports.graph import GraphIdentity, InputBatch, ResumeIntent, WaitBinding
+from devflow.application.runs.graph import GraphIdentity, InputBatch, ResumeIntent, WaitBinding
 
 
 class FixtureState(TypedDict, total=False):

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from contracts.validation import loads
 from devflow.agent.graph_documents import decode_graph_document
 from devflow.application.common.errors import AdmissionDenied
-from devflow.runtime.ports.graph import AppliedInputs
+from devflow.application.runs.graph import AppliedInputs
 from tests.integration.test_run_supervision import SupervisorFixture
 from tests.runtime.test_agent_runtime import AgentRuntimeFixture
 
