@@ -25,7 +25,11 @@ from devflow.runtime.ports.context import SourceGuard
 from devflow.runtime.ports.admission import AdmissionDenied
 from devflow.runtime.role_candidates import ToolCallMapping
 from devflow.runtime.scheduler import RunScheduler
-from devflow.runtime.validation_tool_calls import ValidationToolCalls, selector_arguments
+from devflow.application.tool_execution.validation_calls import ValidationToolCalls, selector_arguments
+from devflow.runtime.validation_tool_calls import (
+    WorkspaceValidationPolicyAdapter,
+    verify_validation_mapping as verify_legacy_validation_mapping,
+)
 from devflow.runtime.validation_child_environment import expected_environment
 from devflow.runtime.validation_applicability import ValidationApplicabilityService
 from devflow.runtime.ports.execution import ExecutionError
@@ -96,7 +100,7 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
         with patch.object(WorkspaceService, "create", register_workspace), \
              patch.object(RunScheduler, "schedule", freeze_before_schedule):
             self.setup_process()
-        self.validation_calls = ValidationToolCalls(self.policies, self.gateway)
+        self.validation_calls = ValidationToolCalls(WorkspaceValidationPolicyAdapter(self.policies), self.gateway)
         self.mapping = self._mapping()
 
     def _clean_shared_runtime_mutations(self):
@@ -164,7 +168,7 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
         verifier = ToolCallVerifier(roles, f.sources.source_check)
         self.gateway = ReadOnlyToolGateway(self.scheduler, self.runs, self.catalog.metadata, self.store,
             bindings=(), process=self.journal, call_check=verifier)
-        self.validation_calls = ValidationToolCalls(self.policies, self.gateway)
+        self.validation_calls = ValidationToolCalls(WorkspaceValidationPolicyAdapter(self.policies), self.gateway)
         verifier.validation = self.validation_calls
         self.source = self.artifacts.get_artifact(group.group_ref)
         self.assertIsNotNone(self.source)
@@ -193,6 +197,13 @@ class FrozenValidationCallTests(ValidationProcessFixture, unittest.IsolatedAsync
             self.assertEqual(replay_doc["request"]["validation_request_hash"], doc["request"]["validation_request_hash"])
         with self.db.transaction() as tx:
             self.assertTrue(self.validation_calls.verify(tx, doc, self.mapping))
+            verify_legacy_validation_mapping(
+                tx,
+                doc["request"],
+                doc["validation_request"]["document"],
+                self.mapping.call_id,
+                self.mapping.invocation,
+            )
         await self.approve(prepared)
         start = self.journal.backend.start
         starts = []

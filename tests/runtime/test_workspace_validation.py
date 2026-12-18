@@ -1,6 +1,7 @@
 """Trusted policy/freeze tests; synthetic assessments are not machine evidence."""
 
 import asyncio
+from contextlib import nullcontext
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
@@ -23,6 +24,7 @@ from devflow.runtime.workspace_validation import (
     UnittestScope, WorkspaceValidationPolicies, _decode, policy_document,
 )
 from tests.runtime.support import RuntimeFixture
+from tests.support.sqlite import clear_schema_image_cache
 
 
 def example_scope(scope_id="unit"):
@@ -161,6 +163,7 @@ class ValidationWorkerOwnershipTests(unittest.IsolatedAsyncioTestCase):
 
         finalizer = RunFinalizer.__new__(RunFinalizer)
         finalizer.validation = SimpleNamespace(observe_completion=collect)
+        finalizer.database = SimpleNamespace(read_session=nullcontext, write_session=nullcontext)
         task = asyncio.create_task(finalizer._validation_observation(GraphIdentity("run", "thread", 1, "graph", 1)))
         self.addAsyncCleanup(self._cleanup, task, release)
         for _ in range(100):
@@ -188,8 +191,10 @@ class ValidationWorkerOwnershipTests(unittest.IsolatedAsyncioTestCase):
 class ValidationPolicyUpgradeTests(RuntimeFixture, unittest.TestCase):
     def test_actual_previous_schema_run_keeps_no_policy_after_upgrade_and_later_configuration(self):
         bundled = Path(__file__).resolve().parents[2] / "backend" / "migrations"
-        migration_temp = tempfile.TemporaryDirectory()
+        migration_temp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2])
         self.addCleanup(migration_temp.cleanup)
+        self.addCleanup(clear_schema_image_cache)
+        clear_schema_image_cache()
         previous = Path(migration_temp.name)
         for migration in bundled.glob("*.sql"):
             if int(migration.name[:4]) <= 45:
@@ -202,9 +207,10 @@ class ValidationPolicyUpgradeTests(RuntimeFixture, unittest.TestCase):
         with patch.object(SqliteDatabase, "__init__", construct):
             self.setup_runtime()
         run = self.new_run()
-        identity = self.scheduler.schedule(run["id"])
         self.db.migrations_dir = bundled
-        self.assertEqual(self.db.initialize(), 46)
+        latest_migration = max(int(path.name[:4]) for path in bundled.glob("*.sql"))
+        self.assertEqual(self.db.initialize(), latest_migration)
+        identity = self.scheduler.schedule(run["id"])
         policies = WorkspaceValidationPolicies(self.scheduler, self.store)
         frozen = policies.frozen(run["id"])
         self.assertIsNone(frozen.policy_version)

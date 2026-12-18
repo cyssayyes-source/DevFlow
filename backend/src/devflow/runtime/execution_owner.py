@@ -30,7 +30,8 @@ from devflow.runtime.activity import RunActivityService
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.validation_agent_sources import ValidationAgentSources
 from devflow.runtime.validation_records import ValidationJournal
-from devflow.runtime.validation_tool_calls import ValidationToolCalls
+from devflow.application.tool_execution.validation_calls import ValidationToolCalls
+from devflow.runtime.validation_tool_calls import WorkspaceValidationPolicyAdapter
 from devflow.runtime.approval_display import ApprovalDisplayService, ApprovalRedactionPolicy
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.compaction_driver import CompactionRunBoundary
@@ -230,7 +231,9 @@ class AgentExecutionOwner:
                         LocalIndexBuildJob(index_runtime.context, service=index_runtime.service)))
             self.tools = ReadOnlyToolGateway(scheduler, runs, metadata, store, bindings=bindings,
                 patch=journal, process=process, call_check=verifier, observations=observations)
-            verifier.validation = ValidationToolCalls(self.validation_policies, self.tools)
+            verifier.validation = ValidationToolCalls(
+                WorkspaceValidationPolicyAdapter(self.validation_policies), self.tools
+            )
             self.human = HumanWaitService(scheduler, store, question_source_check=self.roles.question_check)
             self.inputs = InputService(scheduler, store, self.human)
             display = ApprovalDisplayService(scheduler.database, store, store, policy=projection_policy)

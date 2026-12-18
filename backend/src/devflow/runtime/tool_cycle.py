@@ -38,7 +38,7 @@ from devflow.application.tool_execution.settle import approval_denial_consumed
 from devflow.application.tool_execution.ports import ToolExecutionGateway
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import PreparedToolCall
-from devflow.runtime.validation_tool_calls import ValidationToolCalls
+from devflow.application.tool_execution.validation_calls import ValidationToolCalls
 from devflow.tools.validation import canonical_bytes
 
 

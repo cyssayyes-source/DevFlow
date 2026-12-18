@@ -32,7 +32,7 @@ NOW = "2026-12-06T00:00:00Z"
 
 class RuntimeFixture:
     def setup_runtime(self):
-        temporary = tempfile.TemporaryDirectory()
+        temporary = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2])
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.lease = DataDirectoryLease(self.root).__enter__()

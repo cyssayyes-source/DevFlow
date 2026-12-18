@@ -79,6 +79,10 @@ class RunFinalizer:
             raise asyncio.CancelledError
         return result
 
+    async def _validation_observation(self, identity: GraphIdentity) -> ValidationCompletionObservation:
+        """Join validation collection before propagating cancellation to the Run owner."""
+        return await self._storage_phase(lambda: self.validation.observe_completion(identity))
+
     def _barrier(self, tx: SqliteUnitOfWork, identity: GraphIdentity, segment_id: str,
                  candidate_id: str) -> tuple[sqlite3.Row, sqlite3.Row, GraphPosition]:
         self.scheduler.require_ready()
@@ -147,7 +151,7 @@ class RunFinalizer:
             return checked
         version, candidate, position, artifact = checked
         await self._verify(position, candidate_id)
-        observation = await self._storage_phase(lambda: self.validation.observe_completion(identity))
+        observation = await self._validation_observation(identity)
         if observation.status == "failed" and self._settle_failed_validation is not None:
             return await self._settle_failed_validation(identity, segment_id, candidate_id, observation)
         return await self._storage_phase(lambda: self._publish_and_commit(

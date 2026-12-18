@@ -368,3 +368,8 @@ class WorkspaceValidationPolicies:
         if (require_passed and observation.frozen and observation.frozen.scopes
                 and observation.status != "passed"):
             raise AdmissionDenied("COMPLETION_VALIDATION_" + observation.status.upper())
+
+
+def frozen_validation_for(db: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> FrozenRunValidation | None:
+    """Read immutable validation state for replay verification without a service instance."""
+    return WorkspaceValidationPolicies._frozen(db, run_id)
