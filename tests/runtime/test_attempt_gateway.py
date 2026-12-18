@@ -21,7 +21,7 @@ from contracts.validation import ContractError, loads
 from devflow.agent.role_output import role_output_schema
 from devflow.agent.role_instructions import role_instruction
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.accounting import read_loop_accounting
+from devflow.infrastructure.sqlite.repositories.accounting import read_loop_accounting
 from devflow.runtime.model_dispatch import GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.application.common.errors import AdmissionDenied

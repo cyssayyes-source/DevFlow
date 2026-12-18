@@ -20,7 +20,7 @@ from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
 from devflow.memory import MemoryAccess, MemoryDetails, MemoryScope, MemoryService
 from devflow.memory.context_source import WorkspaceExperienceSource
 from devflow.memory.workspace_version import WorkspaceMemoryVersions
-from devflow.runtime.accounting import read_loop_accounting
+from devflow.infrastructure.sqlite.repositories.accounting import read_loop_accounting
 from devflow.runtime.models import ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy

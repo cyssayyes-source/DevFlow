@@ -16,7 +16,7 @@ from devflow.agent.logical_model import preparation
 from devflow.agent.role_preparation import StoppedRolePreparationReader
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
-from devflow.runtime.accounting import read_loop_accounting
+from devflow.infrastructure.sqlite.repositories.accounting import read_loop_accounting
 from devflow.runtime.compaction_context import CompactionContextService
 from devflow.runtime.compaction_model import ActiveCompactionPreparation
 from devflow.runtime.dispatch import GraphCoordinator

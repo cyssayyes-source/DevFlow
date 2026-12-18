@@ -21,7 +21,7 @@ from devflow.agent.logical_run import compile_logical_run_graph
 from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
-from devflow.runtime.accounting import read_loop_accounting
+from devflow.infrastructure.sqlite.repositories.accounting import read_loop_accounting
 from devflow.runtime.agent_runtime import AgentRuntimeService
 from devflow.runtime.agent_sources import AgentSourceService
 from devflow.runtime.dispatch import GraphCoordinator

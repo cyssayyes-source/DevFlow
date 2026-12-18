@@ -14,7 +14,7 @@ from devflow.agent.decisions import PlanRequirements
 from devflow.context.meter import ByteEstimatePolicy
 from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.models.attempt_providers import ADAPTER_VERSION
-from devflow.runtime.accounting import read_loop_accounting
+from devflow.infrastructure.sqlite.repositories.accounting import read_loop_accounting
 from devflow.runtime.compaction_policy import CompactionPolicy
 from devflow.runtime.models import ModelProtocol
 from devflow.application.common.artifacts import ArtifactRef

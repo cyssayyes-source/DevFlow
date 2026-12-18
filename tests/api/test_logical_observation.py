@@ -13,8 +13,7 @@ from devflow.api.desktop import DesktopSession
 from devflow.api.logical_observation import CAPABILITY, LogicalObservationApi
 from devflow.api.observation import LOGICAL_PREFIX, ObservationApi
 from devflow.api.server import DesktopHttpServer, HttpLimits
-from devflow.runtime.accounting_events import append_accounting_update
-from devflow.application.common.errors import QueryError
+from devflow.infrastructure.sqlite.repositories.events import append_accounting_update
 from tests.support.run_queries import run_queries
 from tests.api.test_desktop import HEADER, VERSIONS, Runtime, startup
 from tests.runtime import test_logical_runs as creation
@@ -93,7 +92,7 @@ class LogicalObservationHttpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(value["messages"]["items"][0]["content"], self.f.request["text"])
         self.assertEqual(self.dump(), before)
         original = self.queries.logical_snapshot(self.run["id"])
-        from devflow.runtime.accounting import read_loop_accounting
+        from devflow.infrastructure.sqlite.repositories.accounting import read_loop_accounting
 
         def concurrent_commit(reader, run_id):
             self.append()

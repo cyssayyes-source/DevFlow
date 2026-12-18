@@ -8,9 +8,8 @@ from unittest.mock import patch
 
 from contracts.run_accounting_v1 import decode_accounting, encode_accounting
 from devflow.infrastructure.sqlite.artifacts import SqliteArtifactRegistry
-from devflow.runtime.accounting import read_loop_accounting
+from devflow.infrastructure.sqlite.repositories.accounting import read_budget, read_loop_accounting
 from devflow.runtime.active_time import RunActiveTime
-from devflow.runtime.budgets import read_budget
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.common.errors import StorageError
 from devflow.tools.validation import canonical_bytes

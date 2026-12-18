@@ -5,7 +5,7 @@ import unittest
 
 from contracts.accounting_events_v1 import decode_accounting_event, encode_accounting_event
 from contracts.validation import loads
-from devflow.runtime.accounting import read_loop_accounting
+from devflow.infrastructure.sqlite.repositories.accounting import read_loop_accounting
 from devflow.runtime.activity import RunActivityService
 from devflow.application.common.errors import StorageError
 from tests.runtime import test_logical_preparation as logical

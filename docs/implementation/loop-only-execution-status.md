@@ -458,7 +458,7 @@ No seven-budget values, fake deadline, global accounting revision or execution
 authorization is introduced. Original frozen schemas and release fingerprints
 remain unchanged.
 
-`runtime.accounting.read_loop_accounting(reader, run_id)` requires the caller's
+`infrastructure.sqlite.repositories.accounting.read_loop_accounting(reader, run_id)` requires the caller's
 original SQLite snapshot/UoW and explicit hash-verified loop-only configuration.
 It counts all retained `model_steps`, including cancelled/superseded ones, and
 all committed `model_attempts`, including unsent reservations. An attempt's
@@ -490,7 +490,7 @@ Validation, with `PYTHONPATH=backend/src` for runtime tests:
   31 schemas, OpenAPI and 10 release baselines verified
 .venv/Scripts/python.exe -m unittest tests.runtime.test_loop_accounting -v
   Final 6 tests, 11.452s, OK, no skips
-.venv/Scripts/python.exe -m mypy --no-incremental contracts/run_accounting_v1.py backend/src/devflow/runtime/accounting.py
+.venv/Scripts/python.exe -m mypy --no-incremental contracts/run_accounting_v1.py backend/src/devflow/infrastructure/sqlite/repositories/accounting.py
   Final 2 modules, success
 ```
 
@@ -531,7 +531,7 @@ The frozen `append_events` method still rejects it. Validation or SQL failure
 poisons the UoW even when the caller catches the error, including a second-event
 trigger failure after the first event was staged.
 
-`runtime.accounting_events.append_accounting_update` selects the original
+`infrastructure.sqlite.repositories.events.append_accounting_update` selects the original
 hash-verified mode inside the caller's UoW. Legacy Runs retain `budget.updated`.
 RunActivityService emits new accounting for actual persisted begin/tick/close
 changes; logical preparation appends after its original step and receipt in the
@@ -554,7 +554,7 @@ Validation (`PYTHONPATH=backend/src` for runtime/storage tests):
   Initial 15 methods, 19.118s: 11 passed, 4 fixture methods failed
   Corrected 4 methods: 3.980s, OK, no skips
   Strengthened failed-batch method (second event SQL guard): 5.255s, OK
-.venv/Scripts/python.exe -m mypy --no-incremental contracts/accounting_events_v1.py backend/src/devflow/infrastructure/sqlite/database.py backend/src/devflow/runtime/accounting_events.py backend/src/devflow/runtime/activity.py backend/src/devflow/runtime/logical_steps.py backend/src/devflow/runtime/models.py
+.venv/Scripts/python.exe -m mypy --no-incremental contracts/accounting_events_v1.py backend/src/devflow/infrastructure/sqlite/database.py backend/src/devflow/infrastructure/sqlite/repositories/events.py backend/src/devflow/runtime/activity.py backend/src/devflow/runtime/logical_steps.py backend/src/devflow/runtime/models.py
   6 production modules, success
 .venv/Scripts/python.exe -m unittest tests.storage.test_sqlite tests.runtime.test_logical_preparation tests.runtime.test_models.ModelGatewayTests.test_retry_wait_persists_retirement_backoff_and_original_input tests.runtime.test_models.ModelGatewayTests.test_usage_revision_is_delta_and_idempotent_even_after_run_terminal tests.runtime.test_models.ModelGatewayTests.test_unknown_retains_budget_until_late_actual_cleanup tests.runtime.test_models.ModelGatewayTests.test_completed_response_reused_after_restart_without_second_request tests.runtime.test_models.ModelGatewayTests.test_pause_after_reservation_allows_settlement_but_blocks_new_attempt tests.integration.test_active_time_boundaries.ActiveTimeBoundaryTests.test_pause_tail_counts_but_confirmed_idle_and_continue_only_do_not tests.integration.test_active_time_boundaries.ActiveTimeBoundaryTests.test_formal_cancellation_closes_original_time_once -v
   41 existing affected tests, 94.560s, OK, no skips
