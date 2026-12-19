@@ -1,7 +1,7 @@
 # A0 Credential Binding
 
-`runtime.ports.credentials.ProviderBinding` is a frozen, non-secret configuration
-value: `config_id`, `config_version`, `provider_id`, `api_profile`, `endpoint`,
+`application.common.credentials.ProviderBinding` is a frozen, non-secret configuration
+value with `config_id`, `config_version`, `provider_id`, `api_profile`, `endpoint`,
 `credential_ref`, `purpose="generation"`, and `trusted_local_development=False`.
 It normalizes base URLs and validates the OpenAI/DeepSeek profile pairing.
 HTTP is available only with explicit trusted local development configuration

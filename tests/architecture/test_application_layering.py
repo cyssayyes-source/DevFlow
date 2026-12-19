@@ -241,7 +241,7 @@ class ApplicationLayeringTests(unittest.TestCase):
             with self.subTest(service=source.stem):
                 self.assertEqual(direct_sql, [])
 
-    def test_legacy_ports_reexport_canonical_errors_and_workspace_facts(self):
+    def test_migrated_contracts_are_available_at_current_entrypoints(self):
         from devflow.application.common.errors import AdmissionDenied, ArtifactError, StorageError
         from devflow.workspaces.models import FileSnapshot
         from devflow.application.runs.admission import RunAdmission
@@ -269,6 +269,17 @@ class ApplicationLayeringTests(unittest.TestCase):
         from devflow.agent.state.controlled_run import CONTROLLED_RUN_PROTOCOL
         from devflow.agent.state.graph_recovery import UnenteredWaitProof
         from devflow.agent.state.resource import ResourceBoundary
+
+        for contract in (
+            AdmissionDenied, ArtifactError, StorageError, FileSnapshot, RunAdmission, GraphIdentity,
+            AgentRuntime, ExecutionBackend, BackendProcessIdentity, EvidenceDocument, ArtifactRef,
+            ModelBinding, RetryAfter, SourceVersion, HistoricalRunResult, PreparedCompactionHistory,
+            ParsedCompactionSummary, PreparedCompactionSources, ParsedCompactionInput, CompactionInstruction,
+            LoadedCompactionFact, CompactionSourceSelection, PreparedLogicalModel, CompactionSuccessor,
+            CompactionFallback, StoppedRolePreparation, UnenteredWaitProof, ResourceBoundary,
+        ):
+            self.assertIsInstance(contract, type)
+        self.assertEqual(CONTROLLED_RUN_PROTOCOL, "controlled-run.v1")
 
     def test_api_and_application_dependencies(self):
         from devflow.check_architecture import main
@@ -322,6 +333,60 @@ class ApplicationLayeringTests(unittest.TestCase):
         self.assertIs(CompatibilityGraphIdentity, GraphIdentity)
         self.assertTrue(violations(ast.parse("from devflow.agent.state.ports import GraphIdentity"),
                                    "devflow.application.tool_execution"))
+
+    def test_storage_and_telemetry_dependencies_are_scoped_to_their_adapters(self):
+        from devflow.check_architecture import violations
+
+        for owner, other, statement in (
+            ("memory.service", "memory.ports", "from ..infrastructure.sqlite.repositories import memory as records"),
+            ("conversations.messages", "conversations.policy",
+             "from ..infrastructure.sqlite.repositories.messages import MessageRepository"),
+            ("integrations.telemetry.worker", "integrations.mcp.client",
+             "if TYPE_CHECKING:\n    from ...runtime.telemetry import encode_event"),
+            ("integrations.telemetry.composition", "integrations.telemetry.sdk",
+             "def start():\n    from devflow.runtime.telemetry_consumer import CommittedTelemetryConsumer"),
+        ):
+            tree = ast.parse(statement)
+            for name, permitted in ((owner, True), (other, False)):
+                module = f"devflow.{name}"
+                with self.subTest(source=module, statement=statement):
+                    errors = violations(tree, module.rpartition(".")[0], source_module=module)
+                    self.assertEqual(not errors, permitted, errors)
+
+        mixed = ast.parse("from ..infrastructure.sqlite.repositories import memory, approvals")
+        self.assertEqual(violations(mixed, "devflow.memory", source_module="devflow.memory.service"),
+                         [(1, "devflow.infrastructure.sqlite.repositories.approvals")])
+
+    def test_retired_runtime_imports_are_blocked_inside_runtime(self):
+        from devflow.check_architecture import violations
+
+        for statement in (
+            "from . import ports", "from .ports import credentials", "import devflow.runtime.run_profiles",
+            "from . import queries", "from .workbench import WorkbenchQueries",
+            "if TYPE_CHECKING:\n    from .compaction_policy import Policy",
+            "def recover():\n    from ..runtime import graph_retirement",
+        ):
+            with self.subTest(statement=statement):
+                self.assertTrue(violations(ast.parse(statement), "devflow.runtime"))
+        self.assertEqual(violations(ast.parse("from . import compaction_versions"), "devflow.runtime"), [])
+        self.assertTrue(violations(ast.parse("from .runtime import ports"), "devflow"))
+        self.assertEqual(violations(ast.parse("from .bootstrap import run_desktop"), "devflow"), [])
+
+    def test_agent_forwarders_are_limited_to_the_released_skill_import(self):
+        from devflow.check_architecture import violations
+
+        original = ast.parse("from devflow.agent.agent_documents import decode_agent_document")
+        self.assertEqual(violations(original, "devflow.runtime", source_module="devflow.runtime.agent_sources"), [])
+        self.assertTrue(violations(original, "devflow.runtime", source_module="devflow.runtime.agent_runtime"))
+        for statement in (
+            "from ..agent import run_graph", "from ..agent.human import wait_entry",
+            "if TYPE_CHECKING:\n    from devflow.agent import graph_documents",
+        ):
+            with self.subTest(statement=statement):
+                self.assertTrue(violations(ast.parse(statement), "devflow.runtime",
+                                           source_module="devflow.runtime.agent_sources"))
+        current = ast.parse("from ..agent.graphs import run_graph\nfrom ..agent.nodes import human")
+        self.assertEqual(violations(current, "devflow.runtime"), [])
 
     def test_memory_workspace_version_compatibility_exports_infrastructure_adapter(self):
         from devflow.infrastructure.memory.workspace_version import WorkspaceMemoryVersions

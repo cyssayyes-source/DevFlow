@@ -13,7 +13,7 @@ model; the complete B2 task matrix remains outstanding.
   its `ModelAttemptResult`. Input/output artifacts are validated with the frozen
   v2 validators. Frozen schemas, manifests and release baselines are unchanged.
 - `ModelBinding`, `ModelArtifacts`, `ModelCredentials` and `ModelToolSchemas` in
-  `runtime/ports/model.py` are plain integration capabilities. The runtime
+  `application/models/ports.py` are plain integration capabilities. The runtime
   supplies trusted configuration, artifact registration and credential
   implementations. These ports do not expose business SQLite or Run mutation.
 - `ModelCredentials.resolve(binding)` must recheck revocation and exact endpoint,

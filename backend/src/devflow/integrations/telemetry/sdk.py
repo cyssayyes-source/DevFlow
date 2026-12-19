@@ -144,7 +144,7 @@ def _bounded_transport(transport: httpx.AsyncBaseTransport) -> httpx.AsyncBaseTr
 
 
 def _resource(event: TelemetryEvent) -> OtelResourceSpan:
-    from langfuse.api.opentelemetry import (  # type: ignore[import-not-found]
+    from langfuse.api.opentelemetry import (
         OtelAttribute, OtelAttributeValue, OtelResource, OtelResourceSpan,
         OtelScope, OtelScopeSpan, OtelSpan,
     )
@@ -224,7 +224,7 @@ class LangfuseSdkExporter:
         if version("langfuse") != SDK_VERSION:
             raise ValueError("Unsupported Langfuse SDK version")
         import httpx
-        from langfuse.api.client import AsyncLangfuseAPI  # type: ignore[import-not-found]
+        from langfuse.api.client import AsyncLangfuseAPI
 
         limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
         transport = http_transport if http_transport is not None else httpx.AsyncHTTPTransport(

@@ -7,14 +7,13 @@ returned graph with `DurableGraphAdapter` and `open_checkpoint_store`; do not
 invoke it directly from an HTTP or desktop handler.
 
 The graph stores JSON-compatible identities, immutable references and cursors.
-Business facts remain in A's ledger. The ordinary Python capability contracts
-live in [ports.py](ports.py). Runtime consumes them without importing LangGraph.
-Graph modules re-export the values for existing callers. `AgentRuntime`, `HumanRuntime`,
-`ModelCallRuntime` and `ToolCycleRuntime` are candidate capability requirements,
-not published A-owned implementations. Their methods must validate current
-execution identity, perform transactional admission and provide stable-key
-idempotency. No implementation here obtains a business database, SDK client or
-tool executor.
+Business facts remain in the runtime ledger. [Application graph contracts](../application/runs/graph.py)
+provide graph positions, waits, inputs and driver capabilities. [state/ports.py](state/ports.py)
+re-exports those contracts. [ports.py](ports.py) defines the Agent protocols
+consumed by the runtime. Their implementations validate execution identity,
+perform transactional admission and provide stable-key idempotency.
+See the [Agent compatibility inventory](../../../../docs/architecture/agent-compatibility.md)
+for existing callers and the conditions for removing old import paths.
 
 ## Graph compilation and recovery
 
@@ -96,7 +95,8 @@ provider call and supplies that `ToolGroup` when binding. The parser checks grou
 cardinality, not the business mapping or authorization. Text-only outputs cannot
 invent calls. Non-actors cannot carry execution tool exposure. Question schemas
 must admit a bounded valid answer; evaluator claims still need independently
-verified acceptance facts. Compactor remains disabled.
+verified acceptance facts. Compaction has a separate request and result path
+in the [fallback graph](graphs/fallback_run.py).
 
 ## Coordinator obligations
 
@@ -194,13 +194,10 @@ ledger. They cover prepared withdrawal, actual nested interrupts, reopen/resume,
 consumption before confirmation, one-attempt retry boundaries, result reuse,
 unknown tool outcomes, serial calls, source invalidation, plan dependencies,
 independent acceptance evidence, persistent loop counts and completion continue.
-The fixture ledger is not A's application database or production gateway.
-
-A5a/A5b and A3/A4/A6 implementations, integrated publication and fresh source
-acquisition remain prerequisites for production wiring and G2/G3 acceptance.
-B6 compaction and B7 index orchestration are not enabled by this graph. No real
-model calls, paid requests or actual workspace modifications are performed by
-the fixture tests.
+These fixture tests exercise graph behavior with a test ledger and simulated
+model and tool operations. The [migration plan](../../../../docs/architecture/backend-migration-plan.md)
+tracks separate runtime and desktop integration checks, including the explicit
+compaction profile and fallback behavior.
 
 ## Generic Role Candidates
 
@@ -217,12 +214,11 @@ encode_tool_candidate/decode_tool_candidate codec preserves full ToolRefs,
 Provider names/call IDs, catalog/exposure/profile and original continuation.
 Accompanying text is evidence only and cannot select another action.
 
-A registers those exact bytes, assigns internal call/group IDs and binds each
-to the original provider call and immutable ToolRef. Binding checks cardinality
-only and grants no execution authority. Source freshness, schema availability,
-current policy and transactional admission remain A/C responsibilities.
-The independent candidate schema requires A's reviewed release baseline before
-production generic integration; the existing six-tool Gateway is unchanged.
+The [runtime role service](../runtime/role_candidates.py) registers those exact
+bytes, assigns internal call/group IDs and binds each to the original provider
+call and immutable ToolRef. Binding checks cardinality only and grants no
+execution authority. Runtime still checks source freshness, schema availability,
+current policy and transactional admission.
 
 ## Trusted Role Instructions
 

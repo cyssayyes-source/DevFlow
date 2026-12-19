@@ -30,7 +30,7 @@ storage, approval, or an end-to-end tool chain. Frozen v1/v2 schemas are unchang
   named trusted environment profile. No runner or reservation is fabricated.
   `GitCommandResult` requires verified process-tree stop and drained writers.
 
-The domain facts in `runtime/ports/workspace.py` contain only Python values and
+The domain facts in `workspaces/models.py` contain only Python values and
 protocols. They are candidate internal types, not replacements for the existing
 serialized `FileObservation` or its mandatory persisted evidence references.
 
