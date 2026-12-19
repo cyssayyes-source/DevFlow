@@ -17,9 +17,9 @@
 | 2 | 已提交 `48e8438` | 1 | 六个节点模块、生产导入和测试替换目标 |
 | 3 | 已提交 `f0c3103` | 2 | 七个图编译模块、资源解码及执行入口 |
 | 4 | 已提交 `78b5d58` | 3 | 图适配器统一管理状态访问和恢复证据 |
-| 5 | 本地分组验收通过，待提交 | 4 | Runtime 中来源、压缩、等待与账本的协作接口 |
-| 6 | 待核查 | 3–5 | 依赖检查、兼容路径清单与发布边界核查 |
-| 7 | 待验收 | 0–6 | 整体回归、构建和迁移结果记录 |
+| 5 | 已提交 `bd6126a` | 4 | Runtime 中来源、压缩、等待与账本的协作接口 |
+| 6 | 已提交 `f570cad`，分组验收通过 | 3–5 | 依赖检查、兼容路径清单与发布边界核查 |
+| 7 | 已提交 `be252e2`，整体验收待完成 | 0–6 | [验收记录](#第-7-批整体验收与交接)、构建和迁移结果记录 |
 
 批次按依赖排序。每批可拆成多个能独立回退的小提交，改动、对应测试和类型检查范围一起提交。第 1–3 批已有改动交叠，验收单批时按该批实际文件集确认导入闭合，尤其注意未跟踪的新目录。禁止用整树暂存或重置来划分批次。第 6 批的依赖盘点可提前做，删除旧入口要等调用方迁完。
 
@@ -114,16 +114,77 @@
 ### 第 6 批　依赖和发布边界
 
 - 对照[依赖检查器](../../backend/src/devflow/check_architecture.py)核对生产代码、测试、探针、桌面脚本和契约生成器。逐项记录兼容入口的调用方、保留理由、移除条件。无调用方且无外部或持久化兼容要求的转发模块才可单独删除。
-- `memory`、`conversations`、`integrations` 未列入检查器的主扫描表。先区分仓储适配、兼容导出、遥测组装和业务策略。仅对已确认的依赖规则补正反例，覆盖相对导入、函数内导入和类型检查分支。无需为扩大扫描范围重写合法适配器。
+- 基线中 `memory`、`conversations`、`integrations` 未列入检查器的主扫描表。先区分仓储适配、兼容导出、遥测组装和业务策略。仅对已确认的依赖规则补正反例，覆盖相对导入、函数内导入和类型检查分支。无需为扩大扫描范围重写合法适配器。
 - **通过条件**　新增违规依赖能被测试捕获。旧路径均有处理结论，兼容保留项可追溯。核对桌面启动、契约和原生工具清单，不能通过放宽断言、缩减指纹覆盖或修改历史记录过关。
 
 **贯穿所有批次的发布约束**　先检查 [GATEWAY_SOURCES](../../backend/src/devflow/runtime/native_source_digest.py) 和各目录独有的源码清单。[技能目录](../../backend/src/devflow/runtime/native_skill_catalog.py) 包含 `runtime/agent_sources.py`，仅修改导入也会改变摘要。基线组合目录无索引为 9、有索引为 10。保持实现不变时核对摘要与绑定一致。确需改变受保护内容时，单独按[原生工具发布规则](../implementation/native-release-boundary.md)评估受影响组件、组合 ToolRef、目录与配置版本，验证旧配置拒绝静默替换。不得覆盖已发布的同版本定义。历史 Run 和用户数据升级不包含在本计划中。
+
+**实施记录**　以 `bd6126a` 为回退点。检查器递归扫描整个 `devflow` 源码树，包含根目录启动入口和上述三个包的 22 个模块。记忆适配器和会话兼容导出只能引用各自的存储依赖。遥测组装、配置和事件编解码按调用模块限定例外。MCP 适配器和纯策略模块不继承这些例外。检查器逐项解析同一条语句中的多个导入，覆盖相对、函数内和类型检查分支。
+
+**兼容结论**　[Agent 清单](agent-compatibility.md)记录 21 个兼容入口。[其他后端入口清单](backend-compatibility.md)列出保留项、移除条件及已退出的 48 个 `runtime.ports` 模块和三个 Runtime 转发模块。生产代码禁用已退出路径和前 3 批的 20 个旧 Agent 模块，保留 `runtime.agent_sources` 对 `agent.agent_documents` 的指纹绑定。四个未发现仓内 Python 导入的转发模块仍可能有外部调用，本批保留。已修正凭据、模型和工作区适配器说明中的旧导入路径。
+
+**发布核查**　对照 `73be740`，七类原生工具的源码和资源摘要未变。组合目录仍为 9 和 10，逻辑与压缩配置分别绑定格式 2、状态 7 和格式 3、状态 12。[Electron 启动器](../../desktop/src/main/backend/ownedBackend.ts)保留元数据、只读、逻辑及逻辑工具模式。[后端入口](../../backend/src/devflow/__main__.py)验证启动管道后调用 `bootstrap.run_desktop`。压缩模式由后端显式参数 `--desktop-compaction-agent` 启用，当前 Electron 启动器未传此参数。
+
+**本地验证**　Windows 下 `python -m devflow.check_architecture` 和 `python -m devflow.check --smoke --workers 2`（77 项测试、242 项子测试） 通过。桌面启动、逻辑与压缩模式、原生摘要和组合目录 5 个测试文件共 15 项通过。`python -m contracts.check --base-ref 73be740` 验证 47 份 Schema、OpenAPI、20 份发布基线和 245 项测试，`npm --prefix desktop run contracts:check` 通过。检查器通过 mypy，修改的 Python 文件通过 Ruff。第 5 批记录的 29 个导入已用于实际契约断言。全套回归、跨平台验证与构建留待第 7 批。
 
 ### 第 7 批　整体验收与交接
 
 1. 在同一候选提交上完成下列回归。对照[后端 CI](../../.github/workflows/backend.yml) 核对 Windows、Ubuntu 的 Python 3.12 和 3.13 结果，并按[契约 CI](../../.github/workflows/contracts.yml) 验证契约。记录 Ruff、mypy、模型传输契约和 wheel 构建结果。若要交付桌面安装包，再执行原生工具发布文档中的打包和验证步骤。
 2. 用已有集成用例核对完整路径。正常 Run 能完成并结算，审批或询问暂停后能重开恢复，取消和崩溃后无重复副作用，压缩失败能正确回退，工作区回滚保留用户后续修改并报告冲突。
 3. 更新[迁移状态](../architecture-migration.md)和受影响的模块说明。每批记录提交号、验证命令、结果、未覆盖平台、保留兼容项及回退点。未验证项标为待验收，全部通过后再标记本轮完成。
+
+#### 本地验收记录（2026-12-19）
+
+**候选范围**　第 6 批提交为 `f570cad`，第 7 批代码与测试提交为 `be252e2`。提交前已核对后端源码、测试、类型配置和遥测示例补丁与验收快照一致。分组结果包含修复前的首跑和修复后的定向复测，尚无同一提交的四组全量通过记录。
+
+**变更边界**　SQLite 3.45 构造 FTS5 表时允许读取主库的 `data_version`，仍拒绝写入该设置。目录启动按内容定位已发布工件时复用读取会话，写事务内再次确认。组合和只读目录实测各打开 3 个只读连接，上限为 8。检查点复制在无 Windows 文件属性的系统仍检查目录、文件类型及链接。历史库样本按指定版本独立建库，验证历史行、外键、不可变约束及失败回滚。未更改已发布迁移、原生工具指纹清单或组合目录 9、10，沿用第 6 批两份兼容清单。
+
+| 检查 | Windows | Ubuntu 24.04（本机 WSL） |
+| --- | --- | --- |
+| Python | 3.12.14、3.13.9，另用独立 3.13.15 复验 | 3.12.3、3.13.15 |
+| `devflow.check --smoke --workers 2` | 两组各 77 项、244 项子测试通过 | 两组各 77 项、244 项子测试通过 |
+| `devflow.check_architecture`、后端 Ruff | 通过 | 通过 |
+| 严格 mypy | 两组各 461 个文件通过 | 指定 `--platform win32` 两组各 461 个文件通过。原生 Linux 检查各有 6 个文件、43 个 Windows 专属 API 诊断 |
+| `tests.models.langchain_transport_contract` | 两组各 61 项通过 | 两组各 61 项通过 |
+| `uv build` | 两组 sdist、wheel 构建通过 | 两组 sdist、wheel 构建通过 |
+| `devflow.check --all --workers 2` | 3.13 首跑在 Runtime 停止，失败用例已定向复验。3.12 仅分组验证 | 两版按套件分组运行，待整套复验 |
+
+**Runtime 回归**　长套件在本轮修复前启动，以下各行分别记录首跑和复验，不累加通过数。Windows 的失败数包含两个子测试。
+
+| 环境 | 首跑 | 复验 |
+| --- | --- | --- |
+| Windows 3.13 | 应用单元 193 通过。Runtime 1031 通过、26 失败 | 原 24 个失败用例全部通过，包含 57 个子测试 |
+| Ubuntu 3.12 | 897 通过、152 跳过、6 失败 | 6 项通过 |
+| Ubuntu 3.13 | 891 通过、152 跳过、12 失败 | 与 3.12 共同的 6 项通过，其余 6 项在 Windows 3.13 均通过，Ubuntu 计时复核见下文 |
+
+测试修正覆盖旧库建库、目录和角色绑定、历史来源批量读取、后继准备的错误码与并行测试报告。保留对过期来源、未授权角色和非法后继的拒绝断言。Ubuntu 3.12 集成首跑 203 通过、358 跳过、1 失败，入口崩溃恢复单独复测通过。3.13 集成首跑 199 通过、350 跳过、13 失败，异常恢复两项复测通过，依赖 Windows 的用例在对应平台核验。
+
+**契约与构建产物**　两平台 Python 3.12 均验证 47 份 Schema、OpenAPI、20 份发布基线和 245 项测试。Windows 使用 `python -m contracts.check --base-ref 73be740`，桌面端 `npm --prefix desktop run contracts:check` 通过。Windows 两个 wheel 各有 697 个后端 Python、迁移 SQL 和契约 JSON 文件与源码一致，含全部 57 个 SQL 迁移。Ubuntu 两个 wheel 的包内容一致，均包含 Agent 的 documents、nodes 和 graphs。
+
+**运行路径**　Windows 3.12 的 [Run 驱动](../../tests/integration/test_run_driver.py)验证问题回答后继续原等待。四角色正常完成用例首次超时，Windows 3.13 单独复测通过。[正式结算](../../tests/integration/test_run_finalization.py)、[取消事务与重放](../../tests/integration/test_cancel_transaction.py)、[入口崩溃恢复](../../tests/integration/test_input_application.py)、[无效摘要回退](../../tests/integration/test_compaction_execution_owner.py)和[回滚时保留用户后续修改并报告冲突](../../tests/workspace/test_windows_workspace.py)均有 Windows 通过记录。两版 Ubuntu 的工具账本、计时边界及补丁迁移共 6 项、4 项子测试复测通过。Windows 继续使用真实句柄，Linux 的账本用例通过测试适配器读取临时文件。
+
+**Windows 集成回归**　3.13 首跑 543 通过、19 失败，其中准备阶段取消还出现 1 次清理错误。19 个失败用例在修复或隔离后均有通过记录。授权和观察迁移使用真实旧库，角色测试核对 Planner 与 Actor 的工具清单，备份测试在实际读取工件时注入 SQLite 拒绝。组合启动、压缩命令行、逻辑桌面确认及命名文件写入在原时间限制内复验通过。Windows 3.13 的 `python -m pytest tests/agent -q -n 2` 整组 453 项、1423 个子测试通过，该组在停机查询修复前启动。
+
+**安全退出**　[取消仓储](../../backend/src/devflow/infrastructure/sqlite/repositories/run_cancellation.py)将等待回答和等待审批的 Run 纳入退出扫描。退出检查与图仓储共用未退役图段查询，只有与终态、结果消息及原执行身份匹配的退役凭证才能解除未知图段的阻塞。保留原图段和重放保护。Windows 3.12 运行 `python -m unittest tests.integration.test_execution_shutdown tests.integration.test_preparation_controls`，17 项全部通过。3.13 的问题等待退出、准备阶段取消、暂停后继续与排队任务退出共 4 项通过。后端退出后测试目录不再因租约被占用而清理失败。Windows 两版分别通过等待态扫描和图段退役前后检查。
+
+[进程退出测试](../../tests/integration/test_owner_bootstrap.py)按[桌面协议](../implementation/session-a-desktop-protocol.md)检查父进程管道断开后的状态。无法证明安全退出时，后端关闭准入、保持目录租约并报告 `draining`。数据库解锁后使用原请求重试，验证证据与正常退出。存在未结算任务时，先验证仍持有租约，再模拟进程崩溃并核对重启后的工作区声明和恢复状态。该文件 5 项通过。
+
+**桌面启动与恢复**　[执行入口](../../backend/src/devflow/runtime/execution_owner.py)在一次同步启动内复用只读连接，每次读取仍开启独立事务。含索引的启动实测打开 10 个只读连接。[解析工具整链路](../../tests/models/test_parser_desktop_success.py)保留 30 秒 HTTP 等待上限，验证组合目录 10 中的 `native.parse_symbols` 版本 8、原始结果重放、一次结算和退出后重新获取租约。Windows 3.13 该用例、配置中断后重试、缺少绑定拒绝执行、嵌套等待导出和检查点复制均复测通过。
+
+**存储与异常处理**　Windows 3.13 存储首跑 38 项失败，修复后整套 339 通过、383 个子测试通过，1 项因主机无符号链接权限跳过。执行入口在关闭启动读会话时若遇到 SQLite 错误，须上报存储故障并保留原驱动和唯一工作区声明。新增用例先复现健康状态错误，再于 Windows 两版验证修复。Windows 3.13 执行入口 9 项中 8 项直接通过，SDK 取消用例超时后单独复测通过。
+
+**HTTP 边界**　服务端按声明长度提前拒绝超限请求时，Linux 可能在完整 413 响应之后重置连接。三个桌面配置测试客户端按 `Content-Length` 读取完整的拒绝响应，仍检查错误码、响应内容及数据库未变。Windows 3.12 和 Ubuntu 两版复测通过，Ubuntu 每版另做 40 次真实连接验证，均收到完整响应。
+
+**复验条件**
+
+- 后端 CI 的 `dev`、`agent`、`telemetry` 依赖未覆盖全部 SDK 测试。完整工具和 Agent 套件还需按[索引交接](../implementation/tool-local-index-handoff.md)准备索引依赖及经过验证的 `DEVFLOW_TEST_MODEL_PATH`，按 [MCP 交接](../implementation/tool-mcp-handoff.md)准备测试 SDK。Windows 独立验证了索引 SDK、查询失效及 MCP。Ubuntu 的 Windows 句柄、ACL、进程和原生索引用例按平台标记，跳过项不计为通过。
+- Windows 使用已安装项目的 CPython 环境。直接从源码测试时，子进程的 `PYTHONPATH` 需同时包含项目根目录和 `backend/src`。本机 Conda 的受控子进程无法加载 `_ctypes`，改用独立 CPython 3.12.14 和 3.13.15 复测工具环境和证据各 21 项通过。单独加载官方 `mcp==2.3.0` 后，Windows 两版各 9 项 SDK 测试通过。上述补充环境与 CI 锁定依赖有差异。
+- 不同测试任务共用同一检出目录时，运行中的临时目录可能在另一组 pytest 收集期间消失。Windows 3.13 冒烟曾因该问题收集失败，原命令重跑通过。复跑矩阵时各组使用独立工作目录和临时目录。
+- WSL 曾记录单调时钟前进 2.58 秒同时系统时间回拨 20.08 秒，检查点子记录时间早于父记录。人工恢复窗口用例在两版 Ubuntu 上均已单独复测通过，需在时钟稳定的 Ubuntu 上复验。
+- Ubuntu 3.13 最近一次串行复验中，测量失败后的写入清理通过，取消时保留读取者和迟到清理保留原始超时原因两项失败。独立于项目的 `threading.Event().wait(20)` 仅等待 2.83 秒，同期系统时钟前跳约 22.7 秒后回拨。保留原始测试及超时，需在稳定的 Ubuntu 3.13 上复验这三项。
+- Linux 原生 mypy 诊断涉及工作区、进程、私有目录、备份和遥测适配器。工作区适配器受已发布摘要保护，后续如改动应按发布规则评估版本和旧绑定。保留原生检查结果，不以跨目标检查替代。
+
+**回退**　单独撤回第 7 批时，回退 `be252e2` 并保留第 6 批的依赖检查与兼容入口。若需同时撤回第 6 批，再回退 `f570cad`，基点为 `bd6126a`。保留其他在途改动。不改写历史 Run 和用户数据。
 
 ## 验证命令与回退
 

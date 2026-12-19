@@ -53,13 +53,16 @@ Python · LangGraph · LangChain · SQLite · LanceDB · Tree-sitter · Electron
 
 ## 系统架构
 
-采用模块化单体，按业务职责和副作用边界拆分；LangGraph 负责流程编排，运行时负责授权、执行限制、计量、事实提交和最终状态。历史预算模式保留独立协议，新任务使用逻辑轮次模式。
+后端采用模块化单体。应用层定义任务准入、计量、结算与恢复规则，运行时负责调度和事务顺序。Agent 层用 LangGraph 编排任务，基础设施层负责数据库、模型和工作区访问。启动入口把这些模块组装起来。
+
+[后端迁移记录](docs/architecture-migration.md)列出了各模块的职责、兼容入口和[第七批验收结果](docs/architecture/backend-migration-plan.md#第-7-批整体验收与交接)。Windows 和 Ubuntu 的 Python 3.12、3.13 均通过冒烟测试和构建。四组环境的同一版本全量回归、Ubuntu 原生类型检查与计时测试仍待验收。
 
 ```mermaid
 flowchart TB
     UI["Electron / React 工作台"] --> IPC["受限 preload / 主进程"]
     IPC --> API["鉴权 HTTP / SSE"]
-    API --> RT["运行时：调度、审批、轮次与计量、恢复与终结"]
+    API --> RT["运行时调度与事务协调"]
+    RT --> APP["应用层准入、计量、结算与恢复规则"]
     RT --> GRAPH["自定义 LangGraph：规划、执行、评估"]
     GRAPH -->|调用注入的用例端口| RT
     RT --> MG["ModelGateway"]
@@ -105,7 +108,7 @@ Windows 执行环境定位为 `controlled_local`：路径约束、受管进程�
 
 长期记忆复用业务 SQLite，FTS5 是可重建检索索引，LanceDB 继续承担代码向量索引。记忆支持显式保存、修订、停用、遗忘和作用域隔离；桌面可对已完成任务提出经验，查看来源和冲突后确认。当前经验正文属于用户陈述，不等同于系统验证的事实。自动召回默认关闭，显式启用后，仅将匹配当前工作区与适用文件的经验作为参考材料交给 Planner。
 
-实现和验收范围见[上下文交付](docs/implementation/context-a1-delivery.md)与[记忆合流记录](docs/implementation/memory-integration-delivery.md)。项目规则读取已有在制实现；Workspace Snapshot、Skill 加载和完整图可视化仍在后续接入范围。
+实现和验收范围见[上下文交付](docs/implementation/context-a1-delivery.md)与[记忆合流记录](docs/implementation/memory-integration-delivery.md)。Skill 来源注册和按需读取已接入后端，桌面安装版与完整图可视化仍待验收。
 
 ## 工程实践与踩坑
 
@@ -219,9 +222,13 @@ DevFlow/
 |   |   |-- api/                  # 本机鉴权、请求/响应、事件观察与用例入口
 |   |   |-- workspaces/           # 工作区身份、路径及后端归属
 |   |   |-- conversations/        # Session、消息、正式答复及来源关系
-|   |   |-- runtime/              # Run 调度、模型/工具网关、审批、计量与恢复
-|   |   |   `-- ports/            # 图、存储、模型、工具和执行能力的边界类型
-|   |   |-- agent/                # 自定义 LangGraph、角色循环、人工等待与图恢复
+|   |   |-- application/          # 任务准入、模型与工具结算、工作区保护等业务规则
+|   |   |-- runtime/              # Run 调度、模型与工具网关、事务协调及恢复
+|   |   |-- agent/                # LangGraph 适配、人工等待与图恢复
+|   |   |   |-- documents/        # 图文档编解码与版本兼容
+|   |   |   |-- nodes/            # 角色与控制节点
+|   |   |   `-- graphs/           # 图编译与执行入口
+|   |   |-- skills/               # 本地 Skill 加载、来源注册与任务目录
 |   |   |-- context/              # 上下文组装、容量计量、来源清单及压缩文档
 |   |   |-- memory/               # 记忆修订、FTS 检索、候选审查及工作区经验来源
 |   |   |-- tools/                # 工具注册/发现/分派、文件/进程/检索实现
@@ -270,13 +277,13 @@ DevFlow/
 | [runtime/models.py](backend/src/devflow/runtime/models.py)、[tools.py](backend/src/devflow/runtime/tools.py) | 模型/工具调用的准备、准入、账本与结果提交 | 不在图节点里重复实现授权或重试 |
 | [context/builder.py](backend/src/devflow/context/builder.py)、[builder_v2.py](backend/src/devflow/context/builder_v2.py) | 对已提供来源做确定性选择、完整消息组裁剪和 manifest 生成 | 不暗中读文件、执行命令或调用额外模型 |
 | [context/working_memory.py](backend/src/devflow/context/working_memory.py)、[tool_result_projection.py](backend/src/devflow/context/tool_result_projection.py) | 按角色投影当前任务状态，并限制工具结果内联大小 | 不创建可独立编辑的任务状态或丢弃原始工具证据 |
-| [memory/service.py](backend/src/devflow/memory/service.py)、[candidates.py](backend/src/devflow/memory/candidates.py)、[context_source.py](backend/src/devflow/memory/context_source.py) | 记忆读写/修订/遗忘、候选审核及作用域内的经验召回 | 不自动把经验作为当前事实或提高工具权限 |
+| [memory/service.py](backend/src/devflow/memory/service.py)、[application/memory/candidates.py](backend/src/devflow/application/memory/candidates.py)、[context_source.py](backend/src/devflow/memory/context_source.py) | 记忆读写/修订/遗忘、候选审核及作用域内的经验召回 | 不自动把经验作为当前事实或提高工具权限 |
 | [tools/registry.py](backend/src/devflow/tools/registry.py)、[executor.py](backend/src/devflow/tools/executor.py) | 解析固定工具身份、校验目录，并分派已预留调用 | 注册/发现不等于获得执行权限 |
 | [tools/semantic_index.py](backend/src/devflow/tools/semantic_index.py)、[local_embeddings.py](backend/src/devflow/tools/local_embeddings.py)、[symbol_index.py](backend/src/devflow/tools/symbol_index.py) | LanceDB 向量索引、本地嵌入和代码符号检索实现 | 索引命中不证明当前文件内容，也不是长期记忆存储 |
 | [PersistentWorkbench.tsx](desktop/src/renderer/features/workbench/PersistentWorkbench.tsx)、[ConversationTimeline.tsx](desktop/src/renderer/features/workbench/ConversationTimeline.tsx)、[ExecutionInspector.tsx](desktop/src/renderer/features/workbench/ExecutionInspector.tsx) | 组织会话、展示正式消息及按需展开执行详情 | 不自行维护后端 Run 权威状态 |
 | [stage-backend.mjs](desktop/scripts/stage-backend.mjs)、[desktop.mjs](desktop/scripts/desktop.mjs) | 构建桌面专用后端副本并启动应用 | 修改 Python 源码不会自动热更新已打包后端 |
 
-阅读主链可以从 `desktop/main -> api -> runtime -> agent/context -> model/tool gateway` 开始，再追踪 SQLite 事实、Artifact 原件和 checkpoint 各自的持久化边界。`skills/` 仍是设计中的新增包，目前不列入已实现目录树。
+阅读一次任务的执行流程，可以从 [桌面主进程](desktop/src/main) 跟到 [API](backend/src/devflow/api) 和 [运行时](backend/src/devflow/runtime)，再对照[应用层规则](backend/src/devflow/application)查看模型与工具调用如何授权、计量和结算。
 
 ## Skill 接入设计
 
@@ -284,7 +291,7 @@ Skill 定位为包含 `SKILL.md`、参考资料及可选脚本的工作方法包
 
 Skill 描述“如何完成任务”，Tool 提供“可以执行的动作”，Memory 提供“过去可参考的经验”。加载 Skill 不会扩大工具目录或获得审批；脚本和命令仍通过已有 Gateway 执行。LangGraph 节点、路由和状态继续由 DevFlow 控制，不引入另一个 Agent 执行框架。
 
-接入方案目前是**设计，尚未实现**，覆盖目录发现、格式解析、按需读取、来源版本、桌面管理与分批验收。详见[Skill 系统接入方案](docs/implementation/skill-system-integration.md)，以及配套的[上下文工程](docs/implementation/context-engineering-implementation.md)和[记忆管理](docs/implementation/memory-management-implementation.md)规格。
+后端已支持注册本地来源，并在任务开始时固定 Skill 目录。启用相应工具后，Agent 可以搜索目录、按需读取指定版本的内容。工具默认关闭。源码与 Windows 离线路径的验证范围见[接入记录](docs/implementation/2026-12-14-progress.md)，安装版仍待验收。
 
 ## 阅读代码
 
@@ -308,25 +315,21 @@ Skill 描述“如何完成任务”，Tool 提供“可以执行的动作”，
 3. **从单步执行到持久编排**：建立 Plan-and-Execute / ReAct、步骤评估和人工等待，处理重试、取消及图与账本的一致性。
 4. **从演示到故障验证**：补充 Windows 进程监管、备份导出、原请求保留和可重复的协议/恢复测试。
 
-当前已接通自动历史、角色工作状态投影、记忆候选审查和可选经验召回。源码 Electron 离线修复场景已区分测试成功和测试失败终态；观测 SSE 重连场景通过。安装态仍受原启动门阻塞，DeepSeek 修复任务未取得有效 Provider 响应，Diff/测试证据展示仍待补齐。项目规则、Workspace Snapshot 与 Skill 工具闭环按独立验收包继续推进；压缩生产双分支、实时执行时间线、LangGraph 图可视化、索引检索质量与远端观测验收保留各自门槛。交付级 Reflection 和更复杂的多 Agent 协作仍在路线中。
+当前已接通自动历史、角色工作状态投影、记忆候选审查和可选经验召回。源码 Electron 离线修复场景已区分测试成功和测试失败终态；观测 SSE 重连场景通过。安装态仍受原启动门阻塞，DeepSeek 修复任务未取得有效 Provider 响应，Diff/测试证据展示仍待补齐。项目规则、Workspace Snapshot 与 Skill 的桌面交付仍需独立验证。压缩生产双分支、实时执行时间线、LangGraph 图可视化、索引检索质量与远端观测验收保留各自门槛。交付级 Reflection 和更复杂的多 Agent 协作仍在路线中。
 
 ## 最新更新
 
-### 2026-12-14
+### 2026-12-19
 
-- 必需项目测试失败现在以失败终态结束并向用户说明结果；离线源码 Electron 场景验证了补丁保留和“不宣称修复成功”。
-- 离线 Electron 观测重连场景覆盖 SSE 断开、有限重试、去重与身份冲突；安装态场景仍在启动阶段超时。
-- 受限 DeepSeek 修复验收未收到有效 HTTP 响应；没有据此宣称真实模型修复通过，也没有继续付费重试。
-- 测试夹具失败路径保留有限诊断材料，并在进程退出后清理完整副本。
-- 项目规则、Workspace Snapshot 与 Skill 接入仍有未提交实现；本次推送不宣称这些在制改动已交付。
+#### 优化
 
-### 2026-12-11
+- 启动任务时复用工具目录的只读连接，减少重复打开数据库的开销。每次检查仍会读取最新的权限和配置。
 
-- 同会话历史由服务端自动选择和冻结，无需逐条勾选；当前任务按角色投影，大型工具结果以有界内容进入上下文。
-- 增加显式记忆管理、任务经验候选审查及可选的工作区经验召回；召回默认关闭，旧经验须满足作用域和当前文件约束。
-- 修复发送确认超时后原回执查询入口被隐藏，以及会话重载时滚动位置不稳定的问题。
-- 单文件 Python 修复已通过源码 Electron 离线诊断，覆盖审批、补丁、项目测试与正式结果；安装版、原启动时限和真实模型修复仍待验。
-- README 补充实际目录职责，并整理上下文、记忆及 Skill 接入规格；Skill 系统目前处于设计阶段。
+#### 修复
+
+- 选择取消任务并退出时，正在等待回答或审批的任务也会收到取消请求。
+- 在准备阶段取消任务后，后端会核对已保存的终止凭证，避免已经完成清理的任务继续阻止退出。
+- 修复部分 SQLite 3.45 环境初始化全文检索表时被拒绝的问题。
 
 详细变更与能力边界见[更新记录](docs/releases/release-notes.md)。
 
