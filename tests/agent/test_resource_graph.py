@@ -15,7 +15,7 @@ from langgraph.graph import START, StateGraph
 
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.graph_documents import decode_graph_document, encode_graph_document
-from devflow.agent.resource_graph import ResourceState, compile_resource_graph, _decision, _result
+from devflow.agent.graphs.resource_graph import ResourceState, compile_resource_graph, decode_decision, decode_result
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.application.runs.graph import GraphIdentity, GraphPosition, InputBatch
 from devflow.agent.state.resource import (
@@ -74,7 +74,7 @@ class ResourceRuntime(LedgerRuntime):
         key = "decision:" + position.tasks[-1].checkpoint_id
         stored = self.read(key)
         if stored is not None:
-            decision = _decision(stored)
+            decision = decode_decision(stored)
         else:
             operation = None
             if self.disposition in {"query", "terminate"}:
@@ -103,7 +103,7 @@ class ResourceRuntime(LedgerRuntime):
         key = "result:" + operation.operation_id
         stored = self.read(key)
         if stored is not None:
-            result = _result(stored)
+            result = decode_result(stored)
             if result.operation != operation:
                 raise AssertionError("Original fixture operation changed")
         else:
@@ -297,7 +297,7 @@ class ResourceGraphTests(unittest.IsolatedAsyncioTestCase):
         await self.kill_worker(position, "decision")
         before = self.runtime.db.execute("SELECT * FROM receipts ORDER BY key").fetchall()
         self.assertEqual(len(before), 1)
-        original = _decision(json.loads(before[0][1]))
+        original = decode_decision(json.loads(before[0][1]))
         self.runtime.disposition = "terminate"
         async with open_checkpoint_store(self.root / "graph.db") as saver:
             driver = self.driver(saver)

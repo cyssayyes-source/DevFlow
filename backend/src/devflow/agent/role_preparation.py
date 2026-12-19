@@ -10,7 +10,7 @@ from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.consumed_interrupt import _record
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.documents.graph import encode_graph_document
-from devflow.agent.run_graph import RunState, _compile_run_graph
+from devflow.agent.graphs.run_graph import RunState, compile_run_graph_variant
 from devflow.agent.stopped_boundary import _unstarted_child
 from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.application.workspace_protection.checkpoint import CheckpointSaver
@@ -44,9 +44,11 @@ def compile_role_preparation_run_graph(
     if (not callable(getattr(logical_runtime, "prepare_logical_model_step", None))
             or not callable(getattr(retry_resolver, "resolve_model_retry", None))):
         raise RunGraphError("Role preparation graph requires logical preparation and retries")
-    return _compile_run_graph(runtime, saver, max_tool_calls=max_tool_calls,
+    return compile_run_graph_variant(
+        runtime, saver, max_tool_calls=max_tool_calls,
         resolver=retry_resolver, retain_tool_control=True, logical_runtime=logical_runtime,
-        stop_after_role=True)
+        stop_after_role=True,
+    )
 
 
 class StoppedRolePreparationReader:
@@ -136,14 +138,14 @@ class StoppedRolePreparationReader:
                     raise GraphConflict("Compaction role boundary retained a previous summary")
                 fields |= COMPACTION_RESET_FIELDS
             if successor:
-                from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
+                from devflow.agent.graphs.successor_run import SUCCESSOR_RESET_FIELDS
 
                 if (values.get("successor_protocol") != SUCCESSOR_PROTOCOL
                         or any(values.get(key) is not None for key in SUCCESSOR_RESET_FIELDS)):
                     raise GraphConflict("Role preparation retained a previous successor")
                 fields |= SUCCESSOR_RESET_FIELDS
             if driver.identity.graph_version == FALLBACK_GRAPH_VERSION:
-                from devflow.agent.fallback_run import FALLBACK_RESET_FIELDS
+                from devflow.agent.graphs.fallback_run import FALLBACK_RESET_FIELDS
                 if (values.get("compaction_fallback_protocol") != FALLBACK_PROTOCOL
                         or any(values.get(key) is not None for key in FALLBACK_RESET_FIELDS)):
                     raise GraphConflict("Role preparation retained a previous fallback")

@@ -5,14 +5,14 @@ from typing import Any
 
 from langgraph.types import StateSnapshot
 
-from devflow.agent.adopted_successor_run import adopted_model_fields
+from devflow.agent.graphs.adopted_successor_run import adopted_model_fields
 from devflow.agent.documents.agent import encode_agent_document
 from devflow.agent.compaction_boundary import _active
 from devflow.agent.documents.compaction import compaction_retry
 from devflow.agent.consumed_interrupt import _plain
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.successor_boundary import _child, _prepared
-from devflow.agent.successor_run import document
+from devflow.agent.graphs.successor_run import document
 from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.agent.ports import ModelOutcome
 from devflow.agent.state.compaction_adopted import ADOPTED_GRAPH_VERSION, ADOPTED_STATE_VERSION

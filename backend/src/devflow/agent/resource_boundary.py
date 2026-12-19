@@ -8,7 +8,7 @@ from langgraph.types import StateSnapshot
 
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.documents.graph import encode_graph_document
-from devflow.agent.resource_graph import ResourceState, _decision, _operation, _state
+from devflow.agent.graphs.resource_graph import ResourceState, decode_decision, decode_operation, decode_state
 from devflow.agent.stopped_boundary import inspect_boundary
 from devflow.agent.state.ports import GraphPosition
 from devflow.agent.state.resource import StoppedResourceFacts
@@ -68,9 +68,11 @@ class StoppedResourceReader:
                     or record.metadata.get("parents") != {"": expected.checkpoint_id}):
                 raise GraphConflict("Resource child no longer matches its original parent")
             try:
-                boundary, result = _state(cast(ResourceState, values))
-                decision = _decision(values["resource_decision"]) if values.get("resource_decision") is not None else None
-                operation = _operation(values["resource_operation"]) if values.get("resource_operation") is not None else None
+                boundary, result = decode_state(cast(ResourceState, values))
+                decision = (decode_decision(values["resource_decision"])
+                            if values.get("resource_decision") is not None else None)
+                operation = (decode_operation(values["resource_operation"])
+                             if values.get("resource_operation") is not None else None)
             except (ContractError, TypeError, KeyError, ValueError):
                 raise GraphConflict("Malformed original resource facts") from None
             if (asdict(boundary.identity) != root.values.get("identity")

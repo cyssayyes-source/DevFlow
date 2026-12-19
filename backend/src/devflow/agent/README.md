@@ -1,4 +1,4 @@
-# Candidate agent graphs
+# Agent graphs
 
 `compile_run_graph(runtime, saver, max_tool_calls=...)` composes durable human
 waits, one-attempt model calls, a serial tool cycle, Plan-and-Execute selection,
@@ -15,6 +15,28 @@ not published A-owned implementations. Their methods must validate current
 execution identity, perform transactional admission and provide stable-key
 idempotency. No implementation here obtains a business database, SDK client or
 tool executor.
+
+## Graph compilation and recovery
+
+Import compilers from [graphs/](graphs/). The original module paths remain
+available for existing callers. [AgentExecutionOwner](../runtime/execution_owner.py)
+selects the compiler using the owned Run's graph version. The
+[graph adapter](graph_adapter.py) verifies the graph and state versions.
+
+| Run variant | Compiler |
+| --- | --- |
+| Base or controlled | `graphs.run_graph.compile_run_graph` or `compile_controlled_run_graph` |
+| Logical loop | `graphs.logical_run.compile_logical_run_graph` |
+| Compaction with successor adoption and fallback | `graphs.fallback_run.compile_compaction_fallback_run_graph` |
+
+The variant builders share `graphs.run_graph.compile_run_graph_variant`.
+The compaction, successor and adopted-successor modules also expose their
+individual builders. Keep their node names, state keys, routing and interrupt
+positions stable when moving code. A stored checkpoint depends on them.
+
+Resource operations use a separate opt-in graph. Its nodes and stopped-state
+reader share the `decode_state`, `decode_decision`, `decode_operation` and
+`decode_result` functions in [resource_graph.py](graphs/resource_graph.py).
 
 ## Node entry points
 

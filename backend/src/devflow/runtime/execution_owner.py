@@ -15,11 +15,11 @@ import httpx
 
 from contracts.validation import loads
 from devflow.agent.graph_adapter import DurableGraphAdapter
-from devflow.agent.logical_run import compile_logical_run_graph
-from devflow.agent.fallback_run import compile_compaction_fallback_run_graph
+from devflow.agent.graphs.logical_run import compile_logical_run_graph
+from devflow.agent.graphs.fallback_run import compile_compaction_fallback_run_graph
 from devflow.agent.model_loop_limit import StoppedModelLoopReader
 from devflow.agent.role_preparation import StoppedRolePreparationReader
-from devflow.agent.run_graph import compile_controlled_run_graph, compile_run_graph
+from devflow.agent.graphs.run_graph import compile_controlled_run_graph, compile_run_graph
 from devflow.infrastructure.artifacts import LocalArtifactStore
 from devflow.infrastructure.checkpoints.sqlite import TrackedSqliteSaver
 from devflow.infrastructure.credentials.persistent import PersistentCredentialResolver, SqliteProviderConfigurations

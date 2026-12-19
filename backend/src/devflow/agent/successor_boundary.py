@@ -10,7 +10,7 @@ from devflow.agent.consumed_interrupt import _record
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.documents.graph import encode_graph_document
 from devflow.agent.logical_model import preparation
-from devflow.agent.successor_run import document, prepared_link, successor
+from devflow.agent.graphs.successor_run import document, prepared_link, successor
 from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.agent.state.compaction_link import (
     PreparedCompactionLink, StoppedCompactionLink, SUCCESSOR_GRAPH_VERSION, SUCCESSOR_PROTOCOL, SUCCESSOR_STATE_VERSION,
@@ -68,7 +68,7 @@ async def _root(driver: DurableGraphAdapter, snapshot: StateSnapshot, *, complet
         raise GraphConflict("Successor registration replaced its accepted summary")
     fields = {"compaction_successor"}
     if driver.identity.graph_version == FALLBACK_GRAPH_VERSION:
-        from devflow.agent.fallback_run import FALLBACK_RESET_FIELDS, FALLBACK_ROUTE_FIELDS
+        from devflow.agent.graphs.fallback_run import FALLBACK_RESET_FIELDS, FALLBACK_ROUTE_FIELDS
         if (values.get("compaction_fallback_protocol") != FALLBACK_PROTOCOL
                 or values.get("compaction_continuation_kind") != "successor"
                 or any(values.get(key) is not None for key in FALLBACK_RESET_FIELDS - {"compaction_continuation_kind"})):

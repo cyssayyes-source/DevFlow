@@ -115,14 +115,14 @@ async def verify_compactor_origin(driver: DurableGraphAdapter, snapshot: StateSn
     values = root.checkpoint["channel_values"]
     successor_fields: set[str] = set()
     if driver.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION}:
-        from devflow.agent.successor_run import SUCCESSOR_RESET_FIELDS
+        from devflow.agent.graphs.successor_run import SUCCESSOR_RESET_FIELDS
 
         successor_fields = SUCCESSOR_RESET_FIELDS
         if (values.get("successor_protocol") != SUCCESSOR_PROTOCOL
                 or any(values.get(key) is not None for key in successor_fields)):
             raise GraphConflict("Compactor retained another successor binding")
     if driver.identity.graph_version == FALLBACK_GRAPH_VERSION:
-        from devflow.agent.fallback_run import FALLBACK_RESET_FIELDS
+        from devflow.agent.graphs.fallback_run import FALLBACK_RESET_FIELDS
         if (values.get("compaction_fallback_protocol") != FALLBACK_PROTOCOL
                 or any(values.get(key) is not None for key in FALLBACK_RESET_FIELDS)):
             raise GraphConflict("Compactor retained another fallback binding")
@@ -244,14 +244,14 @@ class StoppedCompactionReader:
         request = await verify_compactor_origin(driver, source)
         selected_fallback: CompactionFallback | None = None
         if historical_route:
-            from devflow.agent.successor_run import successor
+            from devflow.agent.graphs.successor_run import successor
 
             writes = list(root.pending_writes or ())
             outputs = {channel: value for _, channel, value in writes}
             kind = "successor"
             channels = {"compaction_successor", "branch:to:successor"}
             if driver.identity.graph_version == FALLBACK_GRAPH_VERSION:
-                from devflow.agent.fallback_run import FALLBACK_ROUTE_FIELDS
+                from devflow.agent.graphs.fallback_run import FALLBACK_ROUTE_FIELDS
                 selected_kind = outputs.get("compaction_continuation_kind")
                 if type(selected_kind) is not str or selected_kind not in {"successor", "fallback"}:
                     raise GraphConflict("Historical continuation lacks its explicit original route")
@@ -262,7 +262,7 @@ class StoppedCompactionReader:
                 raise GraphConflict("Historical successor route lacks its complete original writes")
             try:
                 if kind == "fallback":
-                    from devflow.agent.fallback_run import fallback
+                    from devflow.agent.graphs.fallback_run import fallback
                     selected_fallback = fallback(outputs["compaction_fallback"])
                     if outputs["compaction_successor"] is not None or selected_fallback.result.request != request:
                         raise ValueError("Conflicting fallback selection")
