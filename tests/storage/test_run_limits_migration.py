@@ -8,6 +8,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
+from tests.support.sqlite import historical_runtime
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.active_time import RunActiveTime
 from devflow.infrastructure.sqlite.repositories.accounting import read_run_limits
@@ -21,13 +22,13 @@ def encoded(value):
 class RunLimitsMigrationTests(RuntimeFixture, unittest.TestCase):
     def setUp(self):
         original = SqliteDatabase._migrations
-        with patch.object(SqliteDatabase, "_migrations", lambda database: original(database)[:35]):
-            self.setup_runtime()
+        self.enterContext(historical_runtime(35))
+        self.setup_runtime()
+        self.run = self.new_run()
+        self.identity = self.scheduler.schedule(self.run["id"])
         scope = patch.object(self.db, "_migrations", return_value=original(self.db)[:36])
         scope.start()
         self.addCleanup(scope.stop)
-        self.run = self.new_run()
-        self.identity = self.scheduler.schedule(self.run["id"])
         self.now = 1000000000
         self.timer = RunActiveTime(self.scheduler, monotonic_ns=lambda: self.now)
         self.timer.configure(self.identity)

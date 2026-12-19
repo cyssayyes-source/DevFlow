@@ -1,6 +1,7 @@
 """Original desktop authentication/instance ownership around management only."""
 
 import asyncio
+import os
 from threading import Event
 import unittest
 from unittest.mock import patch
@@ -18,6 +19,17 @@ from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, startup
 from tests.runtime.support import RuntimeFixture
 
 
+class LocalIndexContractTests(unittest.TestCase):
+    def test_contract_exact_counters_duplicate_json_and_extra_fields(self):
+        for raw in (b'{"instance_id":"one","instance_id":"two"}',
+                b'{"instance_id":"one","enabled":true,"expected_settings_revision":1.0}',
+                b'{"instance_id":"one","enabled":true,"expected_settings_revision":false}'):
+            with self.subTest(raw=raw):
+                with self.assertRaises(ContractError):
+                    local_index_from_json("SetEnabledRequest", raw)
+
+
+@unittest.skipUnless(os.name == "nt", "Requires Windows private directory security and workspace handles")
 class LocalIndexApiTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.setup_runtime()
@@ -131,14 +143,6 @@ class LocalIndexApiTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(asyncio.CancelledError):
                 await task
         self.assertTrue(self.management.status()["enabled"])
-
-    def test_contract_exact_counters_duplicate_json_and_extra_fields(self):
-        for raw in (b'{"instance_id":"one","instance_id":"two"}',
-                b'{"instance_id":"one","enabled":true,"expected_settings_revision":1.0}',
-                b'{"instance_id":"one","enabled":true,"expected_settings_revision":false}'):
-            with self.subTest(raw=raw):
-                with self.assertRaises(ContractError):
-                    local_index_from_json("SetEnabledRequest", raw)
 
     def test_original_data_domain_and_lease_are_required(self):
         from devflow.infrastructure.sqlite import SqliteDatabase

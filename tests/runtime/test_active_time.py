@@ -227,7 +227,7 @@ class ActiveTimeTests(RuntimeFixture, unittest.TestCase):
         self.assertEqual(self.snapshot(fresh), original)
         for operation in (fresh.begin, fresh.checkpoint, fresh.require_available,
                 lambda tx, identity: fresh.close(tx, identity, reason="terminal", evidence={"stopped": True})):
-            with self.subTest(operation=operation), self.assertRaisesRegex(AdmissionDenied, "ACTIVE_TIME_OWNER_LOST"):
+            with self.subTest(operation=operation.__name__), self.assertRaisesRegex(AdmissionDenied, "ACTIVE_TIME_OWNER_LOST"):
                 self.apply(operation)
         self.assertEqual(self.snapshot(), original)
         self.now += NS
@@ -315,7 +315,7 @@ class ActiveTimeTests(RuntimeFixture, unittest.TestCase):
         before = self.snapshot()
         self.now = 3 * NS
         for operation in (self.timer.checkpoint, self.timer.require_available):
-            with self.subTest(operation=operation), self.assertRaisesRegex(AdmissionDenied, "ACTIVE_TIME_OVERFLOW"):
+            with self.subTest(operation=operation.__name__), self.assertRaisesRegex(AdmissionDenied, "ACTIVE_TIME_OVERFLOW"):
                 self.apply(operation)
         self.assertEqual(self.snapshot(), before)
 
@@ -433,7 +433,7 @@ class ExistingModelHistoryTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase
 
 class ExistingToolHistoryTests(GatewayFixture, unittest.TestCase):
     def setUp(self):
-        self.setup_gateway()
+        self.setup_gateway(portable=True)
 
     def test_existing_tool_plan_prevents_initial_enrollment(self):
         self.gateway.plan(self.prepare())

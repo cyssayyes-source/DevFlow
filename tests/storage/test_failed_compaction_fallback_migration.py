@@ -6,6 +6,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
+from tests.support.sqlite import historical_runtime
 from devflow.infrastructure.sqlite import SqliteDatabase
 from tests.runtime.support import NOW, RuntimeFixture
 from tests.storage import test_compaction_adoption_migration as adoption_support
@@ -30,13 +31,13 @@ class FailedCompactionFallbackMigrationTests(RuntimeFixture, unittest.TestCase):
 
     def setUp(self):
         migrations = SqliteDatabase._migrations
-        with patch.object(SqliteDatabase, "_migrations", lambda db: migrations(db)[:48]):
+        with historical_runtime(48):
             self.setup_runtime()
+            self.run_id = self.new_run()["id"]
+            self.identity = self.scheduler.schedule(self.run_id)
         target = patch.object(self.db, "_migrations", return_value=migrations(self.db)[:49])
         target.start()
         self.addCleanup(target.stop)
-        self.run_id = self.new_run()["id"]
-        self.identity = self.scheduler.schedule(self.run_id)
         self.identity_json = json.dumps(asdict(self.identity), sort_keys=True)
 
     def _origin(self, tx, *, step=None, attempt=None, result=None, retirement=None,

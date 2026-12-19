@@ -101,8 +101,9 @@ class ProfiledAgentTests(agent_fixture.AgentRuntimeFixture, unittest.IsolatedAsy
             self.assertEqual(loads(exposure["profile"]), profile["model_binding"]["profile"])
             content = loads(exposure["exposure"])
             self.assertEqual(content["role"], role)
+            expected_tools = profile["actor_tools"] if role in {"planner", "actor"} else []
             self.assertEqual([{"provider_name": entry["provider_name"], "tool": entry["tool"]}
-                              for entry in content["entries"]], profile["actor_tools"] if role == "actor" else [])
+                              for entry in content["entries"]], expected_tools)
             instruction = role_instruction(role)
             self.assertEqual((row["instruction_hash"], row["instruction_version"], row["expected_output_schema"]),
                 (instruction.sha256, instruction.version, instruction.expected_schema))
@@ -205,7 +206,8 @@ class ProfiledAgentTests(agent_fixture.AgentRuntimeFixture, unittest.IsolatedAsy
         self.assertEqual(body["max_tokens"], 1000)
         self.assertIs(body["stream"], False)
         self.assertEqual(body["thinking"], {"type": "disabled"})
-        self.assertEqual(body.get("tools", []), [])
+        self.assertEqual([(tool["type"], tool["function"]["name"]) for tool in body["tools"]],
+            [("function", "read_note")])
         attempts = self.rows("model_attempts")
         self.assertEqual(len(attempts), 1)
         self.assertEqual(attempts[0]["status"], "completed")

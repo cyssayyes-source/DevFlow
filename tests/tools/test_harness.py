@@ -16,7 +16,7 @@ from contracts.validation import ContractError
 from devflow.tools.executor import ToolExecutor
 from devflow.tools.hooks import BoundedTraceQueue, ProjectionIntegrityHook
 from devflow.tools.registry import ToolRegistry
-from devflow.tools.validation import SchemaCatalog, canonical_bytes, digest, validate_harness
+from devflow.tools.validation import SchemaCatalog, canonical_bytes, digest
 
 
 class MemoryArtifacts:
@@ -283,6 +283,8 @@ class RegistryTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             f.registry.resolve_exposure(exposure, "new_name")
         exposure["role"] = "planner"
+        self.assertEqual(f.registry.resolve_exposure(exposure, "echo_1"), f.tool)
+        exposure["role"] = "reporter"
         with self.assertRaises(ContractError):
             f.registry.resolve_exposure(exposure, "echo_1")
         exposure["role"] = "actor"

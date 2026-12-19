@@ -115,8 +115,7 @@ class _NativeCatalogArtifacts:
     def _publish(self, value: Any, created_at: str) -> ArtifactRef:
         content = canonical_bytes(value)
         sha256 = hashlib.sha256(content).hexdigest()
-        with self._database.snapshot() as reader:
-            row = tool_catalog.artifact_by_content(reader, self._owner_id, sha256, len(content))
+        row = tool_catalog.artifact_by_content(self._database, self._owner_id, sha256, len(content))
         if row is None:
             prepared = self._management.prepare(content)
             with self._database.transaction() as transaction:

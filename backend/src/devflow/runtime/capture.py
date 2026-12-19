@@ -47,10 +47,10 @@ def _file_identity(path: Path, *, directory: bool = False) -> tuple[int, int]:
     try:
         for ancestor in reversed(path.parents):
             info = ancestor.lstat()
-            if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
                 raise StorageError("CAPTURE_STORAGE_PATH_CHANGED")
         info = path.lstat()
-        if (info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        if (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
                 or not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode))
                 or not directory and info.st_nlink != 1):
             raise StorageError("CAPTURE_STORAGE_PATH_CHANGED")

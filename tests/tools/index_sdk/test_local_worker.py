@@ -2,6 +2,7 @@ import asyncio
 import ctypes
 from ctypes import wintypes
 from multiprocessing import active_children, get_context
+import os
 import subprocess
 import sys
 import threading
@@ -15,6 +16,7 @@ from devflow.tools.local_worker import run_local
 
 
 class ActualWorkerLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(os.name == "nt", "Suspends a Windows child process via ntdll")
     async def test_blocked_input_deadline_and_cancel_kill_suspended_original_child(self):
         process_type = type(get_context("spawn").Process())
         start = process_type.start

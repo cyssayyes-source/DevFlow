@@ -180,9 +180,10 @@ class ParserDesktopSuccessTests(unittest.IsolatedAsyncioTestCase):
             tool = loads(call["request"])["tool"]
             profile = owner.runs.runtime_profile(run_id).document()
             self.assertEqual(profile["tool_catalog"]["catalog_id"], "devflow_native_agent")
+            self.assertEqual(profile["tool_catalog"]["version"], 10)
             selected, = [entry for entry in profile["actor_tools"] if entry["provider_name"] == "parse_symbols"]
             self.assertEqual(tool, selected["tool"])
-            self.assertEqual((tool["tool_id"], tool["version"]), ("native.parse_symbols", 2))
+            self.assertEqual((tool["tool_id"], tool["version"]), ("native.parse_symbols", 8))
             record = owner.tools.result(driver.identity, call["id"])
             original = loads(owner.store.read_internal(ArtifactRef(**record.result["data_ref"]), run_id=run_id))
             self.assertEqual(original["data"]["sha256"], sha256(source).hexdigest())

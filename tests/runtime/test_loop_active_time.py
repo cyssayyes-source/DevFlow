@@ -79,7 +79,7 @@ class LoopActiveTimeTests(RuntimeFixture, unittest.TestCase):
         before = self.snapshot()
         self.now = 20
         for operation in (self.timer.checkpoint, self.timer.require_available):
-            with self.subTest(operation=operation), self.assertRaisesRegex(AdmissionDenied, "ACTIVE_TIME_OVERFLOW"):
+            with self.subTest(operation=operation.__name__), self.assertRaisesRegex(AdmissionDenied, "ACTIVE_TIME_OVERFLOW"):
                 self.apply(operation)
         self.assertEqual(self.snapshot(), before)
 
@@ -112,7 +112,7 @@ class LoopActiveTimeTests(RuntimeFixture, unittest.TestCase):
             original = "\n".join(reader.iterdump())
         for operation, code in ((failure.request_active_failure, "RUN_ACTIVE_TIME_NOT_CONFIGURED"),
                                 (failure.request_deadline_failure, "RUN_DEADLINE_NOT_CONFIGURED")):
-            with self.subTest(operation=operation), self.assertRaisesRegex(AdmissionDenied, code):
+            with self.subTest(operation=operation.__name__), self.assertRaisesRegex(AdmissionDenied, code):
                 operation(self.identity)
         with self.db.snapshot() as reader:
             self.assertEqual("\n".join(reader.iterdump()), original)

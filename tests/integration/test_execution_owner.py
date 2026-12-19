@@ -1,6 +1,7 @@
 """Trusted composition starts only explicit queued Runs and retains original I/O."""
 
 import asyncio
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 import os
@@ -341,13 +342,48 @@ class ExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(driver._task)
         self.assertEqual(self.rows("graph_segments"), [])
         self.assertEqual((self.http_requests, self.credential_reads), ([], []))
-        self.assertIs(owner.start(self.run["id"]), driver)
+        # Profile verification and role configuration share one read session.
+        # No connection may be retained by the newly scheduled driver.
+        connections = []
+        connect = self.db._connect
+
+        def tracked(*, readonly=False):
+            connection = connect(readonly=readonly)
+            if readonly:
+                connections.append(connection)
+            return connection
+
+        with patch.object(self.db, "_connect", tracked):
+            self.assertIs(owner.start(self.run["id"]), driver)
+        self.assertLessEqual(len(connections), 10)
+        for connection in connections:
+            with self.assertRaises(sqlite3.ProgrammingError):
+                connection.execute("SELECT 1")
         self.assertEqual(self.rows("workspace_claims"), claims)
         self.assertEqual(self.rows("run_backend_owners"), origins)
         # The first turn has not run; stopping must not open any model connection.
         self.assertTrue(await owner.stop_and_drain(timeout=5))
         self.assertEqual((self.http_requests, self.credential_reads), ([], []))
         self.assertEqual(self.rows("workspace_claims"), claims)
+
+    async def test_start_reports_storage_fault_when_read_session_close_fails(self):
+        owner = self.build()
+        read_session = self.db.read_session
+
+        @contextmanager
+        def fail_on_close():
+            with read_session():
+                yield
+            raise sqlite3.OperationalError("read session close failed")
+
+        with patch.object(self.db, "read_session", fail_on_close):
+            with self.assertRaisesRegex(sqlite3.OperationalError, "read session close failed"):
+                owner.start(self.run["id"])
+        self.assertEqual(self.health.snapshot().status, "storage_fault")
+        self.assertTrue(owner.get(self.run["id"]).started)
+        self.assertEqual(len(self.rows("workspace_claims")), 1)
+        self.assertTrue(await owner.stop_and_drain(timeout=5))
+        self.assertEqual((self.http_requests, self.credential_reads), ([], []))
 
     async def test_paused_original_services_support_capture_after_model_evidence_registration(self):
         owner, driver, _ = await self.start_request()

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import sqlite3
 from typing import Any, cast
 
+from devflow.infrastructure.sqlite.repositories import graph_segments
 from devflow.infrastructure.sqlite.repositories.messages import MessageRepository
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories.events import append_run_event
@@ -78,25 +79,28 @@ def shutdown_receipt(tx: SqliteUnitOfWork, run_id: str, key: str) -> sqlite3.Row
     return row
 
 
+_ACTIVE = "status NOT IN ('succeeded','failed','cancelled')"
+
+
 def active_runs(tx: SqliteUnitOfWork) -> list[sqlite3.Row]:
     rows: list[sqlite3.Row] = tx.execute(
-        "SELECT * FROM runs WHERE status IN ('queued','running','cancelling','recovering','recovery_required') ORDER BY id"
+        f"SELECT * FROM runs WHERE {_ACTIVE} ORDER BY id"
     ).fetchall()
     return rows
 
 
 def active_run(reader: sqlite3.Connection | SqliteUnitOfWork, run_id: str) -> bool:
     return reader.execute(
-        "SELECT 1 FROM runs WHERE id=? AND status IN ('queued','running','cancelling','recovering','recovery_required')",
+        f"SELECT 1 FROM runs WHERE id=? AND {_ACTIVE}",
         (run_id,),
     ).fetchone() is not None
 
 
 def shutdown_clear(connection: sqlite3.Connection) -> bool:
     checks = (
-        "SELECT 1 FROM runs WHERE status NOT IN ('succeeded','failed','cancelled')",
+        f"SELECT 1 FROM runs WHERE {_ACTIVE}",
         "SELECT 1 FROM workspace_claims",
-        "SELECT 1 FROM graph_segments WHERE status IN ('reserved','unknown')",
+        graph_segments.UNRETIRED_GRAPH_SEGMENTS,
         "SELECT 1 FROM model_attempts WHERE local_retirement_ref IS NULL",
         "SELECT 1 FROM tool_calls WHERE status IN ('planned','started','unknown')",
         "SELECT 1 FROM process_plans p JOIN tool_calls c ON c.id=p.call_id "

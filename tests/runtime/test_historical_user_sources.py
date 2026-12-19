@@ -4,10 +4,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from pathlib import Path
-import shutil
 import sqlite3
-import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -16,13 +13,14 @@ from devflow.runtime import sources as source_module
 from devflow.agent.decisions import DecisionBasis
 from devflow.context.builder import DeterministicContextBuilder, canonical_bytes, freeze_tool_exposure
 from devflow.conversations.messages import MessageRepository
-from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite.repositories.run_creation import SqliteCreationLedger
 from devflow.application.common.errors import AdmissionDenied
 from devflow.context.ports import CapacityPolicy
 from devflow.runtime.sources import ContextSourceService, EMPTY_EVIDENCE_DIGEST
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from tests.runtime.support import RuntimeFixture
 from tests.runtime.test_sources import Meter
+from tests.support.sqlite import historical_runtime
 
 
 class HistoricalUserTests(RuntimeFixture, unittest.TestCase):
@@ -257,40 +255,28 @@ class HistoricalUserTests(RuntimeFixture, unittest.TestCase):
 
 class HistoricalUserMigrationTests(RuntimeFixture, unittest.TestCase):
     def test_upgrade_preserves_existing_source_versions_and_cas_guards(self):
-        original = SqliteDatabase.initialize
-        source_dir = Path("backend/migrations").absolute()
-        with tempfile.TemporaryDirectory() as directory:
-            migrations = Path(directory)
-            for source in source_dir.glob("*.sql"):
-                if int(source.name[:4]) < 25:
-                    shutil.copy2(source, migrations / source.name)
-
-            def through_previous(database):
-                database.migrations_dir = migrations
-                return original(database)
-            with patch.object(SqliteDatabase, "initialize", through_previous):
-                self.setup_runtime()
-            # This fixture predates creation intents; only source-ledger migration is under test.
-            with patch.object(self.service, "_check_creation_key", return_value=None):
+        with historical_runtime(24):
+            self.setup_runtime()
+            # Creation intents were introduced in schema 32.
+            with patch.object(SqliteCreationLedger, "intent", return_value=None):
                 run = self.new_run()
-            with self.db.snapshot() as db:
-                trigger = db.execute("SELECT trigger_message_id FROM run_inputs").fetchone()[0]
-            now = datetime.now(timezone.utc)
-            sources = ContextSourceService(self.db, self.store, self.store)
-            sources.acquire(run["id"], trigger, kind="trigger", server_now=now)
-            with self.db.transaction() as tx:
-                sources.invalidate(tx, run_id=run["id"], source_id=trigger, expected_validity_version=1,
-                    status="stale", reason="revoked", actor="runtime", server_now=now)
-                tx.commit()
-            with self.db.snapshot() as db:
-                before = [tuple(row) for row in db.execute("SELECT * FROM context_source_versions ORDER BY validity_version")]
-            self.db.migrations_dir = source_dir
-            self.assertEqual(self.db.initialize(), len(list(source_dir.glob("*.sql"))))
-            with self.db.snapshot() as db:
-                self.assertEqual([tuple(row) for row in db.execute(
-                    "SELECT * FROM context_source_versions ORDER BY validity_version")], before)
-                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
-            for command in ("UPDATE context_source_versions SET reason='changed'", "DELETE FROM context_source_versions",
-                            "INSERT INTO context_source_versions SELECT * FROM context_source_versions LIMIT 1"):
-                with self.db.transaction() as tx, self.assertRaises(sqlite3.IntegrityError):
-                    tx.execute(command)
+        with self.db.snapshot() as db:
+            trigger = db.execute("SELECT trigger_message_id FROM run_inputs").fetchone()[0]
+        now = datetime.now(timezone.utc)
+        sources = ContextSourceService(self.db, self.store, self.store)
+        sources.acquire(run["id"], trigger, kind="trigger", server_now=now)
+        with self.db.transaction() as tx:
+            sources.invalidate(tx, run_id=run["id"], source_id=trigger, expected_validity_version=1,
+                status="stale", reason="revoked", actor="runtime", server_now=now)
+            tx.commit()
+        with self.db.snapshot() as db:
+            before = [tuple(row) for row in db.execute("SELECT * FROM context_source_versions ORDER BY validity_version")]
+        self.assertEqual(self.db.initialize(), len(self.db._migrations()))
+        with self.db.snapshot() as db:
+            self.assertEqual([tuple(row) for row in db.execute(
+                "SELECT * FROM context_source_versions ORDER BY validity_version")], before)
+            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        for command in ("UPDATE context_source_versions SET reason='changed'", "DELETE FROM context_source_versions",
+                        "INSERT INTO context_source_versions SELECT * FROM context_source_versions LIMIT 1"):
+            with self.db.transaction() as tx, self.assertRaises(sqlite3.IntegrityError):
+                tx.execute(command)

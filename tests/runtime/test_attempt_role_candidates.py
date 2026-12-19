@@ -4,7 +4,6 @@ Role origin and the prepared checkpoint callback are the explicit A76 fixtures.
 No production RunGraph, tool execution or public generation is claimed here.
 """
 
-from contextlib import nullcontext
 from dataclasses import replace
 from hashlib import sha256
 import sqlite3
@@ -16,7 +15,7 @@ import httpx
 from contracts.validation import ContractError, loads
 from devflow.agent.decisions import StepCandidate, ToolDecision
 from devflow.agent.role_output_attempt import PreparedAttemptRoleOutput
-from devflow.infrastructure.sqlite import SqliteDatabase
+from tests.support.sqlite import historical_runtime
 from devflow.runtime.model_dispatch import GenericModelDispatch
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.application.common.errors import AdmissionDenied
@@ -37,12 +36,14 @@ class AttemptRoleCandidateTests(unittest.IsolatedAsyncioTestCase):
         self.f.addCleanup, self.f.addAsyncCleanup = self.addCleanup, self.addAsyncCleanup
         source = support.support.source_support.GenericSourceTests
         expose = source.expose
-        original_migrations = SqliteDatabase._migrations
         old = self._testMethodName == "test_migration_is_atomic_and_preserves_original_history"
-        schema = patch.object(SqliteDatabase, "_migrations", lambda db: original_migrations(db)[:38]) if old else nullcontext()
-        with schema, patch.object(source, "expose", lambda owner, tools=None, role="actor": expose(owner, role=role)):
+        if old:
+            self.enterContext(historical_runtime(38))
+        with patch.object(source, "expose", lambda owner, tools=None, role="actor": expose(owner, role=role)):
             self.f.setUp()
         self.s = self.f.s
+        if old:
+            self.enterContext(patch.object(self.s.db, "_migrations", return_value=self.s.db._migrations()[:39]))
         self.kind = "text"
         self.http_calls = []
         base = self.f.f.make_dispatch()
@@ -261,11 +262,11 @@ class OriginalRoleMigrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_existing_native_candidate_and_mapping_survive_trigger_upgrade(self):
         import asyncio
         asyncio.get_running_loop().slow_callback_duration = 10
-        original = SqliteDatabase._migrations
         f = legacy.OpenAIRoleCandidateTests()
         f.addCleanup, f.addAsyncCleanup = self.addCleanup, self.addAsyncCleanup
-        with patch.object(SqliteDatabase, "_migrations", lambda db: original(db)[:38]):
-            f.setUp()
+        self.enterContext(historical_runtime(38))
+        f.setUp()
+        self.enterContext(patch.object(f.db, "_migrations", return_value=f.db._migrations()[:39]))
         outcome = await f.adopt()
         decision = await f.role_service().load_role_decision(f.identity, outcome)
         group = await f.role_service().load_tool_group(f.identity, decision.group_ref)

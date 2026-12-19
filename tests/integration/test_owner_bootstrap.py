@@ -1,5 +1,4 @@
 from contextlib import closing
-import base64
 import json
 from pathlib import Path
 import shutil
@@ -7,12 +6,14 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 from contracts.desktop_v2 import desktop_to_json
 from devflow.api.desktop import verify_listening
 from devflow.bootstrap import VERSIONS
-from devflow.infrastructure.sqlite.instance import DataDirectoryLease
+from devflow.infrastructure.sqlite.instance import DataDirectoryLease, InstanceAlreadyRunning
+from tests.integration import test_readonly_desktop_bootstrap as support
 from tests.runtime.support import RuntimeFixture
 
 
@@ -125,20 +126,54 @@ class OwnerBootstrapTests(RuntimeFixture, unittest.TestCase):
             self.assertTrue(result["shutdown"]["safe_to_exit"])
             self.assertEqual(result["shutdown"]["request_id"], "explicit_exit")
 
+    exchange = support.ReadonlyDesktopBootstrapTests.exchange
+
+    def lose_owner(self, child, directory, *, locked=False):
+        child.process.stdin.write("owner-eof\n")
+        child.process.stdin.flush()
+        deadline = time.monotonic() + 14
+        while time.monotonic() < deadline:
+            readiness = self.exchange(child, "GET", "/desktop/v1/readiness")
+            if readiness["phase"] == "stopping":
+                status = self.exchange(child, "GET", "/desktop/v1/shutdown")
+                if (locked and readiness["health"] == "storage_fault") or (not locked and status["evidence_refs"]):
+                    break
+            time.sleep(0.02)
+        else:
+            self.fail("Owner loss did not reach the expected shutdown boundary")
+        self.assertFalse(readiness["admission_open"])
+        self.assertTrue(status["request_id"].startswith("owner_"))
+        self.assertEqual((status["phase"], status["safe_to_exit"]), ("draining", False))
+        with self.assertRaises(InstanceAlreadyRunning), DataDirectoryLease(Path(directory)):
+            self.fail("Unsafe shutdown released the original directory lease")
+        return status
+
+    def crash_after_owner_loss(self):
+        # A claimed Run cannot be settled by a metadata-only backend. Verify
+        # retention before simulating process death and reconciling on restart.
+        child = support.ReadonlyDesktopBootstrapTests.launch(self, self.root, readonly=False)
+        status = self.lose_owner(child, self.root)
+        self.assertFalse(status["drain"]["reservations_settled"])
+        child.process.stdin.write("kill\n")
+        child.process.stdin.flush()
+        result = child.receive("exit")
+        self.assertEqual((result["code"], result["signal"], result["errors"]), (None, "SIGTERM", ""))
+        self.assertEqual(child.process.wait(timeout=5), 0)
+        with DataDirectoryLease(self.root):
+            pass
+
     def test_started_run_retains_claim_and_requires_restart_reconciliation(self):
         self.setup_runtime()
         identity = self.scheduler.schedule(self.new_run()["id"])
         self.lease.close()
-        result = self.launch(self.root, "eof")
-        self.assertEqual(result["code"], 0)
+        self.crash_after_owner_loss()
         with self.db.snapshot() as connection:
             run = connection.execute("SELECT status,result_message_id FROM runs WHERE id=?", (identity.run_id,)).fetchone()
             self.assertEqual(tuple(run), ("cancelling", None))
             self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims WHERE run_id=?", (identity.run_id,)).fetchone()[0], 1)
             evidence = connection.execute("SELECT document FROM backend_lifecycle_evidence WHERE kind='shutdown'").fetchone()
             self.assertFalse(json.loads(evidence[0])["reservations_settled"])
-        second = self.launch(self.root, "eof")
-        self.assertEqual(second["code"], 0)
+        self.crash_after_owner_loss()
         with self.db.snapshot() as connection:
             transitions = [json.loads(row[0]) for row in connection.execute("SELECT payload FROM run_events WHERE type='run.status_changed'")]
             self.assertTrue(any(item["to"] == "recovery_required" for item in transitions))
@@ -153,44 +188,14 @@ class OwnerBootstrapTests(RuntimeFixture, unittest.TestCase):
             self.assertFalse((Path(directory) / "business.sqlite3").exists())
 
     def test_owner_loss_during_database_lock_stops_without_fabricated_evidence(self):
-        script = r"""
-const {spawn}=require('node:child_process');const {once}=require('node:events');
-(async()=>{
-const child=spawn(process.argv[1],['-c',process.argv[2],'--desktop','--data-dir',process.argv[3],'--owner-fd','3'],
- {windowsHide:true,stdio:['pipe','pipe','pipe','pipe']});
-const done=once(child,'exit');const timer=setTimeout(()=>child.kill(),18000);
-let errors='';child.stderr.on('data',part=>errors+=part);let chunks=[];child.stdout.on('data',part=>chunks.push(part));
-const end=once(child.stdout,'end');const document=Buffer.from(process.argv[4]);const size=Buffer.alloc(4);size.writeUInt32BE(document.length);
-child.stdin.end(Buffer.concat([size,document]));await end;
-console.log(Buffer.concat(chunks).toString('base64'));
-process.stdin.once('data',()=>child.stdio[3].destroy());process.stdin.resume();
-const [code,signal]=await done;clearTimeout(timer);child.stdio[3].destroy();process.stdin.pause();
-console.log(JSON.stringify({code,signal,errors}));
-})().catch(error=>{console.error(String(error));process.exitCode=1});
-"""
-        with tempfile.TemporaryDirectory() as directory:
-            startup = self.startup()
-            node = subprocess.Popen([shutil.which("node"), "-e", script, sys._base_executable,
-                                     self.program(), directory, json.dumps(startup)],
-                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                    text=True)
-            try:
-                frame = base64.b64decode(node.stdout.readline().strip())
-                verify_listening(desktop_to_json("StartupRequest", startup), frame[4:], protocol_version=2)
-                with closing(sqlite3.connect(Path(directory) / "business.sqlite3", isolation_level=None)) as connection:
-                    connection.execute("BEGIN IMMEDIATE")
-                    node.stdin.write("close\n")
-                    node.stdin.flush()
-                    output, error = node.communicate(timeout=14)
-                    result = json.loads(output.strip())
-                    self.assertEqual((node.returncode, error, result["code"]), (0, "", 0))
-                    self.assertEqual(result["errors"], "")
-                    self.assertEqual(connection.execute("SELECT count(*) FROM backend_lifecycle_evidence WHERE kind='shutdown'").fetchone()[0], 0)
-                    with DataDirectoryLease(Path(directory)):
-                        pass
-                    connection.execute("ROLLBACK")
-                self.assertEqual(self.launch(directory, "normal")["code"], 0)
-            finally:
-                if node.poll() is None:
-                    node.kill()
-                    node.communicate(timeout=5)
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        child = support.ReadonlyDesktopBootstrapTests.launch(self, directory, readonly=False)
+        with closing(sqlite3.connect(Path(directory) / "business.sqlite3", isolation_level=None)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            status = self.lose_owner(child, directory, locked=True)
+            self.assertEqual(status["evidence_refs"], [])
+            self.assertEqual(connection.execute(
+                "SELECT count(*) FROM backend_lifecycle_evidence WHERE kind='shutdown'").fetchone()[0], 0)
+            connection.execute("ROLLBACK")
+        support.ReadonlyDesktopBootstrapTests.stop(self, child, directory, status["request_id"])
+        self.assertEqual(self.launch(directory, "normal")["code"], 0)

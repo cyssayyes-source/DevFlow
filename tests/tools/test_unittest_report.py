@@ -6,7 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from devflow.application.tool_execution.backend_process import BackendProcessIdentity
 from devflow.tools.validation_facts import EnvironmentSelection, ValidationFactsError, ValidationLimits
 from devflow.tools.unittest_report import parse_unittest_report
 from devflow.tools.unittest_runner import runner_path
@@ -17,7 +19,12 @@ from devflow.tools.validation_environment import PythonEnvironmentCollector
 class ReportParserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.environment = PythonEnvironmentCollector(selection=EnvironmentSelection()).capture_current()
+        # Parser fixtures need a bound identity even on hosts without a Windows process probe.
+        with patch("devflow.tools.validation_environment.WindowsBackendProcessProbe") as probe:
+            probe.return_value.__enter__.return_value.capture_current.return_value = BackendProcessIdentity(
+                "parser-fixture", 123, 456
+            )
+            cls.environment = PythonEnvironmentCollector(selection=EnvironmentSelection()).capture_current()
 
     def frames(self):
         environment = read_document(self.environment.document)

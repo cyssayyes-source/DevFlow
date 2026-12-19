@@ -47,7 +47,7 @@ class PatchCatalogTests(PatchFixture, unittest.TestCase):
         self.registry.schemas.validate(definition["input_schema"], arguments, 1048576)
         for invalid in ({**arguments, "reverts_change_set_id": "other"}, {**arguments, "shell": "cmd"},
                         {"operations": []}, {"operations": arguments["operations"] * 51}):
-            with self.subTest(invalid=invalid.keys()), self.assertRaises(ContractError):
+            with self.subTest(invalid=tuple(invalid)), self.assertRaises(ContractError):
                 self.registry.schemas.validate(definition["input_schema"], invalid, 1048576)
         with patch("devflow.runtime.native_patch_catalog._implementation_digest", return_value="b" * 64):
             with self.assertRaises(StorageError):
@@ -61,7 +61,10 @@ class PatchCatalogTests(PatchFixture, unittest.TestCase):
         from devflow.application.common.credentials import ProviderBinding
         from devflow.workspaces.models import WorkspaceRoot
         from devflow.infrastructure.workspace.windows import WindowsWorkspace
-        observe = lambda path: WorkspaceRoot(path, WindowsWorkspace(path).root_identity)
+
+        def observe(path):
+            return WorkspaceRoot(path, WindowsWorkspace(path).root_identity)
+
         for allowed in ((), (self.installed.tool,)):
             service = RunService(self.db, self.manager.metadata, observe_root=observe, patch_tools=allowed)
             with self.subTest(allowed=bool(allowed)), self.assertRaisesRegex(RunCreationError, "EXECUTION_CAPABILITY_UNAVAILABLE"):

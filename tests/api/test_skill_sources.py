@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -57,6 +58,7 @@ class SkillSourcesApiTests(unittest.IsolatedAsyncioTestCase):
         return await self.api.response(method, path, query, auth,
             b"" if body is None else json.dumps(body).encode(), None)
 
+    @unittest.skipUnless(os.name == "nt", "Registers a real Windows workspace root")
     async def test_root_registration_and_disable_require_cas_and_hide_path(self):
         code, raw = await self.call(body={"source_id": "user-skills", "scope": "user", "workspace_id": None,
             "root_path": str(self.selected), "expected_version": None})
@@ -100,6 +102,7 @@ class SkillSourcesApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(is_skill_sources_path("/api/v2/skills/sources/register"))
         self.assertFalse(is_skill_sources_path("/api/v2/skills/source-other"))
 
+    @unittest.skipUnless(os.name == "nt", "Registers a real Windows workspace root")
     async def test_user_sources_are_manageable_without_a_workspace(self):
         code, raw = await self.call(body={"source_id": "global-skills", "scope": "user", "workspace_id": None,
             "root_path": str(self.selected), "expected_version": None})

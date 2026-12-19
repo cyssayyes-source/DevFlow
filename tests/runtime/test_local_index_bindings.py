@@ -93,7 +93,7 @@ class LocalIndexBindingTests(unittest.IsolatedAsyncioTestCase):
         for context in (replace(self.context, identity=replace(self.identity, execution_epoch=2)),
                 replace(self.context, workspace=replace(self.index_workspace,
                     root_identity=replace(self.index_workspace.root_identity, file_id=99)))):
-            with self.subTest(context=context):
+            with self.subTest(epoch=context.identity.execution_epoch, root=context.workspace.root_identity.file_id):
                 with patch.object(self.service, "query_tools", side_effect=AssertionError("No query")):
                     with self.assertRaises(ContractError) as error:
                         await self.observe(self.observer(context=context))
@@ -182,7 +182,7 @@ class LocalIndexCatalogTests(unittest.TestCase):
                 patch("devflow.tools.local_embeddings.SemanticSearchSettings.create_embeddings", side_effect=AssertionError("No model")):
             installed = self.manager.install(lambda identity: self.context, created_at=NOW)
         self.assertEqual(set(installed.tools), {"parse_symbols", "build_index", "semantic_search"})
-        self.assertEqual((installed.snapshot["catalog_id"], installed.snapshot["version"]), ("devflow_local_index", 5))
+        self.assertEqual((installed.snapshot["catalog_id"], installed.snapshot["version"]), ("devflow_local_index", 7))
         registry = ToolRegistry(self.manager.metadata.read_artifact, self.manager.metadata.availability)
         for binding in installed.bindings:
             registry.register(binding.reference())

@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import replace
 from hashlib import sha256
+import os
 import unittest
 from unittest.mock import patch
 
@@ -29,6 +30,7 @@ from tests.integration import test_logical_execution_owner as logical_support
 from tests.runtime.support import RuntimeFixture
 
 
+@unittest.skipUnless(os.name == "nt", "Uses ExecutionOwnerTests' real Windows process and workspace")
 class CompactionExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
     provider_id, native_read, streaming, question_before_plan = "openai", False, False, False
     history = False

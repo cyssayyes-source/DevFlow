@@ -29,13 +29,15 @@ class CreationIntentMigrationTests(unittest.TestCase):
                 with database.snapshot() as connection:
                     return tuple(tuple(tuple(row) for row in connection.execute(f"SELECT * FROM {table}"))
                         for table in ("workspaces", "sessions", "runs"))
-            original = rows(database)
+            workspaces, sessions, runs = rows(database)
+            # Migration 46 adds the initial validation status to every existing Run.
+            expected = workspaces, sessions, tuple((*run, "not_run") for run in runs)
             upgraded = SqliteDatabase(database.path)
             upgraded.initialize()
-            self.assertEqual(original, rows(upgraded))
+            self.assertEqual(expected, rows(upgraded))
             with upgraded.snapshot() as connection:
                 self.assertGreaterEqual(connection.execute("PRAGMA user_version").fetchone()[0], 32)
                 self.assertEqual(connection.execute("SELECT count(*) FROM run_creation_intents").fetchone()[0], 0)
                 self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
             upgraded.initialize()
-            self.assertEqual(original, rows(upgraded))
+            self.assertEqual(expected, rows(upgraded))

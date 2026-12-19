@@ -76,9 +76,12 @@ class OwnedChildPipeTests(unittest.IsolatedAsyncioTestCase):
     async def test_inherited_stdin_and_stdout_eof_while_owned_child_remains_alive(self):
         program = """
 import sys, time
+from contracts.validation import registry
 from devflow.api.pipe import read_startup_pipe, write_listening_pipe
 from devflow.api.desktop import DesktopSession
 from devflow.runtime.health import HealthGate
+registry()
+print("ready", file=sys.stderr, flush=True)
 document = read_startup_pipe(sys.stdin.buffer, timeout=2)
 session = DesktopSession(HealthGate(), object(), versions={'api':2,'event':2,'hitl':1,'question':1,'tools':2,'graph':1}, capabilities=['run.control'])
 response = session.accept_startup(document, host='127.0.0.1', port=12345)
@@ -89,11 +92,14 @@ time.sleep(5)
         # Test the actual owned interpreter, retaining this environment's imports.
         executable = sys._base_executable if os.name == "nt" else sys.executable
         program = "import sys; sys.path = " + repr([os.path.abspath("backend/src"), *sys.path]) + "\n" + program
+        request = encode_handshake("StartupRequest", startup())
         child = await asyncio.create_subprocess_exec(executable, "-c", program,
                                                      stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                                                      stderr=asyncio.subprocess.PIPE)
         try:
-            child.stdin.write(encode_handshake("StartupRequest", startup()))
+            # Keep interpreter startup outside the bounded pipe exchange.
+            self.assertEqual((await asyncio.wait_for(child.stderr.readline(), 30)).strip(), b"ready")
+            child.stdin.write(request)
             await child.stdin.drain()
             child.stdin.close()
             await child.stdin.wait_closed()
@@ -107,7 +113,7 @@ time.sleep(5)
                 child.terminate()
             await asyncio.wait_for(child.wait(), 3)
             errors = await child.stderr.read()
-            self.assertEqual(errors, b"")
+            self.assertEqual(errors, b"", errors.decode(errors="replace"))
 
 
 if __name__ == "__main__":

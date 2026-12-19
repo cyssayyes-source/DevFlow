@@ -9,6 +9,7 @@ from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime, timezone
 from hashlib import sha256
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -42,6 +43,7 @@ from tests.runtime import test_compaction_replacement as support
 _REASONING = "Original DeepSeek reasoning for the exact native read call."
 
 
+@unittest.skipUnless(os.name == "nt", "Replays a native Windows file read")
 class CompactionToolReplayTests(support._Fixture, unittest.IsolatedAsyncioTestCase):
     provider_id = "deepseek"
     streaming = True
@@ -56,7 +58,9 @@ class CompactionToolReplayTests(support._Fixture, unittest.IsolatedAsyncioTestCa
         self.repo = Path(workspace.name)
         self.original_file = "first\r\nverified \u4e2d\u6587 second\r\n".encode()
         (self.repo / "hello.txt").write_bytes(self.original_file)
-        observe = lambda path: WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+        def observe(path):
+            return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+
         observed = observe(self.repo)
         with self.db.transaction() as tx:
             # Replace unused generic seeds before creating any Run or source.

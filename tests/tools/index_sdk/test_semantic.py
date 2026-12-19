@@ -12,8 +12,6 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-import lancedb
-
 from contracts.validation import ContractError, loads
 from devflow.infrastructure.workspace.windows import WindowsWorkspace
 from devflow.tools.executor import ExecutionControl
@@ -23,6 +21,7 @@ from devflow.tools.semantic_index import IndexSource, LocalSemanticIndex
 from devflow.tools.validation import canonical_bytes, digest
 
 
+@unittest.skipUnless(os.name == "nt", "Uses Windows workspace handles")
 class ActualSemanticTests(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
@@ -75,6 +74,8 @@ class ActualSemanticTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(active_children(), [])
 
     async def test_lancedb_ranking_matches_independent_exact_cosine(self):
+        import lancedb
+
         query = "SQL database customer transaction"
         vector, = await self.model.embed((query,), self.control)
         values = struct.unpack("<384f", vector)
@@ -104,7 +105,9 @@ class ActualSemanticTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_restore_filters_permissions_before_ranking_and_consumer_refuses_stale_text(self):
         denied = {"database.py"}
-        guard = lambda path, operation: path not in denied
+        def guard(path, operation):
+            return path not in denied
+
         restored = LocalSemanticIndex.restore(self.snapshot, hashlib.sha256(self.snapshot).hexdigest(),
             self.identity, self.model, access_guard=guard)
         self.addCleanup(restored.close)
@@ -252,16 +255,20 @@ class SemanticSettingsTests(unittest.TestCase):
         self.assertEqual(options["download_size_bytes"], 252139978)
         self.assertEqual(options["accepted_paths"], ["model_directory", "weight_file"])
 
+    @unittest.skipUnless(os.name == "nt", "Uses case-insensitive Windows model paths")
     def test_user_selected_weight_path_uses_required_pinned_companions(self):
         model = LocalEmbeddings(str(Path(os.environ["DEVFLOW_TEST_MODEL_PATH"]) / "MODEL_OPTIMIZED.ONNX"))
         self.assertEqual(model.directory, Path(os.environ["DEVFLOW_TEST_MODEL_PATH"]))
 
-    def test_locked_weights_deny_mutation_and_bad_manual_packages_are_rejected(self):
+    @unittest.skipUnless(os.name == "nt", "Requires Windows file sharing modes")
+    def test_locked_weights_deny_mutation(self):
         directory = Path(os.environ["DEVFLOW_TEST_MODEL_PATH"])
         with locked_model(directory):
             with self.assertRaises(OSError):
                 with (directory / "model_optimized.onnx").open("r+b"):
                     self.fail("A model writer was permitted during inference")
+
+    def test_bad_manual_packages_are_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaises(ContractError) as caught:
                 LocalEmbeddings(temporary)

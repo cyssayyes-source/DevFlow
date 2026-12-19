@@ -405,12 +405,15 @@ class GenericSourceSDKChecks(RuntimeFixture):
                 self.assertEqual(db.execute("SELECT count(*) FROM generic_context_assemblies").fetchone()[0], 0)
                 self.assertEqual(db.execute("SELECT count(*) FROM artifacts WHERE kind LIKE 'generic_context_%'").fetchone()[0], 0)
 
-    async def test_non_actor_native_exposure_rejected_before_registration_or_dispatch(self):
-        for role in ("planner", "evaluator", "reporter", "compactor"):
-            with self.subTest(role=role), self.assertRaises(ContextError) as rejected:
-                self.sources.prepare_exposure(self.run["id"], model_profile=self.profile,
-                    role=role, tools=((self.provider_name, self.tool),))
-            self.assertEqual(rejected.exception.code, "CONTEXT_EXPOSURE_INVALID")
+    async def test_native_exposure_is_limited_to_entry_roles_before_registration_or_dispatch(self):
+        tools = ((self.provider_name, self.tool),)
+        planner = self.sources.prepare_exposure(self.run["id"], model_profile=self.profile, role="planner", tools=tools)
+        self.assertEqual(loads(planner.snapshot.document_bytes)["role"], "planner")
+        for role in ("evaluator", "reporter", "compactor"):
+            with self.subTest(role=role):
+                with self.assertRaises(ContextError) as rejected:
+                    self.sources.prepare_exposure(self.run["id"], model_profile=self.profile, role=role, tools=tools)
+                self.assertEqual(rejected.exception.code, "CONTEXT_EXPOSURE_INVALID")
         with self.db.snapshot() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM context_tool_exposures").fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT count(*) FROM artifacts").fetchone()[0], 0)

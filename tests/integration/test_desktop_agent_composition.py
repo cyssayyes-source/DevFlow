@@ -185,8 +185,10 @@ class DesktopAgentCompositionTests(RuntimeFixture, unittest.IsolatedAsyncioTestC
             confirmation_id="original-main-send", secret=SecretValue("offline-combined-secret"))
         config = owner.runs.configuration(run["id"])
         self.assertEqual(config["catalog_owner_id"], "devflow_native_agent")
-        self.assertEqual(config["patch_tools"], [self.catalog.tools["apply_patch"]])
-        self.assertEqual(config["process_tools"], [self.catalog.tools["execute_process"]])
+        self.assertEqual(config["catalog"], self.catalog.snapshot)
+        tools = self.catalog.tools
+        self.assertEqual(config["patch_tools"], [tools[name] for name in ("write_file", "edit_file", "apply_patch")])
+        self.assertEqual(config["process_tools"], [tools["execute_process"]])
         self.assertEqual(self.requests, [])
         driver = owner.start_confirmed(run["id"])
         approvals = set()

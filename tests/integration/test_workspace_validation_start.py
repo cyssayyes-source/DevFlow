@@ -1,5 +1,6 @@
 """The original Owner freezes selection immediately before its original scheduler."""
 
+import os
 import unittest
 from unittest.mock import patch
 
@@ -8,6 +9,7 @@ from tests.integration import test_execution_owner as owner_support
 from tests.runtime.test_workspace_validation import example_scope
 
 
+@unittest.skipUnless(os.name == "nt", "Uses ExecutionOwnerTests' real Windows process and workspace")
 class WorkspaceValidationStartTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         f = self.fixture = owner_support.ExecutionOwnerTests("test_construction_never_starts_queued_work_and_empty_cleanup_changes_no_facts")

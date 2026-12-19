@@ -19,6 +19,7 @@ from devflow.tools.local_embeddings import LocalEmbeddings
 from devflow.tools import semantic_index
 
 
+@unittest.skipUnless(os.name == "nt", "Requires rooted Windows file observations")
 class IndexQueryInvalidationTests(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):

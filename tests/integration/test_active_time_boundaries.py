@@ -25,7 +25,7 @@ from devflow.tools.readonly import ReadOnlyTools
 
 class ActiveToolBoundaryTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.setup_gateway()
+        self.setup_gateway(portable=True)
         self.elapsed_ns = 0
         self.timer = RunActiveTime(self.scheduler, monotonic_ns=lambda: self.elapsed_ns)
         self.timer.configure(self.identity)

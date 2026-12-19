@@ -179,7 +179,7 @@ class ValidationEnvironmentTests(unittest.TestCase):
         ):
             document = json.loads(facts.document.content)
             mutate(document)
-            with self.subTest(document=document.keys()), self.assertRaises(ValueError):
+            with self.subTest(document=tuple(document)), self.assertRaises(ValueError):
                 environment_from_document(canonical_document(document))
 
 

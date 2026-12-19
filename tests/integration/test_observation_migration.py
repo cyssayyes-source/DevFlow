@@ -14,12 +14,13 @@ from devflow.tools.readonly import ReadOnlyTools
 from tests.integration.test_patch_gateway import PatchFixture
 from tests.integration.test_process_validation import ValidationProcessFixture
 from tests.integration.test_readonly_gateway import GatewayFixture
+from tests.support.sqlite import historical_runtime
 
 
 @contextmanager
 def original_schema():
     migrations = SqliteDatabase._migrations
-    with patch.object(SqliteDatabase, "_migrations", lambda database: migrations(database)[:34]):
+    with historical_runtime(34), patch.object(SqliteDatabase, "_migrations", lambda database: migrations(database)[:34]):
         yield
 
 

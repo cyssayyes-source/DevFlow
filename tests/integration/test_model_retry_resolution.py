@@ -1,7 +1,8 @@
 """The original execution owner consumes durable retry decisions, offline."""
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import datetime
+import os
 from unittest.mock import patch
 import unittest
 
@@ -18,6 +19,7 @@ from devflow.tools.validation import canonical_bytes
 from tests.integration import test_execution_owner as fixture
 
 
+@unittest.skipUnless(os.name == "nt", "Uses ExecutionOwnerTests' real Windows process and workspace")
 class ModelRetryResolutionTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.f = fixture.ExecutionOwnerTests("test_construction_never_starts_queued_work_and_empty_cleanup_changes_no_facts")

@@ -1,10 +1,13 @@
 import hashlib
+import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
+from contracts.execution_v2 import execution_to_wire
+from devflow.application.workspace_protection.rollback import reverse_file
 from devflow.infrastructure.workspace.windows import WindowsWorkspace, decode_text, validate_relative_path
 from devflow.workspaces.models import WorkspaceError
 from devflow.workspaces.policy import is_permitted_workspace_path
@@ -50,6 +53,26 @@ class WindowsWorkspaceTests(unittest.TestCase):
         deleted = self.workspace.write_file(result.observation, None)
         self.assertEqual(deleted.status, "applied")
         self.assertFalse(deleted.observation.exists)
+
+    def test_rollback_preserves_user_edit_after_verified_agent_write(self):
+        path = self.root / "file.txt"
+        path.write_bytes(b"original")
+        before = self.workspace.inspect_file(path.name)
+        written = self.workspace.write_file(before.snapshot, b"agent")
+        self.assertEqual(written.status, "applied")
+        step = {
+            "id": "change", "path": path.name, "status": "applied",
+            "plan": json.dumps(execution_to_wire("FileWritePlan", self.guard.plans[0])),
+            "evidence_ref": "result", "before_ref": "original",
+        }
+        evidence = {"file_change_id": "change", "status": "applied",
+                    "result": execution_to_wire("FileWriteResult", written)}
+        artifacts = {"original": before.content, "result": json.dumps(evidence).encode()}
+        path.write_bytes(b"human")
+        disposition = reverse_file(self.workspace, "run", [step], workspace_factory=WindowsWorkspace,
+                                   artifact=lambda reference, run_id: artifacts[reference])
+        self.assertEqual(disposition, "FILE_PRECONDITION_CHANGED")
+        self.assertEqual(path.read_bytes(), b"human")
 
     def test_create_metadata_failure_preserves_unknown_side_effect(self):
         expected = self.workspace.inspect_file("new.txt").snapshot

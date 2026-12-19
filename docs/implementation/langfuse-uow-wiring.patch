@@ -58,9 +58,8 @@ index 517bf05..2124f42 100644
          self._release = release
          self._cursors: WeakSet[sqlite3.Cursor] = WeakSet()
          self._writers = local_sqlite_writers(barrier)
-@@ -484,6 +491,16 @@ class SqliteUnitOfWork:
-             self._failed = True
-             raise
+@@ -484,5 +491,15 @@ class SqliteUnitOfWork:
+     _operation = operation
  
 +    def stage_telemetry(self, event: TelemetryEvent) -> bool:
 +        """Optional metadata only. Rollback discards this bounded in-memory batch."""

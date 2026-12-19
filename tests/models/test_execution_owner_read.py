@@ -49,7 +49,9 @@ class ExecutionReadContract(RuntimeFixture):
         await owner_fixture.ExecutionOwnerTests.asyncSetUp(self)
         original = self.run
         self.repo = Path(workspace.name)
-        observe = lambda value: WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
+        def observe(value):
+            return WorkspaceRoot(str(Path(value).absolute()), WindowsWorkspace(value).root_identity)
+
         registered = workspace_registration_service(self.db, observe_root=observe).create(name="native read", root=str(self.repo))
         self.session = conversation_service(self.db).create_session(
             workspace_id=registered["id"], title="Production native read")["id"]
@@ -85,7 +87,7 @@ class ExecutionReadContract(RuntimeFixture):
         while not await self.execution.stop_and_drain(timeout=60):
             await asyncio.sleep(0.05)
 
-    def assert_original_replay(self, *, tool_roles=("actor",)):
+    def assert_original_replay(self, *, tool_roles=("planner", "actor")):
         continued = loads(self.requests[2][1].content)
         if self.provider_id == "openai":
             output = [item for item in continued["input"] if item.get("type") == "function_call_output"]

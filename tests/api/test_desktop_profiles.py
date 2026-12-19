@@ -32,6 +32,28 @@ _KINDS = {"register": "MutationResult", "resolve-register": "MutationResult", "r
     "resolve-revoke": "MutationResult", "get": "RecordResult", "list": "ProfilePage", "history": "ProfileHistory"}
 
 
+async def read_profile_response(reader, writer, *, timeout):
+    """Read a complete 413 even when the server closes with unread request bytes."""
+    rejected = False
+    try:
+        async with asyncio.timeout(timeout):
+            header = await reader.readuntil(b"\r\n\r\n")
+            if not header.startswith(b"HTTP/1.1 413 "):
+                return header + await reader.read()
+            length, = [line.partition(b":")[2].strip() for line in header.splitlines()
+                       if line.lower().startswith(b"content-length:")]
+            body = await reader.readexactly(int(length))
+            rejected = True
+            return header + body
+    finally:
+        writer.close()
+        try:
+            await writer.wait_closed()
+        except ConnectionResetError:
+            if not rejected:
+                raise
+
+
 class DesktopProfilesHttpTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.setup_runtime()
@@ -87,11 +109,7 @@ class DesktopProfilesHttpTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase)
 
     async def exchange(self, operation, body=None, **kwargs):
         reader, writer = await self.socket(operation, body, **kwargs)
-        try:
-            response = await asyncio.wait_for(reader.read(), 10)
-        finally:
-            writer.close()
-            await writer.wait_closed()
+        response = await read_profile_response(reader, writer, timeout=10)
         head, document = response.split(b"\r\n\r\n", 1)
         self.assertIn(b"Cache-Control: no-store", head)
         self.assertNotIn(TOKEN.encode(), response)

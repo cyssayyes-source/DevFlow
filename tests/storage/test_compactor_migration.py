@@ -1,13 +1,12 @@
 """Preparation role storage changes preserve the complete original model ledger."""
 
 import asyncio
-from contextlib import contextmanager
 import sqlite3
 import unittest
 from unittest.mock import patch
 
 from contracts.validation import loads
-from devflow.infrastructure.sqlite import SqliteDatabase
+from tests.support.sqlite import historical_runtime
 from devflow.application.common.errors import AdmissionDenied
 from devflow.tools.validation import canonical_bytes
 from tests.runtime import test_agent_ledger as ledger_support
@@ -17,11 +16,7 @@ from tests.runtime import test_models as model_support
 from tests.storage import test_model_attempt_migration as migration_support
 
 
-@contextmanager
-def original_schema():
-    migrations = SqliteDatabase._migrations
-    with patch.object(SqliteDatabase, "_migrations", lambda db: migrations(db)[:39]):
-        yield
+setUpModule = attempt_support.setUpModule
 
 
 class MigrationEvidence:
@@ -60,8 +55,8 @@ class OriginalModelMigrationTests(MigrationEvidence, unittest.IsolatedAsyncioTes
     def setUp(self):
         self.model = model_support.ModelGatewayTests()
         self.model.addCleanup = self.addCleanup
-        with original_schema():
-            self.model.setUp()
+        self.enterContext(historical_runtime(39))
+        self.model.setUp()
         self.db = self.model.db
 
     async def asyncSetUp(self):
@@ -119,8 +114,8 @@ class OriginalAgentLedgerMigrationTests(MigrationEvidence, unittest.IsolatedAsyn
     def setUp(self):
         self.f = ledger_support.AgentLedgerTests()
         self.f.addCleanup = self.addCleanup
-        with original_schema():
-            self.f.setUp()
+        self.enterContext(historical_runtime(39))
+        self.f.setUp()
         self.db = self.f.db
 
     async def asyncSetUp(self):
@@ -133,8 +128,10 @@ class OriginalAgentLedgerMigrationTests(MigrationEvidence, unittest.IsolatedAsyn
 class OriginalRoleContextMigrationTests(MigrationEvidence, runtime_support.AgentRuntimeFixture,
                                          unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        with original_schema():
-            self.setup_agent()
+        self.enterContext(historical_runtime(39))
+        self.setup_agent()
+        # Schema 39 predates the per-Run Skill catalog introduced by migration 56.
+        self.enterContext(patch.object(self.sources, "prepare_run_skill_catalog", return_value=None))
 
     async def asyncSetUp(self):
         asyncio.get_running_loop().slow_callback_duration = 10
@@ -166,8 +163,8 @@ class OriginalAttemptRoleMigrationTests(MigrationEvidence, unittest.IsolatedAsyn
     def setUp(self):
         self.f = attempt_support.AttemptRoleCandidateTests()
         self.f.addCleanup, self.f.addAsyncCleanup = self.addCleanup, self.addAsyncCleanup
-        with original_schema():
-            self.f.setUp()
+        self.enterContext(historical_runtime(39))
+        self.f.setUp()
         self.db = self.f.s.db
 
     async def asyncSetUp(self):

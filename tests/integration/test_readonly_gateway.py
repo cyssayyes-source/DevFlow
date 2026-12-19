@@ -1,6 +1,7 @@
 """A Gateway, business SQLite, real Windows handles and shared artifact store."""
 
 import asyncio
+from hashlib import sha256
 import os
 from pathlib import Path
 import tempfile
@@ -25,7 +26,7 @@ from devflow.runtime.runs import RunService
 from devflow.runtime.scheduler import RunScheduler
 from devflow.runtime.tools import ReadOnlyToolGateway
 from devflow.tools.readonly import ReadOnlyTools
-from devflow.workspaces.models import WorkspaceRoot
+from devflow.workspaces.models import FileIdentity, FileObservation, FileSnapshot, WorkspaceRoot
 from tests.support.workspace_registration import workspace_registration_service
 from tests.support.conversations import conversation_service
 
@@ -33,8 +34,27 @@ from tests.support.conversations import conversation_service
 NOW = "2026-12-06T00:00:00Z"
 
 
+class _FixtureWorkspace:
+    """Single-file reader for ledger tests on hosts without Windows handles."""
+
+    def __init__(self, directory):
+        self.directory = directory
+        root = directory.stat()
+        self.root_identity = FileIdentity(root.st_dev, root.st_ino)
+
+    def inspect_file(self, path):
+        if path != "hello.txt":
+            raise AssertionError(path)
+        file = self.directory / path
+        stat = file.stat()
+        content = file.read_bytes()
+        snapshot = FileSnapshot(path, self.root_identity, self.root_identity,
+                                FileIdentity(stat.st_dev, stat.st_ino), True, sha256(content).hexdigest(), len(content))
+        return FileObservation(snapshot, content)
+
+
 class GatewayFixture:
-    def setup_gateway(self, *, hooks=()):
+    def setup_gateway(self, *, hooks=(), portable=False):
         temporary = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[2])
         self.addCleanup(temporary.cleanup)
         base = Path(temporary.name)
@@ -60,10 +80,19 @@ class GatewayFixture:
             with self.db.transaction() as tx:
                 self.manager.metadata.set_availability(tx, tool, expected_revision=1, status="enabled", evidence_ref=self.evidence, occurred_at=NOW)
                 tx.commit()
-        def observe(path):
-            return WorkspaceRoot(str(Path(path).absolute()), WindowsWorkspace(path).root_identity)
+        factory = WindowsWorkspace
+        root = str(self.repo)
+        if portable and os.name != "nt":
+            root = "C:/repo"
 
-        workspace = workspace_registration_service(self.db, observe_root=observe).create(name="workspace", root=str(self.repo))
+            def factory(path):
+                self.assertEqual(path, root)
+                return _FixtureWorkspace(self.repo)
+
+        def observe(path):
+            return WorkspaceRoot(path, factory(path).root_identity)
+
+        workspace = workspace_registration_service(self.db, observe_root=observe).create(name="workspace", root=root)
         session = conversation_service(self.db).create_session(workspace_id=workspace["id"], title="session")
         binding = ProviderBinding("provider", 1, "openai", "openai.responses.v1", "https://example.invalid/v1", "credential")
         SqliteProviderConfigurations(self.db).register(binding, expected_version=None)
@@ -84,7 +113,7 @@ class GatewayFixture:
             self.artifacts.register(tx, self.source, kind="fixed_plan", created_at=NOW)
             tx.commit()
         self.gateway = ReadOnlyToolGateway(self.scheduler, self.runs, self.manager.metadata, self.store,
-                                           bindings=self.bindings, hooks=hooks)
+                                           bindings=self.bindings, hooks=hooks, workspace_factory=factory)
 
     def prepare(self, call_id="read", operation="read_file", arguments=None):
         return self.gateway.prepare(self.identity, call_id, self.tools[operation], arguments or {

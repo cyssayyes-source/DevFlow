@@ -6,6 +6,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
+from tests.support.sqlite import historical_runtime
 from devflow.infrastructure.sqlite import SqliteDatabase
 from tests.runtime.support import NOW, RuntimeFixture
 from tests.storage import test_sqlite as storage_support
@@ -78,13 +79,13 @@ class SyntheticAdoptionStorageTests(RuntimeFixture, unittest.TestCase):
 
     def setUp(self):
         migrations = SqliteDatabase._migrations
-        with patch.object(SqliteDatabase, "_migrations", lambda db: migrations(db)[:44]):
+        with historical_runtime(44):
             self.setup_runtime()
+            self.run_id = self.new_run()["id"]
+            self.identity = self.scheduler.schedule(self.run_id)
         target = patch.object(self.db, "_migrations", return_value=migrations(self.db)[:45])
         target.start()
         self.addCleanup(target.stop)
-        self.run_id = self.new_run()["id"]
-        self.identity = self.scheduler.schedule(self.run_id)
         self.identity_json = json.dumps(asdict(self.identity), sort_keys=True)
         self._seed_origin()
 

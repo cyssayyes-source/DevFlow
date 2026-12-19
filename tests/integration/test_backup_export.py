@@ -1,7 +1,7 @@
 """Actual root owners, live WAL stores, private stage and complete publication."""
 
 import asyncio
-from contextlib import closing, contextmanager
+from contextlib import closing
 import os
 import sqlite3
 import threading
@@ -81,7 +81,7 @@ class BackupExportTests(SupervisorFixture, unittest.IsolatedAsyncioTestCase):
             path.write_bytes(content)
 
     async def test_live_artifact_registry_sql_failure_stops_original_owners(self):
-        original_read, original_snapshot = self.store.read_internal, self.db.snapshot
+        original_read, original_connect = self.store.read_internal, self.db._connect
         denied = []
 
         def authorize(action, table, column, database, trigger):
@@ -90,14 +90,14 @@ class BackupExportTests(SupervisorFixture, unittest.IsolatedAsyncioTestCase):
                 return sqlite3.SQLITE_DENY
             return sqlite3.SQLITE_OK
 
-        @contextmanager
-        def source_snapshot():
-            with original_snapshot() as connection:
+        def source_connect(*, readonly=False):
+            connection = original_connect(readonly=readonly)
+            if readonly:
                 connection.set_authorizer(authorize)
-                yield connection
+            return connection
 
         def read(*args, **kwargs):
-            with patch.object(self.db, "snapshot", source_snapshot):
+            with patch.object(self.db, "_connect", source_connect):
                 return original_read(*args, **kwargs)
 
         with patch.object(self.store, "read_internal", side_effect=read):

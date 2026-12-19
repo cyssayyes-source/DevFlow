@@ -1,6 +1,7 @@
 """Execute the proposed A-owned patch in a temporary source copy, never mainline."""
 
 import importlib.util
+import os
 from contextlib import closing
 from pathlib import Path
 import shutil
@@ -24,7 +25,9 @@ class UowHandoffTests(unittest.TestCase):
         target.parent.mkdir(parents=True)
         shutil.copyfile(root / source, target)
         patch = root / "docs/implementation/langfuse-uow-wiring.patch"
-        result = subprocess.run(["git", "apply", "--recount", str(patch)], cwd=base,
+        # A project-local TEMP must not make git apply resolve paths in the parent checkout.
+        result = subprocess.run(["git", "apply", str(patch)], cwd=base,
+                                env={**os.environ, "GIT_CEILING_DIRECTORIES": str(base.parent)},
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         spec = importlib.util.spec_from_file_location("telemetry_candidate_database", target)
@@ -74,7 +77,9 @@ class UowHandoffTests(unittest.TestCase):
             def commit(self):
                 raise sqlite3.OperationalError("injected commit failure")
 
-        connect = lambda: sqlite3.connect(self.path, isolation_level=None, factory=FailingConnection)
+        def connect():
+            return sqlite3.connect(self.path, isolation_level=None, factory=FailingConnection)
+
         with self.uow(connect, self.barrier, telemetry=self) as tx:
             tx.execute("INSERT INTO facts VALUES (1)")
             tx.stage_telemetry(self.event())

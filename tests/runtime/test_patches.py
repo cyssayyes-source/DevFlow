@@ -9,9 +9,12 @@ import unittest
 from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite.repositories import graph_segments, run_creation, run_intents
 from devflow.runtime.inputs import InputService
+from devflow.runtime.scheduler import RunScheduler
 from devflow.tools.readonly import ReadOnlyTools
 from tests.integration.test_readonly_gateway import GatewayFixture, NOW
+from tests.support.sqlite import historical_runtime
 
 
 class PatchMigrationTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
@@ -31,8 +34,17 @@ class PatchMigrationTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
         def old_version(database):
             return original(SqliteDatabase(database.path, migrations_dir=self.migrations))
 
-        with patch.object(SqliteDatabase, "initialize", old_version):
-            self.setup_gateway()
+        # Version 14 has no active-time clock, creation intent or segment retirement.
+        self.enterContext(patch.object(RunScheduler, "activity_for", return_value=None))
+        self.enterContext(patch.object(run_intents, "for_run", return_value=None))
+        self.enterContext(patch.object(graph_segments, "UNRETIRED_GRAPH_SEGMENTS",
+                                       "SELECT id FROM graph_segments WHERE status IN ('reserved','unknown')"))
+        with (
+            historical_runtime(14),
+            patch.object(run_creation.SqliteCreationLedger, "intent", return_value=None),
+            patch.object(SqliteDatabase, "initialize", old_version),
+        ):
+            self.setup_gateway(portable=True)
 
     async def test_populated_upgrade_preserves_rows_order_fks_and_immutable_facts(self):
         await self.gateway.execute(self.prepare("success"))
@@ -51,7 +63,8 @@ class PatchMigrationTests(GatewayFixture, unittest.IsolatedAsyncioTestCase):
                       for table in tables}
             checksums = list(connection.execute("SELECT * FROM schema_migrations ORDER BY version"))
             triggers = {row[0]: row[1] for row in connection.execute("SELECT name,sql FROM sqlite_master WHERE type='trigger'")}
-        self.assertEqual(self.db.initialize(), 15)
+        with patch.object(self.db, "_migrations", return_value=self.db._migrations()[:15]):
+            self.assertEqual(self.db.initialize(), 15)
         with self.db.snapshot() as connection:
             for table in tables:
                 self.assertEqual(before[table], [dict(row) for row in connection.execute(f"SELECT rowid,* FROM {table} ORDER BY rowid")])

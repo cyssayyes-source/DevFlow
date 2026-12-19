@@ -1,6 +1,5 @@
 """Attempt-counter migration retains original cyclic ledgers and rejects mixing."""
 
-from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
@@ -13,20 +12,13 @@ from unittest.mock import patch
 
 from contracts.model_attempt_v1 import MAX_ATTEMPT_NUMBER, validate_attempt_request
 from contracts.validation import ROOT, read_json
-from devflow.infrastructure.sqlite import SqliteDatabase
+from tests.support.sqlite import historical_runtime
 from devflow.application.common.artifacts import ArtifactRef
 from tests.runtime import test_agent_ledger as agent_support
 from tests.runtime import test_models as model_support
 from tests.runtime.loop_limits_support import insert_loop_run
 from tests.runtime.test_models import encoded
 from tests.runtime.test_replay_sources import ReplayChecks
-
-
-@contextmanager
-def old_schema():
-    original = SqliteDatabase._migrations
-    with patch.object(SqliteDatabase, "_migrations", lambda database: original(database)[:36]):
-        yield
 
 
 class MigrationEvidence:
@@ -69,8 +61,8 @@ class AttemptMigrationTests(MigrationEvidence, unittest.IsolatedAsyncioTestCase)
     def setUp(self):
         self.model = model_support.ModelGatewayTests("test_completed_response_reused_after_restart_without_second_request")
         self.model.addCleanup = self.addCleanup
-        with old_schema():
-            self.model.setUp()
+        self.enterContext(historical_runtime(36))
+        self.model.setUp()
         self.db = self.model.db
 
     async def test_original_accepted_retry_usage_and_live_attempt_survive(self):
@@ -193,8 +185,8 @@ class AgentHistoryMigrationTests(MigrationEvidence, unittest.IsolatedAsyncioTest
     def setUp(self):
         self.f = agent_support.AgentLedgerTests("test_semantic_plan_acceptance_restart_and_candidate_never_terminalize")
         self.f.addCleanup = self.addCleanup
-        with old_schema():
-            self.f.setUp()
+        self.enterContext(historical_runtime(36))
+        self.f.setUp()
         self.db = self.f.db
 
     async def test_actual_plan_acceptance_completion_and_original_artifacts_survive(self):
@@ -225,8 +217,8 @@ class ReplayHistoryMigrationTests(MigrationEvidence, unittest.IsolatedAsyncioTes
         self.original.addCleanup = self.addCleanup
         self.original.addAsyncCleanup = self.addAsyncCleanup
         self.original.enterAsyncContext = self.enterAsyncContext
-        with old_schema():
-            self.original.setUp()
+        self.enterContext(historical_runtime(36))
+        self.original.setUp()
         self.db = self.original.f.db
 
     async def asyncSetUp(self):

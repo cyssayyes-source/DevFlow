@@ -2,44 +2,30 @@
 
 from hashlib import sha256
 import os
-from pathlib import Path
-import shutil
 import sqlite3
-import tempfile
 import unittest
 from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteDatabase
 from devflow.runtime.runs import _encode, _hash
-from tests.runtime import test_run_authorization, test_runs
+from tests.runtime import support, test_run_authorization, test_runs
+from tests.support.sqlite import historical_runtime
 
 
 @unittest.skipUnless(os.name == "nt", "Uses the original registered Windows backend")
 class RunAuthorizationMigrationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        root = Path(temporary.name)
-        previous, self.current = root / "version-32", root / "version-33"
-        previous.mkdir()
-        self.current.mkdir()
-        source_directory = Path(__file__).resolve().parents[2] / "backend" / "migrations"
-        for source in source_directory.glob("*.sql"):
-            version = int(source.name[:4])
-            if version <= 32:
-                shutil.copyfile(source, previous / source.name)
-            if version <= 33:
-                shutil.copyfile(source, self.current / source.name)
-
         self.f = test_run_authorization.RunAuthorizationTests()
         self.f.addCleanup = self.addCleanup
         self.f.addAsyncCleanup = self.addAsyncCleanup
         self.f.enterAsyncContext = self.enterAsyncContext
-        with patch.object(test_runs, "SqliteDatabase",
-                side_effect=lambda path: SqliteDatabase(path, migrations_dir=previous)):
+        # RunCreationTests imports the database factory directly. Use the historical
+        # factory here too, leaving the current schema image untouched.
+        with historical_runtime(32), patch.object(test_runs, "fresh_database", support.fresh_database):
             await self.f.asyncSetUp()
         self.db = self.f.db
-        self.upgraded = SqliteDatabase(self.db.path, migrations_dir=self.current)
+        self.upgraded = SqliteDatabase(self.db.path)
+        self.enterContext(patch.object(self.upgraded, "_migrations", return_value=self.upgraded._migrations()[:33]))
         with self.db.snapshot() as connection:
             self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 32)
             self.assertEqual(connection.execute("SELECT status,run_id FROM run_creation_intents WHERE id=?",
@@ -77,7 +63,7 @@ class RunAuthorizationMigrationTests(unittest.IsolatedAsyncioTestCase):
         with self.upgraded.snapshot() as connection:
             self.assertEqual(tuple(tuple(row) for row in connection.execute(
                 "SELECT * FROM schema_migrations WHERE version<=32 ORDER BY version")), migrations)
-            migration = self.current / "0033_run_authorization_revocations.sql"
+            migration = self.upgraded.migrations_dir / "0033_run_authorization_revocations.sql"
             self.assertEqual(connection.execute("SELECT * FROM schema_migrations WHERE version=33").fetchone()[:],
                 (33, migration.name, sha256(migration.read_bytes()).hexdigest()))
             self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
@@ -96,7 +82,8 @@ class RunAuthorizationMigrationTests(unittest.IsolatedAsyncioTestCase):
                 tx.commit()
         self.assertEqual(self.facts(), before)
 
-        identity = self.f.scheduler.schedule(self.f.run["id"])
+        with historical_runtime(33):
+            identity = self.f.scheduler.schedule(self.f.run["id"])
         accepted = self.f.cancel.request_cancel(identity,
             expected_run_version=self.f.runs.get(identity.run_id)["version"], idempotency_key="original-cancel")
         before = self.facts()

@@ -2,6 +2,7 @@ import asyncio
 from dataclasses import replace
 import hashlib
 from multiprocessing import active_children
+import os
 from pathlib import Path
 import tempfile
 from time import monotonic
@@ -14,6 +15,7 @@ from devflow.tools.index_queries import IndexQueryTools, IndexWorkspace, SymbolQ
 from devflow.tools.symbol_index import TreeSitterSymbols
 
 
+@unittest.skipUnless(os.name == "nt", "Uses Windows workspace handles")
 class ActualSymbolsTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

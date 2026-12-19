@@ -38,7 +38,7 @@ class CatalogStartupTests(RuntimeFixture, unittest.TestCase):
     def test_combined_catalog_has_bounded_read_connections(self):
         self.verify_connections(prepare_desktop_agent, {
             "list_files", "read_file", "search_text", "apply_patch", "execute_process",
-            "list_directory", "write_file", "edit_file",
+            "list_directory", "write_file", "edit_file", "search_skills", "read_skill",
         })
 
     def test_readonly_catalog_has_bounded_read_connections(self):

@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from devflow.infrastructure.sqlite import SqliteDatabase, request_digest
+from devflow.infrastructure.sqlite.repositories import run_cancellation
 from devflow.application.common.errors import IdempotencyConflict, MigrationError, StorageError
 
 
@@ -37,6 +38,15 @@ class SqliteTests(unittest.TestCase):
         tx.execute("""INSERT INTO runs
             (id, session_id, workspace_id, status, graph_thread_id, created_at)
             VALUES (?, ?, ?, 'queued', ?, ?)""", (run_id, session, workspace, f"devflow:run:{run_id}", NOW))
+
+    def test_shutdown_scans_include_both_human_wait_states(self):
+        with self.db.transaction() as tx:
+            for suffix, status in (("two", "waiting_approval"), ("one", "waiting_input")):
+                run_id = f"run_{suffix}"
+                self.insert_run(tx, run_id, f"session_{suffix}", f"workspace_{suffix}")
+                tx.execute("UPDATE runs SET status=? WHERE id=?", (status, run_id))
+                self.assertTrue(run_cancellation.active_run(tx, run_id))
+            self.assertEqual([row["id"] for row in run_cancellation.active_runs(tx)], ["run_one", "run_two"])
 
     def test_validation_revision_changes_on_savepoint_rollback_and_cursor_reuse(self):
         with self.db.transaction() as tx:
@@ -531,7 +541,7 @@ class SqliteTests(unittest.TestCase):
         migration_dir = Path(self.directory.name) / "migrations"
         shutil.copytree(MIGRATIONS, migration_dir)
         migration = migration_dir / f"{self.version + 1:04d}_alter.sql"
-        for pragma in ("journal_mode=DELETE", "user_version=999", "writable_schema=ON"):
+        for pragma in ("journal_mode=DELETE", "user_version=999", "writable_schema=ON", "main.data_version=1"):
             with self.subTest(pragma=pragma):
                 migration.write_text(
                     "ALTER TABLE runs ADD COLUMN migration_probe TEXT; PRAGMA " + pragma + ";",
@@ -543,7 +553,9 @@ class SqliteTests(unittest.TestCase):
                     self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], self.version)
                     self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
                     self.assertNotIn("migration_probe", [row[1] for row in connection.execute("PRAGMA table_info(runs)")])
-        migration.write_text("ALTER TABLE runs ADD COLUMN migration_probe TEXT;", encoding="utf-8")
+        migration.write_text(
+            "ALTER TABLE runs ADD COLUMN migration_probe TEXT; PRAGMA main.data_version;", encoding="utf-8"
+        )
         upgraded = SqliteDatabase(self.path, migrations_dir=migration_dir)
         self.assertEqual(upgraded.initialize(), self.version + 1)
         with upgraded.snapshot() as connection:

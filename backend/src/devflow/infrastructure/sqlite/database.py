@@ -60,6 +60,10 @@ def _migration_authorizer(action: int, arg1: str | None, arg2: str | None,
     # Modern SQLite runs this read-only check internally during ALTER TABLE.
     if action == sqlite3.SQLITE_PRAGMA and arg1 == "quick_check":
         return sqlite3.SQLITE_OK
+    # SQLite 3.45's FTS5 constructor reads the main database change counter.
+    if (action == sqlite3.SQLITE_PRAGMA and arg1 == "data_version"
+            and arg2 is None and database == "main" and trigger is None):
+        return sqlite3.SQLITE_OK
     if action in {sqlite3.SQLITE_TRANSACTION, sqlite3.SQLITE_SAVEPOINT,
                   sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH, sqlite3.SQLITE_PRAGMA}:
         return sqlite3.SQLITE_DENY

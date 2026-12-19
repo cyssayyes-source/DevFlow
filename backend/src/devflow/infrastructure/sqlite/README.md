@@ -7,6 +7,14 @@ and applies pending migrations in one transaction. `transaction()` returns an
 explicit-commit `SqliteUnitOfWork`; leaving its context without `commit()` rolls
 back. `snapshot()` returns a read-only connection inside one read transaction.
 
+目录和执行入口启动时，`read_session()` 为连续的 `read_one()` 查询复用空闲连接。
+每次查询都开启新事务，发布时在写事务内复查工件。迁移授权允许 SQLite 3.45 打开
+FTS5 表时读取 `PRAGMA main.data_version`，仍拒绝赋值。
+
+停机时，取消仓储扫描全部非终态 Run，包括等待审批和等待回答的任务。
+它与图仓储共用 `UNRETIRED_GRAPH_SEGMENTS` 查询，核对未知图段的终止凭证。
+只有匹配原执行身份和终态结果的凭证才能解除阻塞，原图段状态及重放限制保持不变。
+
 `SqliteUnitOfWork.append_events(request)` accepts the frozen module v2
 `storage.append_events` request, including `transaction_id` obtained from the
 current UoW. Its `staged` result is not a publication acknowledgement. SSE may

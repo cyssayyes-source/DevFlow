@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from copy import deepcopy
-import json
 from pathlib import Path
 import unittest
 
@@ -190,13 +189,16 @@ class NativeModelDocumentTests(unittest.TestCase):
         with self.assertRaises(ContractError):
             validate_model_output(output)
 
-    def test_nonactor_can_only_produce_text_and_not_executed_requires_reason(self):
+    def test_only_entry_roles_can_call_tools_and_not_executed_requires_reason(self):
         for role in ("planner", "evaluator", "reporter", "compactor"):
             output = deepcopy(self.documents["ModelOutput"])
             output["role"] = role
             output["message"]["continuation_ref"]["role"] = role
-            with self.assertRaises(ContractError):
+            if role == "planner":
                 validate_model_output(output)
+            else:
+                with self.assertRaises(ContractError):
+                    validate_model_output(output)
             output["finish_reason"] = "stop"
             output["message"]["message"].update(content="Text candidate", tool_calls=[])
             validate_model_output(output)

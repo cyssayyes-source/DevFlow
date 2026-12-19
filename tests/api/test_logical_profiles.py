@@ -67,11 +67,7 @@ class LogicalProfilesHttpTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase)
 
     async def exchange(self, operation, body=None, **kwargs):
         reader, writer = await self.socket(operation, body, **kwargs)
-        try:
-            response = await asyncio.wait_for(reader.read(), 10)
-        finally:
-            writer.close()
-            await writer.wait_closed()
+        response = await original.read_profile_response(reader, writer, timeout=10)
         head, document = response.split(b"\r\n\r\n", 1)
         self.assertIn(b"Cache-Control: no-store", head)
         self.assertNotIn(TOKEN.encode(), response)

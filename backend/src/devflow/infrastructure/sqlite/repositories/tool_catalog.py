@@ -3,7 +3,7 @@
 import sqlite3
 from typing import cast
 
-from devflow.infrastructure.sqlite import SqliteUnitOfWork
+from devflow.infrastructure.sqlite import SqliteDatabase, SqliteUnitOfWork
 
 
 def catalog_artifact(tx: sqlite3.Connection | SqliteUnitOfWork, artifact_id: str) -> sqlite3.Row | None:
@@ -11,16 +11,16 @@ def catalog_artifact(tx: sqlite3.Connection | SqliteUnitOfWork, artifact_id: str
 
 
 def artifact_by_content(
-    tx: sqlite3.Connection | SqliteUnitOfWork, owner_id: str, content_hash: str, size: int,
+    tx: SqliteDatabase | sqlite3.Connection | SqliteUnitOfWork, owner_id: str, content_hash: str, size: int,
 ) -> sqlite3.Row | None:
-    return cast(
-        sqlite3.Row | None,
-        tx.execute(
-            "SELECT * FROM catalog_artifacts WHERE owner_id=? AND content_hash=? AND size=? "
-            "AND classification='restricted_raw' ORDER BY id LIMIT 1",
-            (owner_id, content_hash, size),
-        ).fetchone(),
+    sql = (
+        "SELECT * FROM catalog_artifacts WHERE owner_id=? AND content_hash=? AND size=? "
+        "AND classification='restricted_raw' ORDER BY id LIMIT 1"
     )
+    parameters = (owner_id, content_hash, size)
+    if isinstance(tx, SqliteDatabase):
+        return tx.read_one(sql, parameters)
+    return cast(sqlite3.Row | None, tx.execute(sql, parameters).fetchone())
 
 
 def tool_definition(

@@ -17,6 +17,7 @@ from devflow.runtime.desktop_runtime import DesktopLifecycle
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.failure import RunFailureService
 from devflow.infrastructure.sqlite.repositories.graph_segments import UNRETIRED_GRAPH_SEGMENTS
+from devflow.infrastructure.sqlite.repositories.run_cancellation import shutdown_clear
 from devflow.application.common.errors import AdmissionDenied
 from devflow.application.runs.control import PauseCommand
 from devflow.application.common.errors import StorageError
@@ -56,6 +57,7 @@ class RunFailureTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCase):
         with self.db.snapshot() as connection:
             segments = [dict(row) for row in connection.execute("SELECT * FROM graph_segments ORDER BY rowid")]
             self.assertEqual(len(connection.execute(UNRETIRED_GRAPH_SEGMENTS).fetchall()), 1)
+            self.assertFalse(shutdown_clear(connection))
         intent = self.failure.request_failure(self.identity)
         with patch.object(self.coordinator, "_factory", side_effect=AssertionError("no new driver")):
             result = await self.failure.settle_failure(self.identity)
@@ -68,6 +70,7 @@ class RunFailureTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestCase):
             self.assertEqual(connection.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 0)
             self.assertEqual([dict(row) for row in connection.execute("SELECT * FROM graph_segments ORDER BY rowid")], segments)
             self.assertEqual(connection.execute(UNRETIRED_GRAPH_SEGMENTS).fetchall(), [])
+            self.assertTrue(shutdown_clear(connection))
             receipt = connection.execute("SELECT * FROM graph_terminal_retirements").fetchone()
             self.assertEqual((receipt["evidence_ref"], receipt["result_message_id"]),
                              (result["evidence_ref"], result["result_message_id"]))

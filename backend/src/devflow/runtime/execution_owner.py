@@ -339,10 +339,12 @@ class AgentExecutionOwner:
     def start(self, run_id: str) -> RunDriver:
         """Explicitly claim a queued Run once and retain partial startup on failure."""
         self.require_loop()
-        with self.scheduler.health.lifecycle.operation():
-            if self._closed:
-                raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
-            try:
+        # Profile verification and role setup repeatedly read the same catalog.
+        # Reuse the idle connection, keeping a fresh transaction for each check.
+        try:
+            with self.scheduler.health.lifecycle.operation(), self.scheduler.database.read_session():
+                if self._closed:
+                    raise AdmissionDenied("EXECUTION_OWNER_CLOSED")
                 self._require_original()
                 handle = self._handles.get(run_id)
                 if handle is None:
@@ -378,11 +380,11 @@ class AgentExecutionOwner:
                     handle.driver.start()
                     handle.started = True
                 return handle.driver
-            except (RunCreationError, IdempotencyConflict):
-                raise
-            except (StorageError, sqlite3.DatabaseError, ArtifactError):
-                self.report_storage_fault()
-                raise
+        except (RunCreationError, IdempotencyConflict):
+            raise
+        except (StorageError, sqlite3.DatabaseError, ArtifactError):
+            self.report_storage_fault()
+            raise
 
     def start_confirmed(self, run_id: str) -> RunDriver:
         """Start only a Run bound to this original owner's native confirmation."""

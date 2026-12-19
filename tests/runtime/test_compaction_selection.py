@@ -74,15 +74,15 @@ class CompactionSelectionTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTest
 
     async def asyncSetUp(self):
         asyncio.get_running_loop().slow_callback_duration = 10
-        acquire = ContextSourceService.acquire
+        acquire_many = ContextSourceService.acquire_many
         self.expiry = self.now + timedelta(seconds=120)
 
-        def with_expiry(sources, run_id, source_id, **kwargs):
-            if kwargs.get("kind") == "formal_result":
+        def with_expiry(service, run_id, sources, **kwargs):
+            if sources and all(kind == "formal_result" for _, kind in sources):
                 kwargs["expires_at"] = self.expiry.isoformat()
-            return acquire(sources, run_id, source_id, **kwargs)
+            return acquire_many(service, run_id, sources, **kwargs)
 
-        with patch.object(ContextSourceService, "acquire", new=with_expiry):
+        with patch.object(ContextSourceService, "acquire_many", new=with_expiry):
             self.request, self.step = await self.prepare_first_request()
         with self.db.snapshot() as db:
             self.manifest = loads(db.execute("SELECT manifest FROM generic_context_assemblies WHERE assembly_id=?",
@@ -174,7 +174,8 @@ class CompactionSelectionTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTest
         self.assertEqual(self.health.snapshot().status, "healthy")
 
     async def test_expired_original_and_changed_message_version_cannot_be_selected(self):
-        with patch.object(self.scheduler, "clock", return_value=self.expiry + timedelta(seconds=1)), self.assertRaises(AdmissionDenied):
+        with patch.object(self.scheduler, "clock", return_value=self.expiry + timedelta(seconds=1)), \
+                self.assertRaisesRegex(AdmissionDenied, "CONTEXT_SOURCE_EXPIRED"):
             self.select()
         with self.db.transaction() as tx:
             tx.execute("UPDATE messages SET version=version+1 WHERE id=?", (self.history_ids[0],))

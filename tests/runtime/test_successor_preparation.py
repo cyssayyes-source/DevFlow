@@ -25,10 +25,10 @@ class PendingSuccessorCompatibilityTests(support._Fixture, unittest.IsolatedAsyn
                            "compaction_successors", "generic_context_assemblies", "agent_role_requests")
         checkpoints = await self.checkpoint_rows()
         active = ActiveSuccessorPreparation(self.coordinator, self.runtime)
-        for action in (active.load_compaction_successor(self.identity, successor.compaction),
-                       active.prepare_successor_step(self.identity, successor)):
-            with self.assertRaisesRegex(AdmissionDenied, "COMPACTION_SUCCESSOR_GRAPH_REQUIRED"):
-                await action
+        with self.assertRaisesRegex(AdmissionDenied, "COMPACTION_CONTINUATION_REQUIRED"):
+            await active.load_compaction_successor(self.identity, successor.compaction)
+        with self.assertRaisesRegex(AdmissionDenied, "COMPACTION_SUCCESSOR_GRAPH_REQUIRED"):
+            await active.prepare_successor_step(self.identity, successor)
         # Historical proof plus a constructed value is deliberately not a live preparation capability.
         preparation = SuccessorStepPreparation(verifier, inspected, self.position, "not_an_active_segment")
         with patch.object(self.store, "publish_raw", side_effect=AssertionError("Published pending context")):

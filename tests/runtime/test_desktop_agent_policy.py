@@ -66,7 +66,8 @@ class DesktopAgentPolicyTests(RuntimeFixture, unittest.TestCase):
         with self.db.snapshot() as reader:
             rows = reader.execute("SELECT tool_id,version,status,revision FROM tool_availability ORDER BY tool_id,version").fetchall()
             combined = {(tool["tool_id"], tool["version"]) for tool in registry.catalog.tools.values()}
-            self.assertEqual(sum((row[0], row[1]) in combined for row in rows), 5)
+            self.assertEqual(len(combined), 10)
+            self.assertEqual({(row[0], row[1]) for row in rows if row[2] == "enabled"}, combined)
             for tool_id, version, status, revision in rows:
                 self.assertEqual((status, revision), ("enabled", 2) if (tool_id, version) in combined else ("disabled", 1))
         tool = registry.catalog.tools["execute_process"]

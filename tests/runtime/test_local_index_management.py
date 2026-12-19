@@ -46,6 +46,16 @@ class FixtureTransport:
         yield DownloadResponse(BytesIO(raw), None if self.no_size else len(raw) + int(self.wrong_size))
 
 
+class DownloadPolicyTests(unittest.TestCase):
+    def test_download_url_policy_rejects_nonpinned_origins_credentials_and_ports(self):
+        for url in ("http://huggingface.co/file", "https://example.com/file", "https://127.0.0.1/file",
+                "https://user@huggingface.co/file", "https://huggingface.co:444/file"):
+            with self.subTest(url=url):
+                with self.assertRaises(ContractError):
+                    _safe_url(url)
+
+
+@unittest.skipUnless(os.name == "nt", "Persists settings in a Windows private directory")
 class LocalIndexManagementTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -219,13 +229,6 @@ class LocalIndexManagementTests(unittest.IsolatedAsyncioTestCase):
         self.downloader.recover()
         self.assertTrue((foreign / "keep.txt").exists())
         self.assertEqual(self.transport.calls, [])
-
-    def test_download_url_policy_rejects_nonpinned_origins_credentials_and_ports(self):
-        for url in ("http://huggingface.co/file", "https://example.com/file", "https://127.0.0.1/file",
-                "https://user@huggingface.co/file", "https://huggingface.co:444/file"):
-            with self.subTest(url=url):
-                with self.assertRaises(ContractError):
-                    _safe_url(url)
 
     def test_failed_atomic_settings_replace_preserves_original_committed_setting(self):
         self.management.set_enabled(True, expected_revision=0)

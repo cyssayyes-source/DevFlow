@@ -129,14 +129,20 @@ class ReplayMaterializationTests(unittest.IsolatedAsyncioTestCase):
     async def test_bundle_resolution_and_material_share_one_pre_io_traversal(self):
         f, replay, bundle = await self.fixture()
         service = f.sources.replay
-        with patch.object(service, "_materialize_stored", wraps=service._materialize_stored) as load:
+        # Immutable document decoding is cached. Count the live SQL checks for
+        # this response, including the fresh transaction after artifact I/O.
+        with patch.object(service, "_load_stored", wraps=service._load_stored) as load, \
+                patch.object(service, "_materialize_stored", wraps=service._materialize_stored) as decode:
             refs = service.bundle_sources(f.run["id"], bundle, server_now=f.now)
             original = service.material(f.run["id"], refs, server_now=f.now)
-        before = load.call_count
-        with patch.object(service, "_materialize_stored", wraps=service._materialize_stored) as load:
+            before = sum(call.args[2] == replay.response_ref for call in load.call_args_list)
+            load.reset_mock()
             current = service.material(f.run["id"], bundle=bundle, server_now=f.now)
+        checks = [call.args[0] for call in load.call_args_list if call.args[2] == replay.response_ref]
         self.assertEqual(current, original)
-        self.assertEqual((before, load.call_count), (3, 2))
+        self.assertEqual((before, len(checks)), (3, 2))
+        self.assertIsNot(checks[0], checks[1])
+        decode.assert_not_called()
         self.assertEqual(len(f.http_calls), 1)
 
     async def test_split_forged_or_duplicate_groups_reject_before_content_io(self):
