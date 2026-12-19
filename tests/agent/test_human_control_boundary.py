@@ -154,7 +154,7 @@ class HumanControlBoundaryTests(unittest.IsolatedAsyncioTestCase):
             await saver.aput(child.parent_config, child.checkpoint, {**child.metadata, "parents": {"": "other"}}, {})
             await self.refused(driver, position)
             await saver.aput(child.parent_config, child.checkpoint, child.metadata, {})
-            with patch("devflow.agent.human_control.version", return_value="unknown"):
+            with patch("devflow.agent.nodes.human_control.version", return_value="unknown"):
                 await self.refused(driver, position)
             self.assertEqual((await driver.inspect_stopped_boundary(position)).control_reason, "paused")
             # Mutation probes replace rows, so compare the authoritative keyed contents.

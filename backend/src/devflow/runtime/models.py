@@ -792,7 +792,7 @@ class ModelGateway:
     def _successor_origin(self, tx: SqliteUnitOfWork, identity: GraphIdentity, step: sqlite3.Row, *,
                           expected: GraphPosition | None = None) -> None:
         """Keep the verified original leaf bound through reservation and sending."""
-        from devflow.agent.dispatch import require_dispatch_position
+        from devflow.agent.nodes.dispatch import require_dispatch_position
 
         if self._successor_checkpoint is None:
             raise AdmissionDenied("COMPACTION_SUCCESSOR_NOT_ADOPTED")

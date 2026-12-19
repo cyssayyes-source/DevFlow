@@ -79,6 +79,7 @@ files = [
     "backend/src/devflow/application",
     "backend/src/devflow/infrastructure",
     "backend/src/devflow/agent/documents",
+    "backend/src/devflow/agent/nodes",
     "backend/src/devflow/agent/state/ports.py",
     "backend/src/devflow/agent/state/controlled_run.py",
     "backend/src/devflow/agent/state/tool_control.py",

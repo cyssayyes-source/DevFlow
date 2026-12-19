@@ -9,7 +9,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from devflow.agent.agent_documents import encode_agent_document
 from devflow.agent.logical_model import preparation
-from devflow.agent.model_actions import ModelCallActions
+from devflow.agent.nodes.model_actions import ModelCallActions
 from devflow.agent.run_graph import RunState, _compile_run_graph
 from devflow.agent.successor_run import (
     SUCCESSOR_OUTPUT_FIELDS, SuccessorPreparation, SuccessorRunState, SuccessorState,

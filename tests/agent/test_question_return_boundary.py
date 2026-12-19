@@ -131,7 +131,7 @@ class QuestionReturnBoundaryTests(unittest.IsolatedAsyncioTestCase):
             await saver.aput(foreign_parent, child.checkpoint, child.metadata, {})
             await self.refused(driver, position)
             await saver.aput(child.parent_config, child.checkpoint, child.metadata, {})
-            with patch("devflow.agent.human_control.version", return_value="unknown"):
+            with patch("devflow.agent.nodes.human_control.version", return_value="unknown"):
                 await self.refused(driver, position)
             self.assertEqual(await driver.inspect_stopped_boundary(position), facts)
             self.assertEqual(tuple(sorted(part) for part in await self.rows(saver)),

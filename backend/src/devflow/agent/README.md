@@ -16,6 +16,21 @@ execution identity, perform transactional admission and provide stable-key
 idempotency. No implementation here obtains a business database, SDK client or
 tool executor.
 
+## Node entry points
+
+Use [nodes/](nodes/) for model calls and actions, human waits and return
+verification, tool cycles and dispatch. The graph adapter scopes each advance
+or resume with `nodes.dispatch.graph_dispatch`. Node and runtime code read the
+verified position through `require_dispatch_position` with the same graph
+identity. The old `agent.dispatch` path forwards both functions so callers
+share one task-local position, including during nested dispatch.
+
+Graph builders use `nodes.model_call.compile_model_call_graph` and
+`nodes.tool_cycle.compile_tool_cycle_graph` for both default and controlled
+variants. The tool cycle shares `wait_entry` and `wait_consumption` with
+`nodes.human`. Checks of an existing question's return history live in
+`nodes.human_control`.
+
 ## Persisted documents
 
 Import codecs from [documents/](documents/). The legacy `*_documents.py`

@@ -58,7 +58,7 @@ async def _parent(driver: DurableGraphAdapter, child: CheckpointTuple) -> tuple[
         return None
     snapshot = await driver.graph.aget_state(child.parent_config, subgraphs=True)
     if snapshot.next == ("human",):
-        from devflow.agent.human_control import question_normal_return
+        from devflow.agent.nodes.human_control import question_normal_return
 
         try:
             await question_normal_return(driver, child)
@@ -98,7 +98,7 @@ async def _control(driver: DurableGraphAdapter, root: CheckpointTuple,
     if control.parent_config is not None:
         source_snapshot = await driver.graph.aget_state(control.parent_config, subgraphs=True)
         if source_snapshot.next == ("human",):
-            from devflow.agent.human_control import question_control_reason
+            from devflow.agent.nodes.human_control import question_control_reason
 
             try:
                 human_reason = await question_control_reason(driver, root)

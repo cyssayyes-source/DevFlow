@@ -11,7 +11,7 @@ from typing import Any, TYPE_CHECKING
 from contracts import model_attempt_v1
 from contracts.validation import loads
 from devflow.agent.decisions import DecisionBasis
-from devflow.agent.dispatch import require_dispatch_position
+from devflow.agent.nodes.dispatch import require_dispatch_position
 from devflow.context.builder import canonical_bytes
 from devflow.application.models.documents_v2 import validate_model_input
 from devflow.infrastructure.sqlite import SqliteUnitOfWork

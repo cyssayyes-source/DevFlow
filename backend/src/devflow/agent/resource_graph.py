@@ -9,7 +9,7 @@ from contracts.validation import ContractError
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from devflow.agent.dispatch import require_dispatch_position
+from devflow.agent.nodes.dispatch import require_dispatch_position
 from devflow.agent.state.ports import GraphIdentity
 from devflow.agent.state.resource import (
     RESOURCE_GRAPH_PROTOCOL, RESOURCE_GRAPH_VERSION, RESOURCE_STATE_VERSION,

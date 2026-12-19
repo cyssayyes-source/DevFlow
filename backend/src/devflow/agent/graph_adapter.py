@@ -20,7 +20,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, StateSnapshot
 
 from devflow.agent.documents.agent import encode_agent_document
-from devflow.agent.dispatch import graph_dispatch, require_dispatch_position
+from devflow.agent.nodes.dispatch import graph_dispatch, require_dispatch_position
 from devflow.agent.documents.graph import encode_graph_document
 from devflow.application.workspace_protection.checkpoint import CheckpointSaver
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest, PreparedModelStep, WaitConsumption, WaitEntry

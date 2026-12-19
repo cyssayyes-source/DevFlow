@@ -571,7 +571,7 @@ class GenericContextSourceService(ContextSourceService):
     def _compaction_dispatch_facts(self, tx: SqliteUnitOfWork, request: dict[str, Any], row: sqlite3.Row,
                                    attempt: sqlite3.Row, basis: DecisionBasis, registered: RegisteredContext,
                                    dispatch: FrozenModelDispatchSpec, scheduler: RunScheduler) -> bytes:
-        from devflow.agent.dispatch import require_dispatch_position
+        from devflow.agent.nodes.dispatch import require_dispatch_position
         from devflow.runtime.compaction_attempts import (
             require_compaction_dispatch_position, require_compaction_preparation,
         )

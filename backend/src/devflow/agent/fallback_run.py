@@ -14,7 +14,7 @@ from devflow.agent.compaction_fallback_documents import (
     decode_compaction_fallback_document, encode_compaction_fallback_document,
 )
 from devflow.agent.logical_model import preparation
-from devflow.agent.model_actions import ModelCallActions
+from devflow.agent.nodes.model_actions import ModelCallActions
 from devflow.agent.run_graph import RunState, _compile_run_graph
 from devflow.agent.successor_run import document as successor_document
 from devflow.context.documents import _bytes

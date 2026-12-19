@@ -20,12 +20,12 @@ from devflow.agent.decisions import (
     StepCandidate, ToolDecision, loop_limits_reached, record_loop_event,
     validate_plan, validate_role_decision,
 )
-from devflow.agent.human import WaitRequest, compile_human_graph
-from devflow.agent.model_call import (
+from devflow.agent.nodes.human import WaitRequest, compile_human_graph
+from devflow.agent.nodes.model_call import (
     CompactionModelCallState, ModelOutcome, ModelRoleRequest,
-    PreparedModelStep, _compile_model_call_graph,
+    PreparedModelStep, compile_model_call_graph,
 )
-from devflow.agent.tool_cycle import ToolCycleState, _compile_tool_cycle_graph
+from devflow.agent.nodes.tool_cycle import ToolCycleState, compile_tool_cycle_graph
 from devflow.agent.logical_model import preparation
 from devflow.application.workspace_protection.checkpoint import CheckpointSaver
 from devflow.agent.ports import (
@@ -192,10 +192,10 @@ def _compile_run_graph(
             assert resolver is not None
             successor_child = compile_adopted_successor_child(runtime, successor_runtime, adoption_runtime, resolver)
     controlled = resolver is not None and retain_tool_control
-    model = _compile_model_call_graph(runtime, resolver, logical_runtime)
-    compactor = (_compile_model_call_graph(runtime, resolver, compaction_runtime=compaction_runtime)
+    model = compile_model_call_graph(runtime, resolver, logical_runtime)
+    compactor = (compile_model_call_graph(runtime, resolver, compaction_runtime=compaction_runtime)
                  if compaction_runtime is not None else None)
-    tools = _compile_tool_cycle_graph(runtime, max_calls=max_tool_calls, retain_control=retain_tool_control)
+    tools = compile_tool_cycle_graph(runtime, max_calls=max_tool_calls, retain_control=retain_tool_control)
     human = compile_human_graph(runtime)
 
     def identity(state: RunState) -> GraphIdentity:

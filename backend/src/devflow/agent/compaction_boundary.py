@@ -12,7 +12,7 @@ from devflow.agent.documents.compaction import (
 from devflow.agent.consumed_interrupt import _record
 from devflow.agent.graph_adapter import DurableGraphAdapter, GraphConflict
 from devflow.agent.documents.graph import encode_graph_document
-from devflow.agent.dispatch import require_dispatch_position
+from devflow.agent.nodes.dispatch import require_dispatch_position
 from devflow.agent.logical_model import preparation
 from devflow.agent.tool_interrupt_history import _previous, _transition
 from devflow.agent.ports import ModelOutcome, ModelRoleRequest

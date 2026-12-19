@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | 0 | 已提交 `2d9cfb3` | 无 | 恢复模型网关架构检查 |
 | 1 | 已提交 `732ee07` | 0 | 七个文档模块与兼容导出 |
-| 2 | 工作区迁移中 | 1 | 六个节点模块、生产导入和测试替换目标 |
+| 2 | 本地验收通过，待提交 | 1 | 六个节点模块、生产导入和测试替换目标 |
 | 3 | 工作区迁移中 | 2 | 七个图编译模块、资源解码及执行入口 |
 | 4 | 待实施 | 3 | 图适配器统一管理状态访问和恢复证据 |
 | 5 | 待实施 | 4 | Runtime 中来源、压缩、等待与账本的协作接口 |
@@ -56,8 +56,12 @@
 ### 第 2 批　节点和调度上下文
 
 1. 迁完 `agent/nodes/` 的 `dispatch`、`human`、`human_control`、`model_actions`、`model_call`、`tool_cycle`。核对 `graph_adapter.py`、`stopped_boundary.py`、Runtime 和图编译模块的局部及顶层导入。旧入口复用同一个调度上下文，避免生成第二个 `ContextVar`。
-2. 将 `test_human_control_boundary.py` 和 `test_question_return_boundary.py` 的替换目标改为 `devflow.agent.nodes.human_control.version`。当前旧模块没有该属性，两项测试在进入拒绝分支前抛出 `AttributeError`。将节点目录纳入 mypy。
+2. 将 `test_human_control_boundary.py` 和 `test_question_return_boundary.py` 的替换目标改为 `devflow.agent.nodes.human_control.version`。旧模块没有该属性，修复前两项测试在进入拒绝分支前抛出 `AttributeError`。将节点目录纳入 mypy。
 3. **通过条件**　下文第二组测试全绿。未知引擎版本仍被拒绝，正常回答、暂停、撤回及重开后的历史检查均无额外写入。补跑 `test_human.py`、`test_consumed_boundary.py` 和 `test_mapped_tool_recovery.py`。
+
+**本地验收记录**　六个模块的实现已集中到 [agent/nodes](../../backend/src/devflow/agent/nodes/)。图编译、图适配器和 Runtime 调用方已改用新路径，旧入口继续转发。调度位置只在 `nodes/dispatch.py` 定义，新旧入口共享同一个任务上下文。模型和工具子图通过公开编译函数选择变体，工具循环与人工节点共用等待记录解码函数。
+
+验证时从暂存区加载与第 3 批重叠的七个图模块，禁止导入 `agent.graphs`。本批五个指定的 Agent 测试文件和 `test_workflows.py` 共 40 项测试、65 项子测试通过，两处未知引擎版本拒绝路径已恢复。模型结算 8 项通过，节点包 mypy 和修改文件的 Ruff 检查通过。第 3 批的目录迁移仍保留在工作区。
 
 ### 第 3 批　图编译和执行入口
 
