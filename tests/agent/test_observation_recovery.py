@@ -71,7 +71,7 @@ class ObservationRecoveryTests(unittest.IsolatedAsyncioTestCase):
                 "input_cursor": {"applied_input_seq": 0, "context_revision": 0}}
 
     def observation_state(self):
-        return {**self.initial(), "step_id": "step-one", "group_ref": "group-one",
+        return {**self.initial(), "role": "actor", "step_id": "step-one", "group_ref": "group-one",
                 "tool_cycle_result": "ready", "group_evidence_ref": "group-evidence"}
 
     def driver(self, saver):

@@ -135,8 +135,10 @@ async def _control(driver: DurableGraphAdapter, root: CheckpointTuple,
     return "verified", reason, TaskPosition(task.id, task.name, "", config["checkpoint_id"])
 
 
-async def inspect_boundary(driver: DurableGraphAdapter, expected: GraphPosition) -> StoppedBoundaryFacts:
-    snapshot = await driver._expected(expected)
+async def inspect_boundary(
+    driver: DurableGraphAdapter, expected: GraphPosition, snapshot: StateSnapshot,
+) -> StoppedBoundaryFacts:
+    """Verify the ancestry of a snapshot held by the adapter's stopped reader."""
     consumed = await consumed_interrupt(driver, snapshot)
     current = snapshot
     root: CheckpointTuple | None = None

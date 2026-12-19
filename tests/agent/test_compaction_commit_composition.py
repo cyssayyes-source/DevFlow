@@ -94,7 +94,7 @@ class CompactionCommitCompositionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(f.accounting()["consumed"]["logical_steps"], 1)
                 self.assertEqual(self.segment_row(segment)["status"], "reserved")
                 snapshot = await f.driver.graph.aget_state(f.driver.config, subgraphs=True)
-                self.assertEqual(f.driver._position(snapshot), origin)
+                self.assertEqual(f.driver.position_from_snapshot(snapshot), origin)
                 self.assertIsNone(snapshot.tasks[0].state.values.get("model_step"))
                 self.assertFalse(operation.done())
                 f.assert_no_model_send()

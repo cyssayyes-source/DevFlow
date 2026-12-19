@@ -142,8 +142,8 @@ class UnstartedBoundaryTests(unittest.IsolatedAsyncioTestCase):
                     ("thread_id", "other-thread"), ("checkpoint_ns", "human:other-task"),
                     ("__pregel_checkpointer", object()), ("checkpoint_id", ""))),
             )
-            for changed in mutations:
-                with self.subTest(child=changed), patch.object(driver.graph, "aget_state",
+            for index, changed in enumerate(mutations):
+                with self.subTest(mutation=index), patch.object(driver.graph, "aget_state",
                         return_value=root._replace(tasks=(task._replace(state=changed),))):
                     with self.assertRaises(GraphConflict):
                         await driver.inspect_stopped_boundary(position)

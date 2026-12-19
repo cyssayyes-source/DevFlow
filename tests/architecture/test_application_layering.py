@@ -126,6 +126,20 @@ class ApplicationLayeringTests(unittest.TestCase):
                 violations.append(str(source.relative_to(SOURCE_ROOT)))
         self.assertEqual(violations, [])
 
+    def test_checkpoint_readers_use_public_graph_adapter_capabilities(self):
+        private = {"_active", "_stopped", "_expected", "_position", "_owned", "_snapshot"}
+        violations = []
+        for source in (SOURCE_ROOT / "agent").rglob("*.py"):
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            imports = (node for node in ast.walk(tree) if isinstance(node, ast.ImportFrom))
+            if not any(alias.name == "DurableGraphAdapter" for node in imports for alias in node.names):
+                continue
+            # Match member names so local aliases and unpacked reader fields are covered.
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Attribute) and node.attr in private:
+                    violations.append(f"{source.relative_to(SOURCE_ROOT)}:{node.lineno}: {ast.unparse(node)}")
+        self.assertEqual(violations, [])
+
     def test_agent_uses_canonical_state_ports_for_migrated_contracts(self):
         agent_root = SOURCE_ROOT / "agent"
         forbidden = (

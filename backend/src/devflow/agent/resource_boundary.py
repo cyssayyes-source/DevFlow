@@ -24,11 +24,7 @@ class StoppedResourceReader:
         self._driver = driver
 
     async def inspect_resource_boundary(self, expected: GraphPosition) -> StoppedResourceFacts:
-        driver, thread = self._driver, self._driver.identity.graph_thread_id
-        if (not driver._stopped or (driver._active is not None and not driver._active.done())
-                or driver.saver.driver_active(thread) or driver.saver.pending(thread)
-                or driver.saver.failures(thread)):
-            raise GraphConflict("Resource inspection requires the stopped original driver and drained writers")
+        driver = self._driver
         try:
             encode_graph_document(expected)
         except (TypeError, ValueError):
@@ -47,9 +43,8 @@ class StoppedResourceReader:
         if expected.tasks[-1].node not in phases:
             raise GraphConflict("Position is not a resource boundary")
 
-        async def read() -> StoppedResourceFacts:
-            await inspect_boundary(driver, expected)
-            root = await driver._expected(expected)
+        async def read(root: StateSnapshot) -> StoppedResourceFacts:
+            await inspect_boundary(driver, expected, root)
             child = root.tasks[0].state
             if not isinstance(child, StateSnapshot):
                 raise GraphConflict("Original resource child is unavailable")
@@ -106,11 +101,6 @@ class StoppedResourceReader:
                               and (result is None or result.status == "observed")))
             if not valid:
                 raise GraphConflict("Resource phase contradicts its original operation or result")
-            latest = await driver._expected(expected)
-            if (driver.saver.pending(thread) or driver.saver.failures(thread)
-                    or driver._position(latest) != expected):
-                raise GraphConflict("Resource checkpoint is no longer stable")
-            driver.checkpoint_store_binding()
             return StoppedResourceFacts(expected, expected.tasks[-1], phase, boundary, decision, operation, result)
 
-        return await driver._owned(read, passive=True)
+        return await driver.read_stopped_checkpoint(expected, read)

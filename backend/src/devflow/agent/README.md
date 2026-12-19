@@ -165,6 +165,21 @@ exact `GraphIdentity`. The new owner calls `inspect()` and compares the entire
 position against A's persisted cursor before `advance`, `resume` or
 `apply_inputs`. A must serialize ownership and recheck admission each time.
 
+Checkpoint readers use [DurableGraphAdapter](graph_adapter.py) to keep
+ownership and writer checks consistent across evidence types.
+
+- During dispatch, `active_checkpoint` verifies the task-local origin against
+  the live checkpoint. Use `read_active_checkpoint` for a proof spanning
+  multiple reads. It rechecks the original owner and position on return.
+- After stop and drain, `read_stopped_checkpoint` holds the original saver
+  exclusively while a reader checks the evidence. The adapter checks the
+  position, store binding and writer status before returning. Cancelling the
+  caller leaves the underlying operation responsible for draining and releasing
+  that saver.
+- `position_from_snapshot` projects historical snapshots. Readers still verify
+  parentage, receipts and protocol markers. Only the adapter verifies that a
+  position is current.
+
 Do not close the shared saver between segments. Its file lock spans the backend
 lifetime. A returned position alone is not a writer-stop receipt; require
 `driver_stopped`, `writers_stopped`, zero pending writes and no write failures,

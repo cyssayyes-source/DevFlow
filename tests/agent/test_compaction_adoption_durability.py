@@ -59,7 +59,7 @@ async def commit_worker(parent):
     temporary_directory = tempfile.TemporaryDirectory
     fixture = _ChildFixture()
     with patch("tests.runtime.support.tempfile.TemporaryDirectory",
-               side_effect=lambda: temporary_directory(dir=parent)):
+               side_effect=lambda *, dir: temporary_directory(dir=parent)):
         fixture.setUp()
     await fixture.asyncSetUp()
     await fixture.pending()

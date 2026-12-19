@@ -177,10 +177,6 @@ async def verify_fallback_step(driver: DurableGraphAdapter, identity: GraphIdent
 
 async def inspect_fallback_limit(driver: DurableGraphAdapter, expected: GraphPosition) -> StoppedModelLoopLimit:
     _version(driver)
-    thread = driver.identity.graph_thread_id
-    if (not driver._stopped or driver._active is not None and not driver._active.done()
-            or driver.saver.driver_active(thread) or driver.saver.pending(thread) or driver.saver.failures(thread)):
-        raise GraphConflict("Fallback limit requires the original stopped driver")
     try:
         encode_graph_document(expected)
     except (TypeError, ValueError):
@@ -190,8 +186,7 @@ async def inspect_fallback_limit(driver: DurableGraphAdapter, expected: GraphPos
             or expected.tasks[0].node != "fallback_limit" or expected.tasks[0].checkpoint_namespace != ""):
         raise GraphConflict("Fallback limit is not its original root gate")
 
-    async def read() -> StoppedModelLoopLimit:
-        snapshot = await driver._expected(expected)
+    async def read(snapshot: StateSnapshot) -> StoppedModelLoopLimit:
         root = await _record(driver, snapshot)
         if (root.pending_writes or snapshot.interrupts or snapshot.tasks[0].interrupts
                 or snapshot.tasks[0].state is not None or root.metadata.get("parents") != {}):
@@ -232,10 +227,6 @@ async def inspect_fallback_limit(driver: DurableGraphAdapter, expected: GraphPos
         _transition(before, original, source, FALLBACK_OUTPUT_FIELDS, {"fallback_limit"}, completed_child=True)
         if any(original.checkpoint["channel_values"].get(key) != child.values[key] for key in FALLBACK_OUTPUT_FIELDS):
             raise GraphConflict("Fallback wrapper changed its original refusal")
-        latest = await driver._expected(expected)
-        if driver.saver.pending(thread) or driver.saver.failures(thread) or driver._position(latest) != expected:
-            raise GraphConflict("Fallback refusal is no longer stable")
-        driver.checkpoint_store_binding()
         return StoppedModelLoopLimit(expected, expected.tasks[0], limit)
 
-    return await driver._owned(read, passive=True)
+    return await driver.read_stopped_checkpoint(expected, read)

@@ -27,7 +27,7 @@ class StoppedModelLoopReader:
         self._driver = driver
 
     async def inspect_model_loop_limit(self, expected: GraphPosition) -> StoppedModelLoopLimit:
-        driver, thread = self._driver, self._driver.identity.graph_thread_id
+        driver = self._driver
         if driver.identity.graph_version == FALLBACK_GRAPH_VERSION and expected.next_nodes == ("fallback_limit",):
             from devflow.agent.fallback_boundary import inspect_fallback_limit
             return await inspect_fallback_limit(driver, expected)
@@ -35,10 +35,6 @@ class StoppedModelLoopReader:
                 and expected.next_nodes == ("successor_limit",)):
             from devflow.agent.successor_boundary import inspect_successor_limit
             return await inspect_successor_limit(driver, expected)
-        if (not driver._stopped or driver._active is not None and not driver._active.done()
-                or driver.saver.driver_active(thread) or driver.saver.pending(thread)
-                or driver.saver.failures(thread)):
-            raise GraphConflict("Loop limit inspection requires the stopped original driver")
         try:
             encode_graph_document(expected)
         except (ValueError, TypeError):
@@ -58,8 +54,7 @@ class StoppedModelLoopReader:
                 ("langgraph-checkpoint-sqlite", "3.1.3"))):
             raise GraphConflict("Loop limit proof requires the verified graph engine")
 
-        async def read() -> StoppedModelLoopLimit:
-            snapshot = await driver._expected(expected)
+        async def read(snapshot: StateSnapshot) -> StoppedModelLoopLimit:
             root = await _record(driver, snapshot)
             if (root.pending_writes or snapshot.interrupts or snapshot.tasks[0].interrupts
                     or snapshot.tasks[0].state is not None or root.metadata.get("parents") != {}):
@@ -119,11 +114,6 @@ class StoppedModelLoopReader:
             if any(_plain(original.checkpoint["channel_values"].get(key)) != _plain(child.values.get(key))
                    for key in fields - {"route"}):
                 raise GraphConflict("Model wrapper changed its original refusal")
-            latest = await driver._expected(expected)
-            if (driver.saver.pending(thread) or driver.saver.failures(thread)
-                    or driver._position(latest) != expected):
-                raise GraphConflict("Loop refusal checkpoint is no longer stable")
-            driver.checkpoint_store_binding()
             return StoppedModelLoopLimit(expected, expected.tasks[0], limit)
 
-        return await driver._owned(read, passive=True)
+        return await driver.read_stopped_checkpoint(expected, read)

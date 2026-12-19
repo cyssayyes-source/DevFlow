@@ -77,6 +77,24 @@ class CheckpointBindingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.driver.checkpoint_store_binding(), binding)
         self.assertEqual(await self.rows(), {"checkpoints": [], "writes": []})
 
+    async def test_stopped_read_rejects_rebinding_and_releases_the_original_owner(self):
+        position = await self.driver.start(self.initial())
+        await self.driver.stop_and_drain(timeout=5)
+        before = await self.rows()
+        async with open_checkpoint_store(self.path.with_name("other.sqlite3")) as other:
+            async def read(snapshot):
+                self.assertEqual(self.driver.position_from_snapshot(snapshot), position)
+                self.assertTrue(self.saver.driver_active(self.identity.graph_thread_id))
+                self.driver.saver = other
+
+            with patch.object(self.driver, "saver", self.saver):
+                with self.assertRaisesRegex(GraphConflict, "binding changed"):
+                    await self.driver.read_stopped_checkpoint(position, read)
+            self.assertFalse(other.driver_active(self.identity.graph_thread_id))
+        self.assertFalse(self.saver.driver_active(self.identity.graph_thread_id))
+        self.assertEqual(await self.rows(), before)
+        self.assertEqual(await self.driver.inspect(), position)
+
     async def test_reopened_same_path_has_new_instance_and_old_driver_is_unusable(self):
         original = self.driver.checkpoint_store_binding()
         await self.saver.close()

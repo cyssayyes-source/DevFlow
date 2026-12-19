@@ -133,14 +133,14 @@ class CompletionContinuationTests(unittest.IsolatedAsyncioTestCase):
             origin = await self.complete(driver)
             proof = await self.saved_update(driver, origin)
             staged = await saver.aget_tuple(driver.config)
-            for mutate in (
-                lambda values: values["input_cursor"].update(context_revision=1),
-                lambda values: values.update(trigger_ref="other-source"),
-                lambda values: values["identity"].update(execution_epoch=True),
-                lambda values: values.update(completion="old-candidate"),
-                lambda values: values.update(extra_channel="injected"),
+            for field, mutate in (
+                ("context_revision", lambda values: values["input_cursor"].update(context_revision=1)),
+                ("trigger_ref", lambda values: values.update(trigger_ref="other-source")),
+                ("execution_epoch", lambda values: values["identity"].update(execution_epoch=True)),
+                ("completion", lambda values: values.update(completion="old-candidate")),
+                ("extra_channel", lambda values: values.update(extra_channel="injected")),
             ):
-                with self.subTest(mutate=mutate):
+                with self.subTest(field=field):
                     await self.replace_checkpoint(saver, staged, mutate)
                     with self.assertRaises(GraphConflict):
                         await self.inspect_proof(driver, origin)
@@ -227,15 +227,16 @@ class CompletionContinuationTests(unittest.IsolatedAsyncioTestCase):
                     proof = await self.inspect_proof(driver, origin)
                 record = await saver.aget_tuple(driver.config)
                 mutations = (
-                    lambda checkpoint: checkpoint["channel_versions"].update(input_cursor="broken-version"),
-                    lambda checkpoint: checkpoint["channel_versions"].update(input_cursor=checkpoint["channel_versions"]["boundary_kind"]),
-                    lambda checkpoint: checkpoint["versions_seen"].update(other_node={}),
-                    lambda checkpoint: checkpoint.update(updated_channels=["boundary_kind"]),
-                    lambda checkpoint: checkpoint.update(v=True),
-                    lambda checkpoint: checkpoint.update(extra_state="untrusted"),
+                    ("invalid version", lambda checkpoint: checkpoint["channel_versions"].update(input_cursor="broken-version")),
+                    ("reused version", lambda checkpoint: checkpoint["channel_versions"].update(
+                        input_cursor=checkpoint["channel_versions"]["boundary_kind"])),
+                    ("versions_seen", lambda checkpoint: checkpoint["versions_seen"].update(other_node={})),
+                    ("updated_channels", lambda checkpoint: checkpoint.update(updated_channels=["boundary_kind"])),
+                    ("v", lambda checkpoint: checkpoint.update(v=True)),
+                    ("extra_state", lambda checkpoint: checkpoint.update(extra_state="untrusted")),
                 )
-                for mutate in mutations:
-                    with self.subTest(applied=applied, mutate=mutate):
+                for case, mutate in mutations:
+                    with self.subTest(applied=applied, case=case):
                         changed = deepcopy(record.checkpoint)
                         mutate(changed)
                         await saver.aput(record.parent_config, changed, record.metadata, {})

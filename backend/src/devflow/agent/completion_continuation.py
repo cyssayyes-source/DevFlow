@@ -94,14 +94,13 @@ async def _parent(driver: DurableGraphAdapter, record: CheckpointTuple) -> tuple
 
 
 async def inspect_continuation(
-    driver: DurableGraphAdapter, origin: GraphPosition, *, candidate_ref: str, continuation_id: str,
+    driver: DurableGraphAdapter, origin: GraphPosition, snapshot: StateSnapshot, *, candidate_ref: str, continuation_id: str,
 ) -> CompletionContinuationProof:
     if any(version(package) != pinned for package, pinned in (
             ("langgraph", "1.2.25"), ("langgraph-checkpoint", "4.3.2"),
             ("langgraph-checkpoint-sqlite", "3.1.3"))):
         raise GraphConflict("Completion continuation requires the verified graph engine version")
-    snapshot = await driver._snapshot()
-    current = driver._position(snapshot)
+    current = driver.position_from_snapshot(snapshot)
     latest = await _root(driver, snapshot)
     if latest.pending_writes or current.kind != "boundary":
         raise GraphConflict("Continuation still has unresolved writes or candidate")
@@ -114,9 +113,9 @@ async def inspect_continuation(
         phase = "applied"
     else:
         raise GraphConflict("Continuation has advanced past its original input boundary")
-    prepared_position = driver._position(prepared_snapshot)
+    prepared_position = driver.position_from_snapshot(prepared_snapshot)
     original_snapshot, original = await _parent(driver, prepared)
-    if (driver._position(original_snapshot) != origin or origin.identity != driver.identity
+    if (driver.position_from_snapshot(original_snapshot) != origin or origin.identity != driver.identity
             or prepared_position.kind != "boundary" or prepared_position.next_nodes != ("completion_gate",)
             or original.metadata.get("source") != "loop" or prepared.metadata.get("source") != "update"):
         raise GraphConflict("Continuation does not descend from the original candidate")

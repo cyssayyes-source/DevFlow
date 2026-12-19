@@ -58,18 +58,14 @@ class StoppedRolePreparationReader:
     async def inspect_role_preparation(self, expected: GraphPosition) -> StoppedRolePreparation:
         return await self._inspect(expected, active=False)
 
+    async def verify_active_role_preparation(self, expected: GraphPosition) -> StoppedRolePreparation:
+        return await self._inspect(expected, active=True)
+
     async def _inspect(self, expected: GraphPosition, *, active: bool) -> StoppedRolePreparation:
         driver, thread = self._driver, self._driver.identity.graph_thread_id
         successor = driver.identity.graph_version in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION}
         compaction = driver.identity.graph_version == COMPACTION_GRAPH_VERSION or successor
         target = "compaction_route" if compaction else "model"
-        if active:
-            if (driver._stopped or driver._active is None or driver._active.done()
-                    or not driver.saver.driver_active(thread) or driver.saver.pending(thread) or driver.saver.failures(thread)):
-                raise GraphConflict("Role preparation verification requires the original active driver")
-        elif (not driver._stopped or driver._active is not None and not driver._active.done()
-              or driver.saver.driver_active(thread) or driver.saver.pending(thread) or driver.saver.failures(thread)):
-            raise GraphConflict("Role preparation inspection requires the stopped original driver")
         try:
             encode_graph_document(expected)
         except (ValueError, TypeError):
@@ -88,8 +84,7 @@ class StoppedRolePreparationReader:
                 ("langgraph-checkpoint-sqlite", "3.1.3"))):
             raise GraphConflict("Role preparation proof requires the verified graph engine")
 
-        async def read() -> StoppedRolePreparation:
-            snapshot = await driver._expected(expected)
+        async def read(snapshot: StateSnapshot) -> StoppedRolePreparation:
             root = await _record(driver, snapshot)
             task = snapshot.tasks[0]
             if (root.pending_writes or snapshot.interrupts or task.interrupts
@@ -153,13 +148,10 @@ class StoppedRolePreparationReader:
             _transition(before, root, source, fields, {target})
             if root.checkpoint["channel_values"]["model_request"] != asdict(request):
                 raise GraphConflict("Role request state differs from its original output")
-            origin = driver._position(source)
-            latest = await driver._expected(expected)
-            if (driver.saver.pending(thread) or driver.saver.failures(thread)
-                    or driver._position(latest) != expected):
-                raise GraphConflict("Role preparation checkpoint is no longer stable")
-            driver.checkpoint_store_binding()
+            origin = driver.position_from_snapshot(source)
             return StoppedRolePreparation(expected, origin, request, request.purpose_ref, step_id,
                                           cursor["applied_input_seq"], cursor["context_revision"])
 
-        return await read() if active else await driver._owned(read, passive=True)
+        if active:
+            return await driver.read_active_checkpoint(expected, read)
+        return await driver.read_stopped_checkpoint(expected, read)

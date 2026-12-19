@@ -45,11 +45,9 @@ def _engine(driver: DurableGraphAdapter) -> None:
         raise GraphConflict("Compactor proof requires its explicit version and verified engine")
 
 
-async def _active(driver: DurableGraphAdapter, identity: GraphIdentity, node: str) -> tuple[GraphPosition, StateSnapshot]:
+def _dispatch_origin(driver: DurableGraphAdapter, identity: GraphIdentity, node: str) -> GraphPosition:
     _engine(driver)
-    thread = driver.identity.graph_thread_id
-    if (identity != driver.identity or driver._stopped or driver._active is None or driver._active.done()
-            or not driver.saver.driver_active(thread) or driver.saver.pending(thread) or driver.saver.failures(thread)):
+    if identity != driver.identity:
         raise GraphConflict("Compaction verification requires its original active driver")
     try:
         origin = require_dispatch_position(identity)
@@ -58,25 +56,22 @@ async def _active(driver: DurableGraphAdapter, identity: GraphIdentity, node: st
         raise GraphConflict("Compaction operation lacks its original dispatch") from None
     if (origin.kind != "boundary" or origin.waits or not origin.tasks or origin.tasks[-1].node != node):
         raise GraphConflict("Compaction operation is not at its original task")
-    snapshot = await driver._expected(origin)
-    if (driver._stopped or driver._active is None or driver._active.done()
-            or not driver.saver.driver_active(thread) or driver.saver.pending(thread) or driver.saver.failures(thread)):
-        raise GraphConflict("Compaction driver stopped during checkpoint verification")
-    driver.checkpoint_store_binding()
-    return origin, snapshot
+    return origin
+
+
+async def _active(driver: DurableGraphAdapter, identity: GraphIdentity, node: str) -> tuple[GraphPosition, StateSnapshot]:
+    origin = _dispatch_origin(driver, identity, node)
+    return origin, await driver.active_checkpoint(origin)
 
 
 async def verify_compaction_route(driver: DurableGraphAdapter, identity: GraphIdentity,
                                   original_request: ModelRoleRequest) -> GraphPosition:
     from devflow.agent.role_preparation import StoppedRolePreparationReader
 
-    origin, _ = await _active(driver, identity, "compaction_route")
-    facts = await StoppedRolePreparationReader(driver)._inspect(origin, active=True)
+    origin = _dispatch_origin(driver, identity, "compaction_route")
+    facts = await StoppedRolePreparationReader(driver).verify_active_role_preparation(origin)
     if facts.request != original_request:
         raise GraphConflict("Compaction route replaced its original role request")
-    latest, _ = await _active(driver, identity, "compaction_route")
-    if latest != origin:
-        raise GraphConflict("Compaction route changed during verification")
     return origin
 
 
@@ -166,38 +161,15 @@ class StoppedCompactionReader:
         self._driver = driver
 
     async def inspect_compaction_result(self, expected: GraphPosition) -> StoppedCompactionResult:
-        return await self._inspect(expected)
+        _engine(self._driver)
 
-    async def _inspect(self, expected: GraphPosition, *, active: bool = False) -> StoppedCompactionResult:
-        driver, thread = self._driver, self._driver.identity.graph_thread_id
-        _engine(driver)
-        if active:
-            origin, _ = await _active(driver, driver.identity, "compaction_ready")
-            if (driver.identity.graph_version not in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION} or origin != expected
-                    or expected.next_nodes != ("compaction_ready",) or len(expected.tasks) != 1):
-                raise GraphConflict("Active summary inspection requires its original successor route")
-        elif (not driver._stopped or driver._active is not None and not driver._active.done()
-                or driver.saver.driver_active(thread) or driver.saver.pending(thread) or driver.saver.failures(thread)):
-            raise GraphConflict("Compactor inspection requires the original stopped driver")
+        async def read(snapshot: StateSnapshot) -> StoppedCompactionResult:
+            return await self._read_result(expected, snapshot=snapshot)
 
-        async def read() -> StoppedCompactionResult:
-            snapshot = await driver._expected(expected)
-            result = await self._read_result(expected, snapshot=snapshot)
-            latest = await driver._expected(expected)
-            if (driver.saver.pending(thread) or driver.saver.failures(thread)
-                    or driver._position(latest) != expected):
-                raise GraphConflict("Compactor result checkpoint is no longer stable")
-            if active:
-                origin, _ = await _active(driver, driver.identity, "compaction_ready")
-                if origin != expected:
-                    raise GraphConflict("Active summary changed during successor verification")
-            driver.checkpoint_store_binding()
-            return result
-
-        return await read() if active else await driver._owned(read, passive=True)
+        return await self._driver.read_stopped_checkpoint(expected, read)
 
     async def _read_result(
-        self, expected: GraphPosition, *, snapshot: StateSnapshot | None = None,
+        self, expected: GraphPosition, *, snapshot: StateSnapshot,
         historical_route: bool = False,
     ) -> StoppedCompactionResult:
         """Read exact stored lineage, including an original historical root gate.
@@ -221,12 +193,7 @@ class StoppedCompactionReader:
         if historical_route and (driver.identity.graph_version not in {SUCCESSOR_GRAPH_VERSION, ADOPTED_GRAPH_VERSION, FALLBACK_GRAPH_VERSION}
                                  or gate != "compaction_ready"):
             raise GraphConflict("Historical successor route requires its original accepted-summary gate")
-        if snapshot is None:
-            snapshot = await driver.graph.aget_state({"configurable": {
-                "thread_id": driver.identity.graph_thread_id,
-                "checkpoint_ns": "", "checkpoint_id": expected.checkpoint_id,
-            }}, subgraphs=True)
-        if driver._position(snapshot) != expected:
+        if driver.position_from_snapshot(snapshot) != expected:
             raise GraphConflict("Compactor facts changed their original root position")
         root = await _record(driver, snapshot)
         if (root.pending_writes and not historical_route or root.metadata.get("parents") != {} or snapshot.interrupts
@@ -338,7 +305,7 @@ class StoppedCompactionReader:
         if (outputs.get("compaction_result_kind") != _GATES[gate]
                 or any(outputs.get(target) != values[key] for key, target in COMPACTION_OUTPUTS.items())):
             raise GraphConflict("Compactor wrapper changed its original child output")
-        result = StoppedCompactionResult(expected, driver._position(source), request, prepared, outcome, retry)
+        result = StoppedCompactionResult(expected, driver.position_from_snapshot(source), request, prepared, outcome, retry)
         if selected_fallback is not None and selected_fallback.result != result:
             raise GraphConflict("Fallback decision replaced its complete original result lineage")
         return result
@@ -353,5 +320,5 @@ async def verify_compaction_result_snapshot(
     must additionally prove the complete transition that consumed the route.
     """
     return await StoppedCompactionReader(driver)._read_result(
-        driver._position(snapshot), snapshot=snapshot, historical_route=historical_route,
+        driver.position_from_snapshot(snapshot), snapshot=snapshot, historical_route=historical_route,
     )

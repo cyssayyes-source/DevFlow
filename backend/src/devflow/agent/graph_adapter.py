@@ -136,16 +136,17 @@ class DurableGraphAdapter:
         if self._stopped and not passive:
             raise GraphConflict("Driver has been stopped; runtime must coordinate a new owner")
         self.checkpoint_store_binding()
-        self.saver.acquire_driver(self.identity.graph_thread_id)
+        saver, thread = self.saver, self.identity.graph_thread_id
+        saver.acquire_driver(thread)
 
         async def run() -> T:
             try:
                 return await action()
             finally:
                 try:
-                    await self.saver.drain(self.identity.graph_thread_id)
+                    await saver.drain(thread)
                 finally:
-                    self.saver.release_driver(self.identity.graph_thread_id)
+                    saver.release_driver(thread)
 
         task = asyncio.create_task(run())
         self._active = task
@@ -196,7 +197,8 @@ class DurableGraphAdapter:
         self._checkpoint_id = snapshot.config["configurable"]["checkpoint_id"]
         return snapshot
 
-    def _position(self, snapshot: StateSnapshot) -> GraphPosition:
+    def position_from_snapshot(self, snapshot: StateSnapshot) -> GraphPosition:
+        """Project a loaded snapshot without claiming it is the current checkpoint."""
         tasks: list[TaskPosition] = []
         waits: list[WaitPosition] = []
 
@@ -234,9 +236,84 @@ class DurableGraphAdapter:
 
     async def _expected(self, expected: GraphPosition) -> StateSnapshot:
         current = await self._snapshot()
-        if self._position(current) != expected:
+        if self.position_from_snapshot(current) != expected:
             raise GraphConflict("Stale or mismatched graph position")
         return current
+
+    def _require_drained(self) -> None:
+        thread = self.identity.graph_thread_id
+        if self.saver.pending(thread) or self.saver.failures(thread):
+            raise GraphConflict("Checkpoint inspection requires drained writers without failures")
+
+    async def active_checkpoint(self, expected: GraphPosition) -> StateSnapshot:
+        """Read inside the original dispatch without acquiring a second driver."""
+        try:
+            origin = require_dispatch_position(self.identity)
+        except ValueError:
+            raise GraphConflict("Checkpoint verification requires the original dispatch") from None
+        if origin != expected:
+            raise GraphConflict("Checkpoint verification changed its dispatch position")
+        owner = self._active
+        thread = self.identity.graph_thread_id
+        if self._stopped or owner is None or owner.done() or not self.saver.driver_active(thread):
+            raise GraphConflict("Checkpoint verification requires the original active driver")
+        self.checkpoint_store_binding()
+        self._require_drained()
+        snapshot = await self._expected(expected)
+        if self._stopped or self._active is not owner or owner.done() or not self.saver.driver_active(thread):
+            raise GraphConflict("Driver stopped during checkpoint verification")
+        self._require_drained()
+        self.checkpoint_store_binding()
+        return snapshot
+
+    async def read_active_checkpoint(
+        self, expected: GraphPosition, read: Callable[[StateSnapshot], Awaitable[T]],
+    ) -> T:
+        """Keep role evidence bound to the active dispatch across asynchronous reads."""
+        owner = self._active
+        snapshot = await self.active_checkpoint(expected)
+        result = await read(snapshot)
+        if self._active is not owner:
+            raise GraphConflict("Checkpoint owner changed during verification")
+        await self.active_checkpoint(expected)
+        return result
+
+    async def read_stopped_checkpoint(
+        self, expected: GraphPosition, read: Callable[[StateSnapshot], Awaitable[T]],
+    ) -> T:
+        """Read evidence at an exact position under exclusive, passive ownership."""
+        if not isinstance(expected, GraphPosition) or expected.identity != self.identity:
+            raise GraphConflict("Checkpoint inspection requires the original graph position")
+        return await self._read_stopped_checkpoint(expected, read)
+
+    async def _read_stopped_checkpoint(
+        self, expected: GraphPosition | None, read: Callable[[StateSnapshot], Awaitable[T]],
+    ) -> T:
+        thread = self.identity.graph_thread_id
+        if (not self._stopped or (self._active is not None and not self._active.done())
+                or self.saver.driver_active(thread)):
+            raise GraphConflict("Inspection requires the stopped original driver and drained writers")
+        self._require_drained()
+
+        async def action() -> T:
+            # Continuation recovery discovers the current position from the stored history.
+            if expected is None:
+                snapshot = await self._snapshot()
+                position = self.position_from_snapshot(snapshot)
+            else:
+                snapshot = await self._expected(expected)
+                position = expected
+            self.checkpoint_store_binding()
+            self._require_drained()
+            result = await read(snapshot)
+            self.checkpoint_store_binding()
+            self._require_drained()
+            await self._expected(position)
+            self._require_drained()
+            self.checkpoint_store_binding()
+            return result
+
+        return await self._owned(action, passive=True)
 
     async def start(self, initial: Mapping[str, Any]) -> GraphPosition:
         payload = json.loads(json.dumps(dict(initial), allow_nan=False))
@@ -247,7 +324,7 @@ class DurableGraphAdapter:
             if not await self.saver.thread_is_unused(self.identity.graph_thread_id):
                 raise GraphConflict("Existing thread must resume its durable position")
             await self.graph.ainvoke(payload, self.config, durability="sync")
-            return self._position(await self._snapshot())
+            return self.position_from_snapshot(await self._snapshot())
 
         return await self._owned(action)
 
@@ -255,7 +332,7 @@ class DurableGraphAdapter:
         return await self._owned(self._inspect, passive=True)
 
     async def _inspect(self) -> GraphPosition:
-        return self._position(await self._snapshot())
+        return self.position_from_snapshot(await self._snapshot())
 
     async def advance(self, expected: GraphPosition, *, continuation_id: str | None = None) -> GraphPosition:
         async def action() -> GraphPosition:
@@ -272,7 +349,7 @@ class DurableGraphAdapter:
                 raise GraphConflict("Continuation ID is only valid at completion boundary")
             with graph_dispatch(expected):
                 await self.graph.ainvoke(None, self.config, durability="sync")
-            return self._position(await self._snapshot())
+            return self.position_from_snapshot(await self._snapshot())
 
         return await self._owned(action)
 
@@ -283,7 +360,7 @@ class DurableGraphAdapter:
                 raise GraphConflict("Intent does not target the original namespace/task/interrupt")
             with graph_dispatch(expected):
                 await self.graph.ainvoke(Command(resume={intent.target.interrupt_id: asdict(intent)}), self.config, durability="sync")
-            position = self._position(await self._snapshot())
+            position = self.position_from_snapshot(await self._snapshot())
             if intent.target in position.waits:
                 raise GraphConflict("Wait consumption has not been durably established")
             return position
@@ -297,7 +374,7 @@ class DurableGraphAdapter:
             snapshot = await self._expected(expected)
             values = snapshot.values
             if values.get("input_batch") == document:
-                return AppliedInputs(batch, self._position(snapshot))
+                return AppliedInputs(batch, self.position_from_snapshot(snapshot))
             self._validate_batch(batch)
             if expected.waits or snapshot.next != ("input_sync",):
                 raise GraphConflict("Input batch may only replace the input_sync control node")
@@ -312,7 +389,7 @@ class DurableGraphAdapter:
             stored = await self._snapshot()
             if stored.values.get("input_batch") != document:
                 raise GraphConflict("Input checkpoint could not be verified")
-            return AppliedInputs(batch, self._position(stored))
+            return AppliedInputs(batch, self.position_from_snapshot(stored))
 
         return await self._owned(action)
 
@@ -331,7 +408,7 @@ class DurableGraphAdapter:
     async def inspect_wait(self, binding: WaitBinding) -> WaitEvidence:
         async def action() -> WaitEvidence:
             snapshot = await self._snapshot()
-            position = self._position(snapshot)
+            position = self.position_from_snapshot(snapshot)
             for target in position.waits:
                 if target.binding == binding:
                     return WaitEvidence(binding, "entered", position, target)
@@ -464,7 +541,7 @@ class DurableGraphAdapter:
                 or origin.tasks[-1].node != ("request_once" if outcome is None else "retry_gate")):
             raise GraphConflict("Model operation is not at its original task")
         snapshot = await self._snapshot()
-        if self._position(snapshot) != origin:
+        if self.position_from_snapshot(snapshot) != origin:
             raise GraphConflict("Model dispatch checkpoint changed after segment admission")
         current = snapshot
         for index, expected in enumerate(origin.tasks):
@@ -540,7 +617,7 @@ class DurableGraphAdapter:
         latest = await self._snapshot()
         if (self._stopped or self._active is None or self._active.done() or not self.saver.driver_active(thread)
                 or self.saver.pending(thread) or self.saver.failures(thread)
-                or self._position(latest) != origin):
+                or self.position_from_snapshot(latest) != origin):
             raise GraphConflict("Prepared model checkpoint is no longer stable")
         return origin
 
@@ -580,10 +657,6 @@ class DurableGraphAdapter:
     async def inspect_stopped_boundary(self, expected: GraphPosition) -> StoppedBoundaryFacts:
         from devflow.agent.stopped_boundary import inspect_boundary
 
-        thread = self.identity.graph_thread_id
-        if (not self._stopped or (self._active is not None and not self._active.done())
-                or self.saver.driver_active(thread) or self.saver.pending(thread) or self.saver.failures(thread)):
-            raise GraphConflict("Boundary inspection requires the stopped driver and drained writers")
         try:
             encode_graph_document(expected)
         except (ValueError, TypeError):
@@ -591,26 +664,16 @@ class DurableGraphAdapter:
         if expected.waits or expected.kind == "human_wait":
             raise GraphConflict("Use the original wait inspection for HITL boundaries")
 
-        async def action() -> StoppedBoundaryFacts:
-            result = await inspect_boundary(self, expected)
-            latest = await self._snapshot()
-            if (self.saver.pending(thread) or self.saver.failures(thread)
-                    or self._position(latest) != expected):
-                raise GraphConflict("Stopped checkpoint is no longer stable")
-            self.checkpoint_store_binding()
-            return result
+        async def read(snapshot: StateSnapshot) -> StoppedBoundaryFacts:
+            return await inspect_boundary(self, expected, snapshot)
 
-        return await self._owned(action, passive=True)
+        return await self.read_stopped_checkpoint(expected, read)
 
     async def inspect_completion_continuation(
         self, origin: GraphPosition, *, candidate_ref: str, continuation_id: str,
     ) -> CompletionContinuationProof:
         from devflow.agent.completion_continuation import inspect_continuation
 
-        thread = self.identity.graph_thread_id
-        if (not self._stopped or (self._active is not None and not self._active.done())
-                or self.saver.driver_active(thread) or self.saver.pending(thread) or self.saver.failures(thread)):
-            raise GraphConflict("Continuation inspection requires a stopped driver and drained writers")
         try:
             encode_graph_document(origin)
         except (ValueError, TypeError):
@@ -621,16 +684,12 @@ class DurableGraphAdapter:
                        for value in (candidate_ref, continuation_id))):
             raise GraphConflict("Continuation requires the original candidate and stable identity")
 
-        async def action() -> CompletionContinuationProof:
-            result = await inspect_continuation(self, origin, candidate_ref=candidate_ref, continuation_id=continuation_id)
-            latest = await self._snapshot()
-            if (self.saver.pending(thread) or self.saver.failures(thread)
-                    or self._position(latest) != result.current):
-                raise GraphConflict("Continuation checkpoint is no longer stable")
-            self.checkpoint_store_binding()
-            return result
+        async def read(snapshot: StateSnapshot) -> CompletionContinuationProof:
+            return await inspect_continuation(
+                self, origin, snapshot, candidate_ref=candidate_ref, continuation_id=continuation_id,
+            )
 
-        return await self._owned(action, passive=True)
+        return await self._read_stopped_checkpoint(None, read)
 
     async def inspect_unentered_wait(self, origin: GraphPosition, entry: WaitEntry) -> UnenteredWaitProof:
         thread = self.identity.graph_thread_id
@@ -646,7 +705,7 @@ class DurableGraphAdapter:
 
         async def action() -> UnenteredWaitProof:
             snapshot = await self._snapshot()
-            position = self._position(snapshot)
+            position = self.position_from_snapshot(snapshot)
             if not position.tasks or not origin.tasks:
                 raise GraphConflict("Unentered proof requires an original child task")
             awaiting = position.tasks[-1]
