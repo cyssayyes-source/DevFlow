@@ -66,7 +66,7 @@ class FailureFallbackContextVerifier:
             tx, record.selection, self.runtime.scheduler.clock())
         self.sources.source_check(tx, record.original_basis, self.runtime.scheduler.clock())
         self.sources.source_check(tx, record.basis, self.runtime.scheduler.clock())
-        self.runtime._request(tx, identity, proof.request.original_request)
+        self.runtime.require_role_request(tx, identity, proof.request.original_request)
         spec, _ = self.runtime._settings(tx, identity, proof.request.original_request.role)
         if original_binding(tx, record)["dispatch_sha256"] != spec.sha256:
             raise StorageError(_CORRUPT)
@@ -90,7 +90,8 @@ class FailureFallbackContextVerifier:
                 or self._current(tx, decision) != (inspected.compaction, inspected.dispatch)):
             raise StorageError(_CORRUPT)
         FallbackContextVerifier._capacity(inspected.dispatch, context, context.measurement)
-        self.sources._units(tx, self.sources._run(tx, selection.identity.run_id),
+        run = self.sources.require_source_run(tx, selection.identity.run_id)
+        self.sources.verify_source_units(tx, run,
             loads(context.manifest_bytes), loads(context.input_bytes), self.runtime.scheduler.clock())
 
     def _inspect(self, identity: GraphIdentity, request: ModelRoleRequest) -> InspectedFailureFallbackContext:

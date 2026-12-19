@@ -110,7 +110,7 @@ class CompactionFailureTests(source._StoppedCompactionFixture, unittest.Isolated
                         replace(proof.outcome, error_code="MODEL_REQUEST_FAILED")):
             with self.subTest(outcome=outcome):
                 with self.assertRaises(AdmissionDenied):
-                    inspector._facts(replace(proof, outcome=outcome))
+                    inspector.require_failure_evidence(None, replace(proof, outcome=outcome))
         self.assertEqual(self.rows(*_TABLES), before)
         self.assertEqual(self.health.snapshot().status, "healthy")
 
@@ -154,13 +154,16 @@ class CompactionFailureTests(source._StoppedCompactionFixture, unittest.Isolated
     async def test_uncertain_attempt_or_missing_retirement_never_becomes_final_failure(self):
         _, attempt = await self.failed_summary()
         inspector = StoppedCompactionFailure(self.coordinator, self.runtime)
-        proof = (await inspector.inspect(self.position)).proof
+        inspected = await inspector.inspect(self.position)
+        proof = inspected.proof
         before = self.rows(*_TABLES)
         changes = (
             ("DROP TRIGGER final_model_attempt", "UPDATE model_attempts SET status='unknown' WHERE id=?", (attempt["id"],)),
             (None, "UPDATE model_attempts SET local_retirement_ref=NULL WHERE id=?", (attempt["id"],)),
             (None, "UPDATE model_attempts SET retry_ref='unresolved_retry' WHERE id=?", (attempt["id"],)),
             (None, "UPDATE model_steps SET current_attempt_id=? WHERE id=?", (attempt["id"], attempt["model_step_id"])),
+            (None, "UPDATE model_steps SET accepted_attempt_id=?, response_ref=? WHERE id=?",
+             (attempt["id"], attempt["response_ref"], attempt["model_step_id"])),
         )
         for trigger, sql, parameters in changes:
             with self.subTest(sql=sql), self.db.transaction() as tx:
@@ -168,9 +171,11 @@ class CompactionFailureTests(source._StoppedCompactionFixture, unittest.Isolated
                     tx.execute(trigger)
                 tx.execute(sql, parameters)
                 with self.assertRaises(AdmissionDenied):
-                    inspector._facts(proof, transaction=tx)
+                    inspector.require_failure_evidence(tx, proof)
                 # No commit: restore the original fixture before the next case.
         self.assertEqual(self.rows(*_TABLES), before)
+        restored = inspector.require_failure_evidence(None, proof)
+        self.assertEqual(canonical_bytes(restored), canonical_bytes(loads(inspected.evidence)["facts"]))
         self.assertEqual((await inspector.inspect(self.position)).proof, proof)
         self.assertEqual(self.health.snapshot().status, "healthy")
 

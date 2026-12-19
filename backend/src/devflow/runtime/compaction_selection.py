@@ -111,8 +111,7 @@ class CompactionSelectionService:
     def _scope(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> sqlite3.Row:
         self.scheduler.require_ready()
         self.scheduler.admit(tx, identity)
-        run = self.sources._run(tx, identity.run_id)
-        self.sources._identity(run, identity)
+        run = self.sources.require_bound_run(tx, identity)
         role = compaction.role_request(tx, identity.run_id, request.request_id)
         if role is None or (role["role"], role["purpose_ref"], role["identity"]) != (
                 request.role, request.purpose_ref, canonical_bytes(asdict(identity)).decode()):
@@ -141,8 +140,7 @@ class CompactionSelectionService:
         identity, request = selection.identity, selection.requested_role
         units = tuple(unit.unit_id for unit in selection.units)
         command = selection_command(identity, request, units)
-        run = self.sources._run(tx, identity.run_id)
-        self.sources._identity(run, identity)
+        run = self.sources.require_bound_run(tx, identity)
         current, _, _ = self._source_snapshot(tx, run, identity, request, units, command, now)
         if canonical_bytes(asdict(current)) != canonical_bytes(asdict(selection)):
             raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
@@ -231,7 +229,8 @@ class CompactionSelectionService:
                 tx, identity, request, unit_ids, command, self.scheduler.clock())
             if current != selection or current_manifest != manifest or current_acquired != acquired:
                 raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
-            self.sources._units(tx, self.sources._run(tx, identity.run_id), manifest, bundle, self.scheduler.clock())
+            run = self.sources.require_source_run(tx, identity.run_id)
+            self.sources.verify_source_units(tx, run, manifest, bundle, self.scheduler.clock())
             for unit, source in zip(selection.units, loaded, strict=True):
                 expected = self.sources.prepare_unit(source, unit_id=unit.unit_id, ordinal=unit.ordinal,
                                                      server_now=self.scheduler.clock())

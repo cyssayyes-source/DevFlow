@@ -142,7 +142,7 @@ class AgentRuntimeService:
         if len(dispatches) != 4 or set(specs) != set(_ROLES):
             raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_REQUIRED")
         with self.database.transaction() as tx:
-            self.ledger._identity(tx, identity)
+            self.ledger.require_ledger_run(tx, identity)
             self._profile_configuration(tx, identity, requirements, loop_policy, specs)
         self.ledger.configure(identity, requirements, loop_policy)
         with self.database.snapshot() as connection:
@@ -150,10 +150,10 @@ class AgentRuntimeService:
         publications = {role: self.store.publish_raw(identity.run_id, role_instruction(role).content)
                         for role in _ROLES if role not in existing}
         with self.database.transaction() as tx:
-            self.ledger._identity(tx, identity)
+            self.ledger.require_ledger_run(tx, identity)
             self.scheduler.require_ready()
             self.scheduler.admit(tx, identity)
-            run = self.sources._run(tx, identity.run_id)
+            run = self.sources.require_source_run(tx, identity.run_id)
             self._profile_configuration(tx, identity, requirements, loop_policy, specs)
             now = utc_timestamp(self.scheduler.clock())
             for role in _ROLES:
@@ -181,7 +181,7 @@ class AgentRuntimeService:
                                specs: Mapping[Role, FrozenModelDispatchSpec]) -> None:
         from devflow.application.runs.profiles import FrozenRunProfile
 
-        run = self.sources._run(tx, identity.run_id)
+        run = self.sources.require_source_run(tx, identity.run_id)
         config = loads(run["config_snapshot"])
         if "runtime_profile" not in config:
             if policy is None:
@@ -238,7 +238,7 @@ class AgentRuntimeService:
             raise AdmissionDenied("AGENT_RUN_PROFILE_MISMATCH")
         model = ModelBinding(**value["model_binding"])
         with self.database.transaction() as tx:
-            self.ledger._identity(tx, identity)
+            self.ledger.require_ledger_run(tx, identity)
             self.scheduler.require_ready()
             self.scheduler.admit(tx, identity)
             existing = {row["role"]: FrozenModelDispatchSpec(row["dispatch_spec"].encode())
@@ -263,7 +263,7 @@ class AgentRuntimeService:
                         and [{"provider_name": entry["provider_name"], "tool": entry["tool"]}
                              for entry in exposure["entries"]] == expected):
                     with self.database.transaction() as tx:
-                        run = self.sources._run(tx, identity.run_id)
+                        run = self.sources.require_source_run(tx, identity.run_id)
                         reference = asdict(self.sources._reference(tx, row["exposure_id"], identity.run_id, "restricted_raw"))
                         self.sources._exposure(tx, run, reference)
                     break
@@ -289,7 +289,7 @@ class AgentRuntimeService:
         self._configure(identity, requirements=requirements, loop_policy=policy, dispatches=tuple(specs))
 
     def _settings(self, tx: SqliteUnitOfWork, identity: GraphIdentity, role: Role) -> tuple[FrozenModelDispatchSpec, ArtifactRef]:
-        self.ledger._identity(tx, identity)
+        self.ledger.require_ledger_run(tx, identity)
         row = agent_roles.configuration(tx, identity.run_id, role)
         if row is None:
             raise AdmissionDenied("AGENT_ROLE_CONFIGURATION_REQUIRED")
@@ -335,7 +335,7 @@ class AgentRuntimeService:
                     raise IdempotencyConflict("Original graph position already has a different role request")
                 return ModelRoleRequest(prior["id"], role, trigger_ref)
             self._purpose(tx, identity, trigger_ref)
-            run = self.sources._run(tx, identity.run_id)
+            run = self.sources.require_source_run(tx, identity.run_id)
             document = {"identity": asdict(identity), "origin": loads(origin), "role": role,
                 "purpose_ref": trigger_ref, "step_id": step_id,
                 "based_input_seq": run["applied_input_seq"], "context_revision": run["context_revision"]}
@@ -350,8 +350,11 @@ class AgentRuntimeService:
             tx.commit()
             return ModelRoleRequest(request_id, role, trigger_ref)
 
-    def _request(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest) -> sqlite3.Row:
-        self.ledger._identity(tx, identity)
+    def require_role_request(
+        self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest,
+    ) -> sqlite3.Row:
+        """Verify the ledger owner and the persisted role request before using its evidence."""
+        self.ledger.require_ledger_run(tx, identity)
         row = agent_roles.role_request(tx, identity.run_id, request.request_id)
         if row is None or (row["role"], row["purpose_ref"], row["identity"]) != (
                 request.role, request.purpose_ref, canonical_bytes(asdict(identity)).decode()):
@@ -372,7 +375,7 @@ class AgentRuntimeService:
                   now: datetime, *,
                   preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> tuple[AcquiredSource, ...]:
         with self.database.transaction() as tx:
-            run = self.sources._run(tx, identity.run_id)
+            run = self.sources.require_source_run(tx, identity.run_id)
             if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
                     request["based_input_seq"], request["based_input_seq"], request["context_revision"]):
                 raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
@@ -392,7 +395,7 @@ class AgentRuntimeService:
 
     def _replays(self, identity: GraphIdentity, now: datetime) -> tuple[AcquiredReplay, ...]:
         with self.database.transaction() as tx:
-            self.ledger._identity(tx, identity)
+            self.ledger.require_ledger_run(tx, identity)
             rows = agent_roles.adopted_steps(tx, identity.run_id, identity.execution_epoch)
         if len(rows) > 128:
             raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
@@ -437,7 +440,7 @@ class AgentRuntimeService:
         units.append(self.sources.prepare_unit(acquired[-1], unit_id="unit_" + str(len(units)),
             ordinal=len(units), mandatory=True, server_now=now))
         with self.database.transaction() as tx:
-            run = self.sources._run(tx, identity.run_id)
+            run = self.sources.require_source_run(tx, identity.run_id)
             exposure = self.sources._exposure(tx, run, value["tool_exposure_ref"])
             context = {"run_id": identity.run_id, "workspace_id": run["workspace_id"],
                 "execution_epoch": identity.execution_epoch, "based_input_seq": request["based_input_seq"],
@@ -491,7 +494,7 @@ class AgentRuntimeService:
                 # Reserve before yielding. Existing receipts still replay under
                 # their original checks; only new preparation needs admission.
                 with self.database.transaction() as tx:
-                    self._request(tx, identity, request)
+                    self.require_role_request(tx, identity, request)
                     if not agent_roles.has_logical_step(tx, identity.run_id, request.request_id):
                         self.gateway.require_open(identity)
                         self.scheduler.require_ready()
@@ -525,7 +528,7 @@ class AgentRuntimeService:
                             preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
                             ) -> PreparedModelStep | PreparedLogicalModel | ModelLoopLimit:
         with self.database.transaction() as tx:
-            original = self._request(tx, identity, request)
+            original = self.require_role_request(tx, identity, request)
             spec, instruction = self._settings(tx, identity, request.role)
             if logical:
                 if load_original_fallback(tx, identity, request) is not None:
@@ -536,7 +539,7 @@ class AgentRuntimeService:
                         raise StorageError("LOGICAL_MODEL_RECEIPT_CORRUPT")
                     return prior
                 self.gateway.require_open(identity)
-                self.sources._dispatch_facts(tx, self.sources._run(tx, identity.run_id), spec)
+                self.sources._dispatch_facts(tx, self.sources.require_source_run(tx, identity.run_id), spec)
                 state = self.sources._state(tx, identity, request.request_id, request.role,
                     original["plan_step_id"], self.scheduler.clock(), preparation_check=preparation_check)
                 if (state["based_input_seq"], state["context_revision"]) != (
@@ -556,7 +559,7 @@ class AgentRuntimeService:
         if assembly is None:
             self._build(identity, original, spec, instruction, preparation_check=preparation_check)
         with self.database.transaction() as tx:
-            self._request(tx, identity, request)
+            self.require_role_request(tx, identity, request)
             basis = self.sources.basis_for(tx, request.request_id, identity)
             row = context_v2.assembly(tx, request.request_id, identity.run_id)
             if row is None or row["dispatch_spec"].encode() != spec.content:

@@ -102,7 +102,7 @@ def _facts(sources: AgentSourceService, scheduler: RunScheduler, tx: SqliteUnitO
     if request["contract_version"] != model_attempt_v1.CONTRACT_VERSION:
         raise AdmissionDenied("COMPACTION_SUCCESSOR_PROTOCOL_MISMATCH")
     step_request = request["step"]
-    run = sources._run(tx, step_request["context"]["run_id"])
+    run = sources.require_source_run(tx, step_request["context"]["run_id"])
     identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                              run["graph_version"], run["state_schema_version"])
     scheduler.require_ready()

@@ -47,16 +47,16 @@ class FallbackContextVerifier:
     def _current(self, tx: SqliteUnitOfWork, original: RegisteredCompactionFallback, *, allow_prepared: bool = False
                  ) -> tuple[CompactionRecord, FrozenModelDispatchSpec]:
         proof, identity = original.result, original.result.position.identity
-        self.ready._open(identity)
+        self.ready.require_open(identity)
         self.runtime.scheduler.admit(tx, identity)
         if load_fallback_record(tx, identity, proof.request.summary_request) != original:
             raise StorageError(CORRUPT)
         record = require_compaction_record(tx, identity, proof.request.summary_request)
-        self.inspector._facts(proof, transaction=tx)
+        self.inspector.require_accepted_exchange(tx, proof)
         self.inspector.material.selections._check_registered_sources(tx, record.selection, self.runtime.scheduler.clock())
         self.sources.source_check(tx, record.original_basis, self.runtime.scheduler.clock())
         self.sources.source_check(tx, record.basis, self.runtime.scheduler.clock())
-        self.runtime._request(tx, identity, proof.request.original_request)
+        self.runtime.require_role_request(tx, identity, proof.request.original_request)
         spec, _ = self.runtime._settings(tx, identity, proof.request.original_request.role)
         if original_binding(tx, record)["dispatch_sha256"] != spec.sha256:
             raise StorageError(CORRUPT)
@@ -69,7 +69,8 @@ class FallbackContextVerifier:
         identity, request = selection.identity, selection.requested_role
         units = tuple(unit.unit_id for unit in selection.units)
         with self.database.transaction() as tx:
-            current, _, acquired = service.selections._source_snapshot(tx, self.sources._run(tx, identity.run_id),
+            run = self.sources.require_source_run(tx, identity.run_id)
+            current, _, acquired = service.selections._source_snapshot(tx, run,
                 identity, request, units, selection_command(identity, request, units), self.runtime.scheduler.clock())
             if current != selection:
                 raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
@@ -111,7 +112,7 @@ class FallbackContextVerifier:
         proof, identity = decision.result, decision.result.position.identity
         with self.database.transaction() as tx:
             record, spec = self._current(tx, decision, allow_prepared=allow_prepared)
-            request, result = self.inspector._facts(proof, transaction=tx)
+            request, result = self.inspector.require_accepted_exchange(tx, proof)
         original = self.replacement._original_selection(record.selection)
         material = self._material(record)
         content = self._read(identity, record.context.input_ref)
@@ -132,7 +133,8 @@ class FallbackContextVerifier:
             with self.database.transaction() as tx:
                 evidence = self.fallback._candidate_rejection_evidence(proof, rejected, record,
                     ArtifactRef(**result["response_ref"]), original_binding(tx, record))
-                self.sources._units(tx, self.sources._run(tx, identity.run_id), loads(original.manifest_bytes),
+                run = self.sources.require_source_run(tx, identity.run_id)
+                self.sources.verify_source_units(tx, run, loads(original.manifest_bytes),
                                     loads(original.input_bytes), self.runtime.scheduler.clock())
             if decision.evidence_ref is None or decision.binding != canonical_bytes(
                     self.fallback._candidate_rejection_binding(decision.evidence_ref, evidence, record.selection)):
@@ -165,8 +167,10 @@ class FallbackContextVerifier:
             self.replacement._read(registered, evaluated)
             self._capacity(spec, original, evaluated.original)
         with self.database.transaction() as tx:
-            if (self._current(tx, decision, allow_prepared=allow_prepared) != (record, spec)
-                    or canonical_bytes(self.inspector._facts(proof, transaction=tx)) != canonical_bytes((request, result))):
+            if self._current(tx, decision, allow_prepared=allow_prepared) != (record, spec):
+                raise StorageError(CORRUPT)
+            current = self.inspector.require_accepted_exchange(tx, proof)
+            if canonical_bytes(current) != canonical_bytes((request, result)):
                 raise StorageError(CORRUPT)
 
     def verify_registered(self, original: RegisteredCompactionFallback, *, allow_prepared: bool = False) -> None:

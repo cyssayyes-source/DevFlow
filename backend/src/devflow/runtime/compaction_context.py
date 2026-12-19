@@ -198,7 +198,7 @@ class CompactionContextService:
                     raise StorageError("COMPACTION_CONTEXT_CORRUPT")
             if refs[0].sha256 != instruction.sha256 or refs[0].size_bytes != len(instruction.content):
                 raise StorageError("COMPACTION_CONTEXT_CORRUPT")
-            exposed = self.sources._exposure(tx, self.sources._run(tx, identity.run_id), asdict(refs[1]))
+            exposed = self.sources._exposure(tx, self.sources.require_source_run(tx, identity.run_id), asdict(refs[1]))
             if exposed["role"] != "compactor" or exposed["entries"]:
                 raise StorageError("COMPACTION_CONTEXT_CORRUPT")
             return refs[0], refs[1]
@@ -244,7 +244,7 @@ class CompactionContextService:
                 or assembly["manifest"].encode() != prepared.manifest_bytes
                 or assembly["dispatch_spec"].encode() != dispatch.content or assembly["dispatch_hash"] != dispatch.sha256):
             raise StorageError("COMPACTION_CONTEXT_CORRUPT")
-        self.sources._dispatch_facts(tx, self.sources._run(tx, identity.run_id), dispatch)
+        self.sources._dispatch_facts(tx, self.sources.require_source_run(tx, identity.run_id), dispatch)
         return RegisteredCompactionContext(registered, replace(material.original.basis, sources=registered.guard),
                                           dispatch, sha256(binding).hexdigest())
 

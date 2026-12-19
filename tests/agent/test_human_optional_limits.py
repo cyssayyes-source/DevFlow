@@ -50,7 +50,7 @@ class HumanOptionalLimitsTests(unittest.IsolatedAsyncioTestCase):
             tx.execute("DROP TRIGGER immutable_run_configuration")
             tx.execute("UPDATE run_configurations SET config_hash=? WHERE run_id=?",
                        ("0" * 64, f.identity.run_id))
-            run = f.human._run(tx, f.identity)
+            run = f.human.require_wait_run(tx, f.identity)
             row = f.human._approval(tx, f.identity, binding)
             before = list(tx.execute("SELECT * FROM approvals")), list(tx.execute("SELECT * FROM human_resume_intents"))
             with self.assertRaisesRegex(StorageError, "RUN_LIMITS_CORRUPT"):

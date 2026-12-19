@@ -44,12 +44,12 @@ class CompactionPreparationService:
     def require_original(self, tx: SqliteUnitOfWork, identity: GraphIdentity, request: ModelRoleRequest,
                   ) -> tuple[sqlite3.Row, FrozenModelDispatchSpec, ArtifactRef, int]:
         self.selections._scope(tx, identity, request)
-        original = self.runtime._request(tx, identity, request)
+        original = self.runtime.require_role_request(tx, identity, request)
         spec, instruction = self.runtime._settings(tx, identity, request.role)
         if model_steps.has_request(tx, identity.run_id, request.request_id):
             raise AdmissionDenied("COMPACTION_MODEL_ALREADY_PREPARED")
         self.runtime.gateway.require_open(identity)
-        run = self.runtime.sources._run(tx, identity.run_id)
+        run = self.runtime.sources.require_source_run(tx, identity.run_id)
         self.runtime.sources._dispatch_facts(tx, run, spec)
         state = self.runtime.sources._state(tx, identity, request.request_id, request.role,
                                            original["plan_step_id"], self.scheduler.clock())

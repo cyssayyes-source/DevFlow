@@ -90,7 +90,7 @@ class SuccessorContextVerifier:
             raise StorageError(_CORRUPT)
         self.runtime.gateway.require_open(identity)
         self.runtime.scheduler.admit(tx, identity)
-        self.inspector._facts(proof, transaction=tx)
+        self.inspector.require_accepted_exchange(tx, proof)
         self.inspector.material.selections._check_registered_sources(tx, record.original.selection,
                                                                      self.runtime.scheduler.clock())
         self.sources.source_check(tx, record.original.original_basis, self.runtime.scheduler.clock())
@@ -121,7 +121,7 @@ class SuccessorContextVerifier:
         proof = self._proof(evidence["proof"])
         with self.runtime.database.transaction() as tx:
             self._current(tx, record, proof)
-            attempt_request, attempt_result = self.inspector._facts(proof, transaction=tx)
+            attempt_request, attempt_result = self.inspector.require_accepted_exchange(tx, proof)
             retirement = model_steps.retirement(tx, ready["retirement_ref"])
             if retirement is None:
                 raise StorageError(_CORRUPT)
@@ -158,8 +158,8 @@ class SuccessorContextVerifier:
         evaluation_bytes = self._read(identity, successor.evaluation_ref)
         with self.runtime.database.transaction() as tx:
             self._current(tx, record, proof)
-            run = self.sources._run(tx, identity.run_id)
-            self.sources._units(tx, run, manifest, bundle, self.runtime.scheduler.clock())
+            run = self.sources.require_source_run(tx, identity.run_id)
+            self.sources.verify_source_units(tx, run, manifest, bundle, self.runtime.scheduler.clock())
             units = tuple(self.sources.replay.partition_units(tx, run, manifest, bundle, self.runtime.scheduler.clock()))
         selection = original
         observed = [unit.unit_id for unit in selection.units]

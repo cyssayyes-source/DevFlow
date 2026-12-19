@@ -45,6 +45,28 @@ class ApplicationLayeringTests(unittest.TestCase):
                     violations.append(f"{name}:{node.lineno}: {ast.unparse(node)}")
         self.assertEqual(violations, [])
 
+    def test_runtime_collaborators_use_public_validation_methods(self):
+        private = {
+            "sources": {"_run", "_identity", "_units"},
+            "ready": {"_open"},
+            "inspector": {"_facts"},
+            "runtime": {"_request"},
+            "human": {"_run"},
+            "ledger": {"_identity"},
+        }
+        violations = []
+        for source in (SOURCE_ROOT / "runtime").rglob("*.py"):
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Attribute):
+                    continue
+                receiver = node.value
+                if isinstance(receiver, (ast.Name, ast.Attribute)):
+                    name = receiver.id if isinstance(receiver, ast.Name) else receiver.attr
+                    if node.attr in private.get(name, ()):
+                        violations.append(f"{source.name}:{node.lineno}: {ast.unparse(node)}")
+        self.assertEqual(violations, [])
+
     def test_model_gateway_collaborators_use_public_capabilities(self):
         runtime = SOURCE_ROOT / "runtime"
         collaborators = (runtime / "agent_runtime.py", runtime / "model_retry.py",

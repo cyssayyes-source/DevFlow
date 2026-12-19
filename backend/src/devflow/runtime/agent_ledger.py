@@ -84,7 +84,8 @@ class AgentLedger:
         self._prepare_tool_progress = tool_progress_prepare
         self._question_comparison = question_comparison_check
 
-    def _identity(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
+    def require_ledger_run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
+        """Validate ledger ownership without requiring admission for new work."""
         self.scheduler.lease.require_held()
         row = ledger.run_identity(tx, identity.run_id)
         if row is None or (row["execution_epoch"], row["worker_id"], row["graph_thread_id"],
@@ -95,7 +96,7 @@ class AgentLedger:
         return row
 
     def _basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
-        row = self._identity(tx, identity)
+        row = self.require_ledger_run(tx, identity)
         self.scheduler.require_ready()
         self.scheduler.admit(tx, identity)
         return self._basis_facts(tx, identity, row)
@@ -113,7 +114,7 @@ class AgentLedger:
 
     def _observation_basis(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> DecisionBasis:
         """Account for an already completed group without admitting another action."""
-        row = self._identity(tx, identity)
+        row = self.require_ledger_run(tx, identity)
         self.scheduler.require_ready()
         self.scheduler.authorize_run(tx, identity.run_id)
         if self.scheduler.owner is not None:
@@ -134,7 +135,7 @@ class AgentLedger:
         requirements_json = _encoded(requirements)
         state = None if policy is None else _encoded(LoopState(identity.run_id, policy.policy_id, policy.version))
         with self.database.transaction() as tx:
-            self._identity(tx, identity)
+            self.require_ledger_run(tx, identity)
             if policy is None:
                 limits = read_run_limits(tx, identity.run_id)
                 if (limits.mode != "loop_only.v1" or (identity.graph_version, identity.state_schema_version) not in {
@@ -206,7 +207,7 @@ class AgentLedger:
             validate(_ROLE_SCHEMA, loads(content), type(decision).__name__)
         candidate_document = canonical_bytes(loads(content)).decode()
         with self.database.transaction() as tx:
-            self._identity(tx, identity)
+            self.require_ledger_run(tx, identity)
             prior = ledger.decision_receipt(tx, decision.source.model_step_id)
             if prior is not None:
                 if tuple(prior) != (document, candidate.reference.sha256):
@@ -299,7 +300,7 @@ class AgentLedger:
             raise AdmissionDenied("AGENT_CANDIDATE_REQUIRED")
         plan = cast(PlanDocument, decode_agent_document(self.store.read_internal(record.reference, run_id=identity.run_id), expected_type=PlanDocument))
         with self.database.transaction() as tx:
-            self._identity(tx, identity)
+            self.require_ledger_run(tx, identity)
             accepted = agent_plans.plan_proposal(tx, decision.source.model_step_id, identity.run_id)
             if accepted is not None:
                 self._stored_decision(tx, identity, decision)
@@ -318,7 +319,7 @@ class AgentLedger:
         if self.store.read_internal(record.reference, run_id=identity.run_id) != encode_agent_document(plan):
             raise AdmissionDenied("AGENT_PLAN_CONTENT_MISMATCH")
         with self.database.transaction() as tx:
-            self._identity(tx, identity)
+            self.require_ledger_run(tx, identity)
             existing = agent_plans.plan_for_decision(tx, decision.source.model_step_id)
             if existing is not None:
                 self._stored_decision(tx, identity, decision)
@@ -373,7 +374,7 @@ class AgentLedger:
 
     async def accept_step(self, identity: GraphIdentity, decision: AcceptStep) -> str:
         with self.database.transaction() as tx:
-            self._identity(tx, identity)
+            self.require_ledger_run(tx, identity)
             existing = agent_plans.acceptance_for_decision(tx, decision.source.model_step_id)
             if existing is not None:
                 self._stored_decision(tx, identity, decision)
@@ -413,7 +414,7 @@ class AgentLedger:
     async def committed_replan(self, identity: GraphIdentity, step: PreparedModelStep,
                                decision: ReplanDecision | ReplanRequest) -> str | None:
         with self.database.transaction() as tx:
-            self._identity(tx, identity)
+            self.require_ledger_run(tx, identity)
             receipt = self._replan_receipt(tx, identity, decision)
             if receipt is not None:
                 row = model_steps.find(tx, identity.run_id, decision.source.model_step_id)
@@ -425,7 +426,7 @@ class AgentLedger:
 
     async def record_replan(self, identity: GraphIdentity, decision: ReplanDecision | ReplanRequest) -> str:
         with self.database.transaction() as tx:
-            self._identity(tx, identity)
+            self.require_ledger_run(tx, identity)
             prior = self._replan_receipt(tx, identity, decision)
             if prior is not None:
                 return prior
@@ -475,7 +476,7 @@ class AgentLedger:
 
     async def stage_completion(self, identity: GraphIdentity, decision: FinalReport) -> str:
         with self.database.transaction() as tx:
-            self._identity(tx, identity)
+            self.require_ledger_run(tx, identity)
             prior = ledger.completion(tx, decision.source.model_step_id)
             if prior is not None:
                 self._stored_decision(tx, identity, decision)
@@ -497,7 +498,7 @@ class AgentLedger:
             return identifier
 
     def _loop(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> tuple[LoopState, LoopPolicy, int]:
-        self._identity(tx, identity)
+        self.require_ledger_run(tx, identity)
         row = ledger.loop_state(tx, identity.run_id)
         if row is None:
             raise AdmissionDenied("AGENT_CONFIGURATION_REQUIRED")

@@ -99,6 +99,24 @@ class LogicalPreparationTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestC
     async def prepare(self, request):
         return await self.runtime.prepare_logical_model_step(self.identity, request)
 
+    def test_stale_epoch_is_rejected_by_each_run_owner(self):
+        stale = replace(self.identity, execution_epoch=self.identity.execution_epoch + 1)
+        with self.db.transaction() as tx:
+            with self.assertRaisesRegex(AdmissionDenied, "CONTEXT_IDENTITY_CONFLICT"):
+                self.sources.require_bound_run(tx, stale)
+            with self.assertRaisesRegex(AdmissionDenied, "EXECUTION_IDENTITY_CONFLICT"):
+                self.human.require_wait_run(tx, stale)
+            with self.assertRaisesRegex(AdmissionDenied, "AGENT_IDENTITY_CONFLICT"):
+                self.runtime.ledger.require_ledger_run(tx, stale)
+
+    def test_role_request_must_match_original_purpose(self):
+        request = self.role_request("bound_request")
+        with self.db.transaction() as tx:
+            with self.assertRaisesRegex(AdmissionDenied, "AGENT_ROLE_REQUEST_MISMATCH"):
+                self.runtime.require_role_request(tx, self.identity, replace(request, purpose_ref="other_trigger"))
+            original = self.runtime.require_role_request(tx, self.identity, request)
+            self.assertEqual(original["purpose_ref"], request.purpose_ref)
+
     async def test_preparation_services_loop_notification_before_builder_returns(self):
         request = self.role_request("responsive")
         loop = asyncio.get_running_loop()
@@ -273,7 +291,7 @@ class LogicalPreparationTests(AgentRuntimeFixture, unittest.IsolatedAsyncioTestC
 
     def registered_arguments(self, request):
         with self.db.transaction() as tx:
-            original = self.runtime._request(tx, self.identity, request)
+            original = self.runtime.require_role_request(tx, self.identity, request)
             spec, instruction = self.runtime._settings(tx, self.identity, request.role)
         self.runtime._build(self.identity, original, spec, instruction)
         with self.db.transaction() as tx:

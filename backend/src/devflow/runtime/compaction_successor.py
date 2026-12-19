@@ -64,7 +64,7 @@ class CompactionSuccessorService:
                 or self.replacement._existing(tx, proof, result.ready, measured) != result):
             raise StorageError(_CORRUPT)
         original = proof.request.original_request
-        role = self.runtime._request(tx, proof.position.identity, original)
+        role = self.runtime.require_role_request(tx, proof.position.identity, original)
         selection = prepared.material.original
         binding = agent_context.binding(tx, proof.position.identity.run_id, selection.basis.sources.assembly_id)
         if binding is None or binding["basis"] != encode_agent_document(selection.basis).decode():
@@ -191,7 +191,7 @@ class CompactionSuccessorService:
 
     def _register(self, proof: StoppedCompactionResult) -> CompactionSuccessor:
         with self.ready.inspector.material.operation():
-            self.ready._open(proof.position.identity)
+            self.ready.require_open(proof.position.identity)
             prepared = self.ready.inspector._inspect_with(proof, self.ready._prepare)
             with self.database.transaction() as tx:
                 evidence = self.ready._current(tx, proof, prepared)
@@ -218,7 +218,7 @@ class CompactionSuccessorService:
             if existing is None:
                 publications = []
                 for content in (documents.manifest, documents.assembly):
-                    self.ready._open(proof.position.identity)
+                    self.ready.require_open(proof.position.identity)
                     publication = self.sources.writer.publish_raw(proof.position.identity.run_id, content)
                     try:
                         self.sources._published(publication, proof.position.identity.run_id, content)
@@ -252,7 +252,7 @@ class CompactionSuccessorService:
                             loads(canonical_bytes({"binding": value, "sha256": digest,
                                                    "receipt_ref": "compaction_successor_" + digest})), now)
                         existing = self._existing(tx, proof, prepared, result, documents, spec)
-                    self.ready._open(proof.position.identity)
+                    self.ready.require_open(proof.position.identity)
                     self.runtime.scheduler.require_ready()
                     tx.commit()
             assert existing is not None

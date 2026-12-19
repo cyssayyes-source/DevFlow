@@ -390,8 +390,7 @@ class ReplaySourceService:
     def acquire(self, identity: GraphIdentity, model_step_id: str, *, server_now: datetime) -> AcquiredReplay:
         # Registered history needs current authorization, not another registration cycle.
         with self.database.transaction() as tx, self.verification(tx, server_now):
-            run = self.sources._run(tx, identity.run_id)
-            self.sources._identity(run, identity)
+            run = self.sources.require_bound_run(tx, identity)
             prior = replay_repository.response_for_step(tx, identity.run_id, model_step_id)
             if prior is not None:
                 document = self._stored(tx, run, prior["response_ref"], server_now)
@@ -402,8 +401,7 @@ class ReplaySourceService:
                     return AcquiredReplay(identity.run_id, prior["response_ref"],
                                           canonical_bytes(document["messages"]), sources)
         with self.database.transaction() as tx:
-            run = self.sources._run(tx, identity.run_id)
-            self.sources._identity(run, identity)
+            run = self.sources.require_bound_run(tx, identity)
             binding = self._binding(tx, run, model_step_id, server_now)
             prior = replay_repository.registered_step(tx, model_step_id)
         document = loads(prior["document"]) if prior is not None else self._document(identity.run_id, binding)
@@ -412,8 +410,7 @@ class ReplaySourceService:
         group = binding["group"]
         response_id = binding["response_ref"]["artifact_id"]
         with self.database.transaction() as tx:
-            run = self.sources._run(tx, identity.run_id)
-            self.sources._identity(run, identity)
+            run = self.sources.require_bound_run(tx, identity)
             if self._binding(tx, run, model_step_id, server_now) != binding:
                 raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
             prior = replay_repository.registered_response(tx, response_id)
@@ -602,7 +599,7 @@ class ReplaySourceService:
             raise ValueError("Replay material requires either response references or a bundle")
         documents = []
         with self.database.transaction() as tx, self.verification(tx, server_now):
-            run = self.sources._run(tx, run_id)
+            run = self.sources.require_source_run(tx, run_id)
             if verified_documents is not None:
                 documents = list(verified_documents)
                 if len(documents) > 128 or len({doc["source_ids"][0] for doc in documents}) != len(documents):
@@ -637,7 +634,7 @@ class ReplaySourceService:
             if len(tools) > 4096 or sum(map(len, tools.values())) > _MAX_MATERIAL_BYTES:
                 raise AdmissionDenied("CONTEXT_TOOL_MATERIAL_TOO_LARGE")
         with self.database.transaction() as tx, self.verification(tx, server_now):
-            run = self.sources._run(tx, run_id)
+            run = self.sources.require_source_run(tx, run_id)
             for document in documents:
                 stored = self._stored(tx, run, document["source_ids"][0], server_now)
                 if stored is None or stored != document:
@@ -648,7 +645,7 @@ class ReplaySourceService:
 
     def bundle_sources(self, run_id: str, bundle: dict[str, Any], *, server_now: datetime) -> tuple[str, ...]:
         with self.database.transaction() as tx, self.verification(tx, server_now):
-            run = self.sources._run(tx, run_id)
+            run = self.sources.require_source_run(tx, run_id)
             return self._bundle_sources(tx, run, bundle, server_now)
 
     def _bundle_sources(self, tx: SqliteUnitOfWork, run: sqlite3.Row, bundle: dict[str, Any],

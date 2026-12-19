@@ -165,7 +165,7 @@ class InputService:
     def _can_apply(self, tx: SqliteUnitOfWork, identity: GraphIdentity, expected: GraphPosition) -> sqlite3.Row:
         self.scheduler.require_ready()
         self.scheduler.admit(tx, identity)
-        run = self.human._run(tx, identity)
+        run = self.human.require_wait_run(tx, identity)
         self.human._parked(tx, identity, expected)
         if run['blocking_approval_id'] is not None or run['blocking_question_id'] is not None or expected.waits:
             raise AdmissionDenied('INPUT_WAIT_CONSUMPTION_REQUIRED')
@@ -235,7 +235,7 @@ class InputService:
     def confirm_application(self, identity: GraphIdentity, applied: AppliedInputs, segment_id: str) -> None:
         encode_graph_document(applied)
         with self.database.transaction() as tx:
-            run = self.human._run(tx, identity)
+            run = self.human.require_wait_run(tx, identity)
             batch = applied.batch
             row = input_repository.application_by_id(tx, identity.run_id, batch.batch_id)
             if row is None or self._batch(row) != batch or batch.execution_epoch != identity.execution_epoch:
@@ -269,7 +269,7 @@ class InputService:
             tx.commit()
 
     def check_advance(self, tx: SqliteUnitOfWork, identity: GraphIdentity, expected: GraphPosition) -> None:
-        self.human._run(tx, identity)
+        self.human.require_wait_run(tx, identity)
         self.human._parked(tx, identity, expected)
         if input_repository.has_prepared(tx, identity.run_id):
             raise AdmissionDenied('INPUT_CONFIRMATION_REQUIRED')
@@ -277,7 +277,7 @@ class InputService:
     async def require_confirmed_inputs(self, identity: GraphIdentity, cursor: dict[str, int],
                                        batch: dict[str, Any] | None) -> Literal['ready', 'pending', 'paused', 'stopping', 'recovery_required']:
         with self.database.transaction() as tx:
-            run = self.human._run(tx, identity)
+            run = self.human.require_wait_run(tx, identity)
             if run['status'] in ('recovering', 'recovery_required'):
                 return 'recovery_required'
             if run['status'] in _TERMINAL or run['status'] == 'cancelling' or run['cancel_requested_at'] or run['stop_reason']:
@@ -353,7 +353,7 @@ class QuestionWaitService(HumanWaitService):
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
             self.scheduler.admit(tx, identity)
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             if (run['received_input_seq'], run['applied_input_seq'], run['context_revision']) != (
                     based_input_seq, based_input_seq, context_revision):
                 raise AdmissionDenied('CONTEXT_SUPERSEDED')
@@ -379,7 +379,7 @@ class QuestionWaitService(HumanWaitService):
         return request
 
     def _approval(self, tx: SqliteUnitOfWork, identity: GraphIdentity, binding: WaitBinding) -> sqlite3.Row:
-        self._run(tx, identity)
+        self.require_wait_run(tx, identity)
         row = question_repository.wait(tx, binding.wait_id)
         if row is None or binding.kind != 'question' or (row['run_id'], row['execution_epoch'], row['revision']) != (
                 identity.run_id, identity.execution_epoch, binding.revision):
@@ -427,7 +427,7 @@ class QuestionWaitService(HumanWaitService):
             raise AdmissionDenied('WAIT_BINDING_CONFLICT')
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             proposal = question_repository.proposal_for_execution(
                 tx, request.request_id, identity.run_id, identity.execution_epoch
             )
@@ -476,7 +476,7 @@ class QuestionWaitService(HumanWaitService):
         return document
 
     def _running(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> None:
-        run = self._run(tx, identity)
+        run = self.require_wait_run(tx, identity)
         if run['status'] == 'waiting_input':
             question_repository.mark_run_running(tx, identity.run_id)
             append_run_event(tx, identity.run_id, 'run.status_changed', {'from': 'waiting_input', 'to': 'running'},
@@ -536,7 +536,7 @@ class QuestionWaitService(HumanWaitService):
             if admit is not None:
                 admit(tx)
             row = self._approval(tx, identity, binding)
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             if run['status'] != 'waiting_input' or row['status'] != 'pending' or row['wait_position'] is None:
                 raise AdmissionDenied('QUESTION_NOT_PENDING')
             if (request['question_revision'], request['expected_question_version']) != (row['revision'], row['version']):
@@ -558,7 +558,7 @@ class QuestionWaitService(HumanWaitService):
             append_run_event(tx, identity.run_id, 'question.answered', {'question_id': binding.wait_id,
                 'question_revision': binding.revision, 'version': row['version'] + 1, 'status': status,
                 'disposition': request['disposition'], 'input_id': entry['id'], 'input_seq': entry['input_seq']}, utc_timestamp(now))
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             response = {'input': entry, 'run': run_projection(run, loads(run['config_snapshot'])), 'resume_intent_id': intent_id}
             validate('api.schema.json', response, 'InputResponse', version=2)
             tx.store_receipt(scope, idempotency_key, request, 200, response, utc_timestamp(now))

@@ -57,7 +57,7 @@ class ActiveCompactionPreparation:
         def load(position: GraphPosition) -> CompactionRequest | None:
             runtime = self.runtime
             with runtime.database.transaction() as tx:
-                runtime._request(tx, identity, original_request)
+                runtime.require_role_request(tx, identity, original_request)
                 runtime.gateway.require_open(identity)
                 runtime.scheduler.admit(tx, identity)
                 record = load_compaction_record(tx, identity, original_request)
@@ -117,8 +117,10 @@ class StoppedCompactionExchange:
         self.runtime, self.coordinator = runtime, coordinator
         self.material = CompactionPreparationService(runtime)
 
-    def _facts(self, proof: StoppedCompactionResult, *, transaction: SqliteUnitOfWork | None = None,
-               ) -> tuple[dict[str, Any], dict[str, Any]]:
+    def require_accepted_exchange(
+        self, transaction: SqliteUnitOfWork | None, proof: StoppedCompactionResult,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Verify the accepted attempt and retirement in the caller's transaction or a standalone read."""
         identity, outcome = proof.position.identity, proof.outcome
         if (not isinstance(proof.preparation, PreparedLogicalModel) or outcome is None
                 or outcome.kind != "accepted" or proof.position.next_nodes != ("compaction_ready",)):
@@ -177,7 +179,7 @@ class StoppedCompactionExchange:
 
     def _inspect_with(self, proof: StoppedCompactionResult,
                       prepare: Callable[[dict[str, Any], dict[str, Any], bytes, bytes, PreparedCompactionSelection], T]) -> T:
-        request, result = self._facts(proof)
+        request, result = self.require_accepted_exchange(None, proof)
         runtime = self.runtime
         with runtime.database.transaction() as tx:
             record = require_compaction_record(tx, proof.position.identity, proof.request.summary_request)
@@ -195,7 +197,7 @@ class StoppedCompactionExchange:
         except (AdmissionDenied, ValueError, TypeError, KeyError, AttributeError) as error:
             raise StorageError("COMPACTION_ATTEMPT_CORRUPT") from error
         prepared = prepare(request, result, content, response, material)
-        if canonical_bytes(self._facts(proof)) != canonical_bytes((request, result)):
+        if canonical_bytes(self.require_accepted_exchange(None, proof)) != canonical_bytes((request, result)):
             raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
         with runtime.database.transaction() as tx:
             self.material.check_material(tx, material)

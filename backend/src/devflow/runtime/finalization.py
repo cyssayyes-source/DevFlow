@@ -87,7 +87,7 @@ class RunFinalizer:
                  candidate_id: str) -> tuple[sqlite3.Row, sqlite3.Row, GraphPosition]:
         self.scheduler.require_ready()
         self.scheduler.admit(tx, identity)
-        run = self.ledger._identity(tx, identity)
+        run = self.ledger.require_ledger_run(tx, identity)
         if run["received_input_seq"] != run["applied_input_seq"]:
             raise AdmissionDenied("COMPLETION_INPUT_PENDING")
         segment = graph_segments.latest(tx, identity.run_id)

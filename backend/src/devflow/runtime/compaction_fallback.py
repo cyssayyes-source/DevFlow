@@ -69,7 +69,7 @@ class CompactionFallbackService:
     def _register(self, proof: StoppedCompactionResult) -> RegisteredCompactionFallback:
         with self.ready.inspector.material.operation():
             identity = proof.position.identity
-            self.ready._open(identity)
+            self.ready.require_open(identity)
             prepared = inspect_candidate_or_rejection(self.ready.inspector, proof)
             if isinstance(prepared, RejectedCompactionCandidate):
                 return self._register_candidate_rejection(proof, prepared)
@@ -119,7 +119,7 @@ class CompactionFallbackService:
                     existing = load_fallback_record(tx, identity, proof.request.summary_request)
                 if existing is None or existing.binding != encoded:
                     raise StorageError(CORRUPT)
-                self.ready._open(identity)
+                self.ready.require_open(identity)
                 self.runtime.scheduler.require_ready()
                 tx.commit()
             return existing
@@ -165,13 +165,13 @@ class CompactionFallbackService:
                 raise StorageError(CORRUPT)
             self._read_candidate_rejection(existing, evidence_bytes, rejected, record)
             with self.database.transaction() as tx:
-                if (self.ready.inspector._facts(proof, transaction=tx)
+                if (self.ready.inspector.require_accepted_exchange(tx, proof)
                         != (rejected.request, rejected.result)):
                     raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
                 self.ready.inspector.material.check_material(tx, rejected.material)
                 self.sources.source_check(tx, record.basis, self.runtime.scheduler.clock())
                 self.runtime.scheduler.admit(tx, identity)
-                self.ready._open(identity)
+                self.ready.require_open(identity)
             return existing
 
         publication = self.sources.writer.publish_raw(identity.run_id, evidence_bytes)
@@ -181,7 +181,7 @@ class CompactionFallbackService:
             raise ArtifactIntegrityError("Candidate rejection evidence differs from its registration") from error
         self._verify_candidate_rejection_sources(record, rejected)
         with self.database.transaction() as tx:
-            current = self.ready.inspector._facts(proof, transaction=tx)
+            current = self.ready.inspector.require_accepted_exchange(tx, proof)
             if canonical_bytes(current) != canonical_bytes((rejected.request, rejected.result)):
                 raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
             self.ready.inspector.material.check_material(tx, rejected.material)
@@ -190,7 +190,7 @@ class CompactionFallbackService:
                 raise AdmissionDenied("COMPACTION_CONTEXT_CHANGED")
             self.sources.source_check(tx, record.basis, self.runtime.scheduler.clock())
             self.runtime.scheduler.admit(tx, identity)
-            self.ready._open(identity)
+            self.ready.require_open(identity)
             if (compaction.has_ready_result(tx, request.summary_request.request_id)
                     or compaction.has_receipt(tx, "compaction_replacement:" + identity.run_id, request.summary_request.request_id)
                     or model_steps.has_request(tx, identity.run_id, request.original_request.request_id)):
@@ -217,7 +217,7 @@ class CompactionFallbackService:
             if (existing is None or existing.disposition != "candidate_invalid"
                     or existing.binding != encoded):
                 raise StorageError(CORRUPT)
-            self.ready._open(identity)
+            self.ready.require_open(identity)
             self.runtime.scheduler.require_ready()
             tx.commit()
         self._read_candidate_rejection(existing, evidence_bytes, rejected, record)

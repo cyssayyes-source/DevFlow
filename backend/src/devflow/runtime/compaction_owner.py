@@ -62,7 +62,7 @@ class CompactionModelRouter:
         validate_dispatch_request(request)
         step = request["step"]
         with self.scheduler.database.transaction() as tx:
-            run = self.sources._run(tx, step["context"]["run_id"])
+            run = self.sources.require_source_run(tx, step["context"]["run_id"])
             identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                                      run["graph_version"], run["state_schema_version"])
             row = model_steps.find(tx, identity.run_id, step["model_step_id"])

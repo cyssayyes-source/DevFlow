@@ -45,7 +45,7 @@ class FailedCompactionFallbackService:
     def _current(self, tx: SqliteUnitOfWork, inspected: InspectedCompactionFailure,
                  ) -> tuple[CompactionRecord, FrozenModelDispatchSpec, dict[str, Any]]:
         proof, identity = inspected.proof, inspected.proof.position.identity
-        if canonical_bytes(self.inspector._facts(proof, transaction=tx)) != canonical_bytes(
+        if canonical_bytes(self.inspector.require_failure_evidence(tx, proof)) != canonical_bytes(
                 loads(inspected.evidence)["facts"]):
             raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
         record = require_compaction_record(tx, identity, proof.request.summary_request)
@@ -80,7 +80,8 @@ class FailedCompactionFallbackService:
         self.inspector._read(record.context.input_ref, run_id=record.request.identity.run_id)
 
     def _check_units(self, tx: SqliteUnitOfWork, record: CompactionRecord, original: PreparedContext) -> None:
-        self.sources._units(tx, self.sources._run(tx, record.request.identity.run_id),
+        run = self.sources.require_source_run(tx, record.request.identity.run_id)
+        self.sources.verify_source_units(tx, run,
             loads(original.manifest_bytes), loads(original.input_bytes), self.runtime.scheduler.clock())
 
     def _register(self, proof: StoppedCompactionResult) -> RegisteredCompactionFallback:

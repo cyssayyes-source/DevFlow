@@ -116,6 +116,12 @@ class GenericContextSourceService(ContextSourceService):
             raise AdmissionDenied("CONTEXT_TOOL_MATERIAL_TOO_LARGE")
         return MappingProxyType(merged), history.artifacts
 
+    def require_bound_run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
+        """Require the current graph identity as well as the frozen source configuration."""
+        run = self.require_source_run(tx, identity.run_id)
+        self._identity(run, identity)
+        return run
+
     @staticmethod
     def _identity(run: sqlite3.Row, identity: GraphIdentity) -> None:
         if identity != GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
@@ -171,7 +177,7 @@ class GenericContextSourceService(ContextSourceService):
         if type(tools) is not tuple or len(tools) > 128:
             raise AdmissionDenied("CONTEXT_TOOL_EXPOSURE_INVALID")
         with self.database.transaction() as tx:
-            run = self._run(tx, run_id)
+            run = self.require_source_run(tx, run_id)
             config, config_hash = loads(run["config_snapshot"]), run["config_hash"]
             self._profile(config, profile)
         registry = ToolRegistry(self.catalog.read_artifact, self.catalog.availability)
@@ -224,8 +230,7 @@ class GenericContextSourceService(ContextSourceService):
                     or not hmac.compare_digest(publication._proof, self._exposure_proof(publication))
                     or identity.run_id != publication.run_id):
                 raise AdmissionDenied("CONTEXT_PUBLICATION_REQUIRED")
-            run = self._run(tx, identity.run_id)
-            self._identity(run, identity)
+            run = self.require_bound_run(tx, identity)
             if run["config_hash"] != publication.config_hash:
                 raise AdmissionDenied("CONTEXT_PROFILE_CONFLICT")
             config, profile = loads(run["config_snapshot"]), loads(publication.profile)
@@ -269,7 +274,7 @@ class GenericContextSourceService(ContextSourceService):
 
     def load_tool_material(self, run_id: str, exposure_ref: ArtifactRef) -> Mapping[str, bytes]:
         with self.database.transaction() as tx:
-            run = self._run(tx, run_id)
+            run = self.require_source_run(tx, run_id)
             exposure = self._exposure(tx, run, asdict(exposure_ref))
             row = context_v2_repository.exposure_catalog_refs(tx, exposure_ref.artifact_id)
             assert row is not None
@@ -282,7 +287,7 @@ class GenericContextSourceService(ContextSourceService):
         for reference in run_refs:
             material[reference["artifact_id"]] = self.artifacts.read_internal(ArtifactRef(**reference), run_id=run_id)
         with self.database.transaction() as tx:
-            self._exposure(tx, self._run(tx, run_id), asdict(exposure_ref))
+            self._exposure(tx, self.require_source_run(tx, run_id), asdict(exposure_ref))
         return MappingProxyType(material)
 
     def _dispatch_proof(self, run_id: str, prepared: PreparedContext, records: tuple[ArtifactRecord, ...],
@@ -344,7 +349,7 @@ class GenericContextSourceService(ContextSourceService):
             raise AdmissionDenied("CONTEXT_RUN_MISMATCH")
         reference = assembly["bundle"]["tool_exposure_ref"]
         with self.database.transaction() as tx:
-            run = self._run(tx, run_id)
+            run = self.require_source_run(tx, run_id)
             exposure = self._dispatch_facts(tx, run, dispatch, exposure_ref=reference)
         if canonical_bytes(exposure) != prepared.exposure.document_bytes:
             raise AdmissionDenied("CONTEXT_EXPOSURE_REFERENCE_MISMATCH")
@@ -355,7 +360,7 @@ class GenericContextSourceService(ContextSourceService):
             material, replay, response_refs = loaded
             # Materialization is reusable; current source authority is not.
             with self.database.transaction() as tx, self.replay.verification(tx, now):
-                run = self._run(tx, run_id)
+                run = self.require_source_run(tx, run_id)
                 selected = self.replay._bundle_documents(tx, run, assembly["bundle"], now)
                 if not {doc["source_ids"][0] for doc in selected} <= set(response_refs):
                     raise AdmissionDenied("CONTEXT_REPLAY_NOT_REGISTERED")
@@ -486,7 +491,7 @@ class GenericContextSourceService(ContextSourceService):
             raise AdmissionDenied("CONTEXT_BASIS_SUPERSEDED")
         if sha256(row["manifest"].encode()).hexdigest() != registered.guard.manifest_sha256:
             raise AdmissionDenied("CONTEXT_REGISTRATION_CORRUPT")
-        run = self._run(tx, basis.run_id) if historical else self._context(tx, basis.run_id, context)
+        run = self.require_source_run(tx, basis.run_id) if historical else self._context(tx, basis.run_id, context)
         if (context["run_id"], context["workspace_id"], context["execution_epoch"]) != (
                 run["id"], run["workspace_id"], run["execution_epoch"]):
             raise AdmissionDenied("CONTEXT_IDENTITY_CONFLICT")
@@ -583,7 +588,7 @@ class GenericContextSourceService(ContextSourceService):
                 or value["model_binding"]["profile"]["adapter_version"] != ATTEMPT_ADAPTER_VERSION):
             raise AdmissionDenied("COMPACTION_DISPATCH_PROTOCOL_MISMATCH")
         scheduler.require_ready()
-        run = self._run(tx, basis.run_id)
+        run = self.require_source_run(tx, basis.run_id)
         identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                                  run["graph_version"], run["state_schema_version"])
         if (identity.graph_version, identity.state_schema_version) not in COMPACTION_GRAPHS:
@@ -634,7 +639,7 @@ class GenericContextSourceService(ContextSourceService):
             raise AdmissionDenied("MODEL_DISPATCH_MEASUREMENT_MISMATCH")
         with self.database.transaction() as tx:
             if scheduler is None and fallback_scheduler is None:
-                self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
+                self._dispatch_facts(tx, self.require_source_run(tx, basis.run_id), dispatch)
             elif self._dispatch_registration(tx, request, scheduler, fallback_scheduler=fallback_scheduler)[-1] != original:
                 raise AdmissionDenied("COMPACTION_DISPATCH_CHANGED")
         return dispatch, bundle, material, replay, measurement
@@ -654,7 +659,7 @@ class GenericContextSourceService(ContextSourceService):
             raise AdmissionDenied("MODEL_DISPATCH_STEP_MISMATCH")
         from devflow.runtime.compaction_fallback_authority import fallback_dispatch_facts, fallback_for_step
 
-        run = self._run(tx, step["context"]["run_id"])
+        run = self.require_source_run(tx, step["context"]["run_id"])
         identity = GraphIdentity(run["id"], run["graph_thread_id"], run["execution_epoch"],
                                  run["graph_version"], run["state_schema_version"])
         fallback = fallback_for_step(tx, identity, row)
@@ -686,7 +691,7 @@ class GenericContextSourceService(ContextSourceService):
             dispatch.require_sendable()
         else:
             facts = self._compaction_dispatch_facts(tx, request, row, attempt, basis, registered, dispatch, scheduler)
-        self._dispatch_facts(tx, self._run(tx, basis.run_id), dispatch)
+        self._dispatch_facts(tx, self.require_source_run(tx, basis.run_id), dispatch)
         self._request_binding(registered, manifest, step, role=row["role"], input_token_bound=row["input_bound"],
                               counter_version=row["counter_version"], dispatch=dispatch)
         if request["credential_ref"] != dispatch.document()["model_binding"]["credential_ref"]:
@@ -698,7 +703,7 @@ class GenericContextSourceService(ContextSourceService):
             validate_model_document("ModelStepRequest", request)
         except ContractError as exc:
             raise AdmissionDenied("CONTEXT_MODEL_PROTOCOL_MISMATCH") from exc
-        run = self._run(tx, request["context"]["run_id"])
+        run = self.require_source_run(tx, request["context"]["run_id"])
         if loads(run["config_snapshot"]) != config:
             raise AdmissionDenied("CONTEXT_PROFILE_CONFLICT")
         exposure = self._exposure(tx, run, request["tool_exposure_ref"])

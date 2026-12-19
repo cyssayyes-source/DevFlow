@@ -106,10 +106,10 @@ class CompactionReplacementService:
     def _replace(self, tx: SqliteUnitOfWork, prepared: _Prepared, original: PreparedContext
                  ) -> tuple[dict[str, Any], tuple[int, int]]:
         selection = prepared.material.original
-        run = self.sources._run(tx, selection.identity.run_id)
+        run = self.sources.require_source_run(tx, selection.identity.run_id)
         bundle, manifest = loads(original.input_bytes), loads(original.manifest_bytes)
         now = self.runtime.scheduler.clock()
-        self.sources._units(tx, run, manifest, bundle, now)
+        self.sources.verify_source_units(tx, run, manifest, bundle, now)
         units = tuple(self.sources.replay.partition_units(tx, run, manifest, bundle, now))
         history = prepared.candidate.history.content
         try:
@@ -217,7 +217,7 @@ class CompactionReplacementService:
 
     def _evaluate(self, proof: StoppedCompactionResult) -> MeasuredCompaction:
         with self.ready.inspector.material.operation():
-            self.ready._open(proof.position.identity)
+            self.ready.require_open(proof.position.identity)
             prepared = self.ready.inspector._inspect_with(proof, self.ready._prepare)
             with self.database.transaction() as tx:
                 evidence = self.ready._current(tx, proof, prepared)
@@ -235,7 +235,7 @@ class CompactionReplacementService:
             if result is None:
                 publications = []
                 for content in (measured.input_bytes, measured.evaluation):
-                    self.ready._open(proof.position.identity)
+                    self.ready.require_open(proof.position.identity)
                     publication = self.sources.writer.publish_raw(proof.position.identity.run_id, content)
                     try:
                         self.sources._published(publication, proof.position.identity.run_id, content)
@@ -255,7 +255,7 @@ class CompactionReplacementService:
                             proof.request.summary_request.request_id, self._command(proof, ready), 201,
                             self._response(ready, measured, refs), now)
                         result = self._existing(tx, proof, ready, measured)
-                    self.ready._open(proof.position.identity)
+                    self.ready.require_open(proof.position.identity)
                     self.runtime.scheduler.require_ready()
                     tx.commit()
             assert result is not None

@@ -16,8 +16,8 @@
 | 1 | 已提交 `732ee07` | 0 | 七个文档模块与兼容导出 |
 | 2 | 已提交 `48e8438` | 1 | 六个节点模块、生产导入和测试替换目标 |
 | 3 | 已提交 `f0c3103` | 2 | 七个图编译模块、资源解码及执行入口 |
-| 4 | 本地分组验收通过，待提交 | 3 | 图适配器统一管理状态访问和恢复证据 |
-| 5 | 待实施 | 4 | Runtime 中来源、压缩、等待与账本的协作接口 |
+| 4 | 已提交 `78b5d58` | 3 | 图适配器统一管理状态访问和恢复证据 |
+| 5 | 本地分组验收通过，待提交 | 4 | Runtime 中来源、压缩、等待与账本的协作接口 |
 | 6 | 待核查 | 3–5 | 依赖检查、兼容路径清单与发布边界核查 |
 | 7 | 待验收 | 0–6 | 整体回归、构建和迁移结果记录 |
 
@@ -100,6 +100,14 @@
 | 5C 等待与账本 | `self.human._run` 4 处、`self.ledger._identity` 7 处 | 在 `inputs.py`、`agent_runtime.py`、`finalization.py` 改用各自服务的身份验证能力。保留不同生命周期条件，避免合并成一个宽松的通用检查。 | `test_human_wait`、`test_input_application`、`test_cancel_transaction`、`test_run_finalization` |
 
 **通过条件**　上述协作者不再跨对象调用所列私有成员。版本冲突时，业务状态、回执和事件一起回滚。重复请求不产生第二次计费、工具执行或输入消费。仓储不自行提交，应用层不反向导入 Runtime 或基础设施。各组分别补失败用例和有针对性的依赖检查。
+
+**实施记录**　以 `78b5d58` 为回退点。计入局部变量和嵌套属性后，表中七类跨对象私有访问从 70 处降为 0。另有 5 处针对来源身份的私有检查并入同一事务中的读取操作。架构检查覆盖这八类访问。
+
+- 5A　`require_source_run` 按 Run ID 校验活动记录和配置摘要，`require_bound_run` 额外核对图身份。回放读取产物后重新验证原绑定。`verify_source_units` 通过 `self._units` 分派到对应的来源实现，保留 Agent 证据和回放检查。基类保留 `_run` 供受指纹保护的 `agent_sources.py` 内部使用，原生工具版本不变。
+- 5B　`require_open` 同时检查图协调器和模型网关。`require_role_request` 核对账本身份和原角色请求。成功交换和失败证据分别由 `require_accepted_exchange`、`require_failure_evidence` 核验。调用方传入事务时复用该事务，产物读取后和提交前仍执行复核。
+- 5C　`require_wait_run` 保留执行身份和工作区占用检查。`require_ledger_run` 保留账本归属检查，允许结算路径按原生命周期规则执行。输入确认、角色准备和终态提交仍由各调用方管理事务。
+
+**本地验证**　在 Windows 上用 `python -m pytest -q --tb=short -n 3` 执行表中 11 个重点文件和 `test_compaction_failure`、`test_logical_preparation`、`test_human_optional_limits`、`test_replay_sources`、`test_sources_v2`，129 项通过。串行执行 `tests/architecture`、`test_native_source_digest`、`test_native_agent_catalog` 及新增的执行轮次过期、角色请求用途不符两个用例，48 项通过。补充压缩失败证据冲突后单独复跑，5 个子场景均通过，回滚后原始证据一致。`python -m devflow.check_architecture` 通过。23 个生产模块通过 mypy 和 Ruff，架构测试文件保留基线的 29 个 F401 告警。全后端及跨平台验证留待第 7 批。
 
 ## 第三阶段　兼容性与整体验收
 

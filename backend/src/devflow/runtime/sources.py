@@ -130,12 +130,16 @@ class ContextSourceService:
         self._issuer, self._key = object(), secrets.token_bytes(32)
 
     @staticmethod
-    def _run(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row:
+    def require_source_run(tx: SqliteUnitOfWork, run_id: str) -> sqlite3.Row:
+        """Read the active Run and verify its frozen configuration in the caller's transaction."""
         validate("common.schema.json", run_id, "Id", version=2)
         run = context_sources_repository.active_run(tx, run_id)
         if run is None or sha256(run["config_snapshot"].encode()).hexdigest() != run["config_hash"]:
             raise AdmissionDenied("CONTEXT_RUN_UNAVAILABLE")
         return run
+
+    # The fingerprinted AgentSourceService still uses this inherited name.
+    _run = require_source_run
 
     @staticmethod
     def _reference(tx: SqliteUnitOfWork, artifact_id: str, run_id: str,
@@ -304,7 +308,7 @@ class ContextSourceService:
             return ()
         historical = any(kind == "historical_user" for _, kind in sources)
         with self.database.transaction() as tx:
-            run = self._run(tx, run_id)
+            run = self.require_source_run(tx, run_id)
             selection = self._history_selection(tx, run_id) if historical else None
             facts = tuple(self._fact(tx, run, identifier, kind, selection=selection, server_now=server_now)
                           for identifier, kind in sources)
@@ -326,7 +330,7 @@ class ContextSourceService:
             contents.append(content)
         acquired = []
         with self.database.transaction() as tx:
-            run = self._run(tx, run_id)
+            run = self.require_source_run(tx, run_id)
             selection = self._history_selection(tx, run_id) if historical else None
             # Finish every read against this snapshot before inserting any source versions.
             for (source_id, kind), fact in zip(sources, facts):
@@ -425,7 +429,7 @@ class ContextSourceService:
                     or not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 4096
                     or not isinstance(actor, str) or not 1 <= len(actor.strip()) <= 128):
                 raise ValueError("Invalid source invalidation")
-            self._run(tx, run_id)
+            self.require_source_run(tx, run_id)
             row = self._head(tx, run_id, source_id)
             if row is None or row["validity_version"] != expected_validity_version or row["status"] != "active":
                 raise AdmissionDenied("CONTEXT_SOURCE_VERSION_CONFLICT")
@@ -467,7 +471,7 @@ class ContextSourceService:
         return ContextPublication(run_id, prepared, records, self._issuer, self._proof(run_id, prepared, records))
 
     def _context(self, tx: SqliteUnitOfWork, run_id: str, context: dict[str, Any]) -> sqlite3.Row:
-        run = self._run(tx, run_id)
+        run = self.require_source_run(tx, run_id)
         actual = {"run_id": run_id, "workspace_id": run["workspace_id"], "execution_epoch": run["execution_epoch"],
                   "based_input_seq": run["applied_input_seq"], "context_revision": run["context_revision"]}
         if context != actual or run["received_input_seq"] != run["applied_input_seq"]:
@@ -490,6 +494,11 @@ class ContextSourceService:
             verify_source_guard(guard, context=context, current_sources=current, server_now=server_now)
         except ContextError as exc:
             raise AdmissionDenied(exc.code) from exc
+
+    def verify_source_units(self, tx: SqliteUnitOfWork, run: sqlite3.Row, manifest: dict[str, Any],
+                            bundle: dict[str, Any], server_now: datetime) -> None:
+        """Check the original units using this service's replay and Agent evidence rules."""
+        self._units(tx, run, manifest, bundle, server_now)
 
     def _units(self, tx: SqliteUnitOfWork, run: sqlite3.Row, manifest: dict[str, Any],
                bundle: dict[str, Any], server_now: datetime) -> None:

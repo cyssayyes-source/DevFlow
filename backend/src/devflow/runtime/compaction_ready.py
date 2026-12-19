@@ -67,7 +67,7 @@ class CompactionReadyService:
         self.runtime, self.coordinator = runtime, coordinator
         self.database, self.sources = runtime.database, runtime.sources
 
-    def _open(self, identity: GraphIdentity) -> None:
+    def require_open(self, identity: GraphIdentity) -> None:
         self.coordinator.require_open(identity)
         self.runtime.gateway.require_open(identity)
 
@@ -83,8 +83,8 @@ class CompactionReadyService:
 
     def _current(self, tx: SqliteUnitOfWork, proof: StoppedCompactionResult, prepared: _Prepared) -> dict[str, Any]:
         identity = proof.position.identity
-        self._open(identity)
-        current = self.inspector._facts(proof, transaction=tx)
+        self.require_open(identity)
+        current = self.inspector.require_accepted_exchange(tx, proof)
         if canonical_bytes(current) != canonical_bytes((prepared.request, prepared.result)):
             raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
         self.inspector.material.check_material(tx, prepared.material)
@@ -175,7 +175,7 @@ class CompactionReadyService:
 
     def _register(self, proof: StoppedCompactionResult) -> ReadyCompaction:
         with self.inspector.material.operation():
-            self._open(proof.position.identity)
+            self.require_open(proof.position.identity)
             prepared = self.inspector._inspect_with(proof, self._prepare)
             with self.database.transaction() as tx:
                 evidence = self._current(tx, proof, prepared)
@@ -189,7 +189,7 @@ class CompactionReadyService:
                 return existing
             publications: list[ArtifactRecord] = []
             for content in contents:
-                self._open(proof.position.identity)
+                self.require_open(proof.position.identity)
                 publication = self.sources.writer.publish_raw(proof.position.identity.run_id, content)
                 try:
                     self.sources._published(publication, proof.position.identity.run_id, content)
@@ -220,7 +220,7 @@ class CompactionReadyService:
                                                         "ready_ref": "compaction_ready_" + digest})),
                     )
                     existing = self._existing(tx, proof, evidence, contents)
-                self._open(proof.position.identity)
+                self.require_open(proof.position.identity)
                 self.runtime.scheduler.require_ready()
                 tx.commit()
             assert existing is not None

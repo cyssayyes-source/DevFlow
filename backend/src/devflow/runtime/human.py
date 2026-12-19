@@ -83,7 +83,8 @@ class HumanWaitService:
                idempotency_key: str, admit: Callable[[SqliteUnitOfWork], None] | None = None) -> dict[str, Any]:
         return self._questions().answer(identity, binding, request, idempotency_key=idempotency_key, admit=admit)
 
-    def _run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
+    def require_wait_run(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> sqlite3.Row:
+        """Require the execution identity and workspace claim in the caller's transaction."""
         self.scheduler.lease.require_held()
         row = approvals.execution_run(tx, identity.run_id)
         if row is None or (row["graph_thread_id"], row["execution_epoch"], row["graph_version"],
@@ -130,7 +131,7 @@ class HumanWaitService:
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
             self.scheduler.admit(tx, identity)
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             checked_arguments.recheck(tx, run)
             require_current_basis(
                 run, based_input_seq=based_input_seq, context_revision=context_revision,
@@ -151,7 +152,7 @@ class HumanWaitService:
         return request
 
     def _approval(self, tx: SqliteUnitOfWork, identity: GraphIdentity, binding: WaitBinding) -> sqlite3.Row:
-        self._run(tx, identity)
+        self.require_wait_run(tx, identity)
         row = approvals.wait_with_proposal(tx, binding.wait_id)
         if row is None or binding.kind != "approval" or (
                 row["run_id"], row["execution_epoch"], row["revision"]) != (
@@ -171,7 +172,7 @@ class HumanWaitService:
             return await self._questions().prepare_wait(identity, request)
         with self.database.transaction() as tx:
             self.scheduler.require_ready()
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             proposal = approvals.proposal_for_execution(
                 tx, request.request_id, identity.run_id, identity.execution_epoch,
             )
@@ -227,7 +228,7 @@ class HumanWaitService:
             self._parked(tx, identity, position)
             if position.waits or row["settled"]:
                 raise AdmissionDenied("WAIT_ENTRY_CONFLICT")
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             reason = self._reason(tx, identity, run, row)
             if reason:
                 self._invalidate(tx, identity, row, reason)
@@ -297,7 +298,7 @@ class HumanWaitService:
                 return self._effective_entry(tx, row)
             if row["settled"]:
                 raise AdmissionDenied("WAIT_ALREADY_SETTLED")
-            reason = self._reason(tx, identity, self._run(tx, identity), row)
+            reason = self._reason(tx, identity, self.require_wait_run(tx, identity), row)
             if reason:
                 self._invalidate(tx, identity, row, reason)
             elif row["status"] not in ("invalidated", "withdrawn", "expired"):
@@ -353,7 +354,7 @@ class HumanWaitService:
             self._running(tx, identity)
 
     def _running(self, tx: SqliteUnitOfWork, identity: GraphIdentity) -> None:
-        run = self._run(tx, identity)
+        run = self.require_wait_run(tx, identity)
         if run["status"] == "waiting_approval":
             run_repository.transition_with_version(tx, identity.run_id, "running")
             append_run_event(tx, identity.run_id, "run.status_changed", {"from": "waiting_approval", "to": "running"},
@@ -365,7 +366,7 @@ class HumanWaitService:
             return self._questions().reconcile_control(identity, binding)
         with self.database.transaction() as tx:
             row = self._approval(tx, identity, binding)
-            reason = self._reason(tx, identity, self._run(tx, identity), row)
+            reason = self._reason(tx, identity, self.require_wait_run(tx, identity), row)
             if reason:
                 self._invalidate(tx, identity, row, reason)
             tx.commit()
@@ -387,7 +388,7 @@ class HumanWaitService:
                 if row["confirmed_segment_id"] == segment_id:
                     return
                 raise AdmissionDenied("WAIT_ALREADY_SETTLED")
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             if evidence.status == "entered":
                 if (row["entry_outcome"] != "enter" or evidence.target is None
                         or human_waits.has_retirement(tx, row["entry_dispatch_id"])):
@@ -487,7 +488,7 @@ class HumanWaitService:
     def pending_bindings(self, identity: GraphIdentity) -> tuple[WaitBinding, ...]:
         """Only dispatched entries need coordinator inspection at the next stop."""
         with self.database.transaction() as tx:
-            self._run(tx, identity)
+            self.require_wait_run(tx, identity)
             rows = human_waits.pending_bindings(
                 tx, self.wait_kind, identity.run_id, identity.execution_epoch,
             )
@@ -496,7 +497,7 @@ class HumanWaitService:
 
     def check_advance(self, tx: SqliteUnitOfWork, identity: GraphIdentity, expected: GraphPosition) -> None:
         """Do not reserve another segment across unconfirmed human evidence."""
-        self._run(tx, identity)
+        self.require_wait_run(tx, identity)
         segment = self._parked(tx, identity, expected)
         row = human_waits.confirmed_entry(
             tx, self.wait_kind, identity.run_id, identity.execution_epoch,
@@ -533,7 +534,7 @@ class HumanWaitService:
                 admit(tx)
             self.scheduler.require_ready()
             row = self._approval(tx, identity, binding)
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             status = command.transition(
                 approval_id=binding.wait_id, blocking_id=run["blocking_approval_id"],
                 run_status=run["status"], approval_status=row["status"], parked=row["wait_position"] is not None,
@@ -549,7 +550,7 @@ class HumanWaitService:
             self._running(tx, identity)
             append_run_event(tx, identity.run_id, "approval.decided", {"approval_id": binding.wait_id,
                    "approval_revision": binding.revision, "version": row["version"] + 1, "decision": decision}, now)
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             response = {"approval": self._projection(self._approval(tx, identity, binding)),
                         "run": run_projection(run, loads(run["config_snapshot"])), "resume_intent_id": intent_id}
             validate("../approval-v2/approval.schema.json", response, "ApprovalResponse", version=2)
@@ -604,7 +605,7 @@ class HumanWaitService:
                 if intent is None or intent["status"] != "settled" or consumption != WaitConsumption(
                         entry.binding, intent["id"], intent["kind"], intent["id"]):
                     raise AdmissionDenied("WAIT_CONSUMPTION_UNCONFIRMED")
-            run = self._run(tx, identity)
+            run = self.require_wait_run(tx, identity)
             if run["status"] in ("recovering", "recovery_required"):
                 return "recovery_required"
             if (run["cancel_requested_at"] is not None or run["stop_reason"] is not None

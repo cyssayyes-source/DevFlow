@@ -85,8 +85,10 @@ class StoppedCompactionFailure:
         assert row is not None
         _require(retries._prior(tx, loads(row[0])["request"], facts) == resolution)
 
-    def _facts(self, proof: StoppedCompactionResult, *, transaction: SqliteUnitOfWork | None = None,
-               ) -> dict[str, Any]:
+    def require_failure_evidence(
+        self, transaction: SqliteUnitOfWork | None, proof: StoppedCompactionResult,
+    ) -> dict[str, Any]:
+        """Verify retired failure evidence in the caller's transaction or a standalone read."""
         identity, outcome, prepared = proof.position.identity, proof.outcome, proof.preparation
         if (not isinstance(prepared, PreparedLogicalModel) or outcome is None
                 or outcome.kind != "fault" or outcome.attempt_id is None
@@ -165,7 +167,7 @@ class StoppedCompactionFailure:
 
     def _inspect(self, proof: StoppedCompactionResult) -> InspectedCompactionFailure:
         with self.exchange.material.operation():
-            facts = self._facts(proof)
+            facts = self.require_failure_evidence(None, proof)
             identity = proof.position.identity
             with self.runtime.database.transaction() as tx:
                 record = require_compaction_record(tx, identity, proof.request.summary_request)
@@ -182,7 +184,7 @@ class StoppedCompactionFailure:
             if response_ref is not None:
                 self._read(response_ref, run_id=identity.run_id)
             with self.runtime.database.transaction() as tx:
-                if canonical_bytes(self._facts(proof, transaction=tx)) != canonical_bytes(facts):
+                if canonical_bytes(self.require_failure_evidence(tx, proof)) != canonical_bytes(facts):
                     raise AdmissionDenied("COMPACTION_RESULT_CHANGED")
                 self.exchange.material.check_material(tx, material)
                 if require_compaction_record(tx, identity, proof.request.summary_request) != record:
