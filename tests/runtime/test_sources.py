@@ -347,7 +347,7 @@ class SourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
         self.register(prepared)
         self.check(prepared)
 
-    def formal_history(self, status="succeeded"):
+    def formal_history(self, status="succeeded", *, include_trigger=False):
         prior = self.run["id"]
         result_id = "formal_result"
         raw = self.publish(b"Exact formal result")
@@ -366,13 +366,34 @@ class SourceTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
             tx.execute("UPDATE runs SET result_message_id=? WHERE id=?", (result_id, prior))
             tx.commit()
         config = self.service.configuration(prior)
-        request = {"text": "Continue with result", "source_message_ids": [result_id],
+        history_ids = [self.trigger_id, result_id] if include_trigger else [result_id]
+        request = {"text": "Continue with result", "source_message_ids": history_ids,
                    "execution_mode": "controlled_local", "model": config["model"], "budget": config["budget"]}
         prepared_run = self.service.prepare("first", request, binding=self.binding, catalog=self.catalog,
             graph_version="runtime-fixture-v1", state_schema_version=1, capabilities=frozenset())
         self.run = self.service.create("first", request, idempotency_key="next-run", prepared=prepared_run)
         self.identity = self.scheduler.schedule(self.run["id"])
         return prior, result_id, self.acquire(result_id, "formal_result")
+
+    def test_mixed_history_batch_keeps_provenance_and_rechecks_terminal_pointer(self):
+        prior, result_id, result = self.formal_history("failed", include_trigger=True)
+        user = self.acquire(self.trigger_id, "historical_user")
+        requested = ((result_id, "formal_result"), (self.trigger_id, "historical_user"))
+        acquired = self.sources.acquire_many(self.run["id"], requested, server_now=self.now)
+        self.assertEqual(acquired, (result, user))
+        self.assertEqual(loads(user.provenance)["selection"]["ordinal"], 0)
+        with self.db.transaction() as tx:
+            run = self.sources.require_source_run(tx, self.run["id"])
+            ids = (result_id, self.trigger_id)
+            self.assertEqual(self.sources._current_many(tx, run, ids, self.now), (result.source, user.source))
+            selection = self.sources._history_batch(tx, run, requested)
+            # Inject corruption in this rolled-back fixture transaction only.
+            tx.execute("DROP TRIGGER immutable_run_result_pointer")
+            tx.execute("UPDATE runs SET result_message_id=NULL WHERE id=?", (prior,))
+            with self.assertRaisesRegex(AdmissionDenied, "HISTORY_SELECTION_CHANGED"):
+                self.sources._fact(tx, run, result_id, "formal_result", selection=selection)
+            with self.assertRaisesRegex(AdmissionDenied, "HISTORY_NOT_FORMAL"):
+                self.sources._current_many(tx, run, ids, self.now)
 
     def test_terminal_result_requires_actual_pointer_and_explicit_same_session_selection(self):
         prior, result_id, acquired = self.formal_history()

@@ -47,6 +47,103 @@ def historical_result(status="succeeded", text="The previous run ended with thes
 
 
 class GenericContextBuilderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_trimming_matches_sequential_meter_at_exact_budget_with_replay_and_duplicates(self):
+        for provider in PROVIDERS:
+            with self.subTest(provider=provider):
+                adapter, request, artifacts, _, _, fixture = await make_generic_provider(provider)
+                self.addAsyncCleanup(adapter.aclose)
+                result = await adapter.request(request)
+                continued = await continue_generic(request, result, artifacts)
+                bundle = loads(await artifacts.read(continued["step"]["input_ref"]))
+                args = build_arguments(continued, bundle, fixture)
+                goal = replace(args["units"][0], messages=(bundle["messages"][0],))
+                replay = ContextUnit("replay", 1, tuple(bundle["messages"][1:]), goal.source_ids, False, 2)
+                history = tuple(
+                    ContextUnit(f"history_{i}", i + 2, (wrapper(content=f"{i} 中文 \"quoted\"\n" * (i + 1)),),
+                                goal.source_ids, False, i % 2)
+                    for i in range(10)
+                )
+                duplicate = replace(history[0], unit_id="duplicate", ordinal=12)
+                actual = meter(adapter, continued, artifacts, streaming=True)
+                reference = continued["step"]["tool_exposure_ref"]
+                fast = GenericContextBuilder(actual, tool_exposure_ref=reference)
+                # The same projector behind the basic port provides the sequential oracle.
+                sequential = Mock(spec=["measure"])
+                sequential.measure.side_effect = actual.measure
+                slow = GenericContextBuilder(sequential, tool_exposure_ref=reference)
+                base = fast.build(**{**args, "units": (goal,)})
+                boundary = fast.build(**{**args, "units": (goal, replay, history[-1])})
+                args["units"] = (duplicate, *reversed(history), replay, goal)
+                for tokens in (boundary.measurement.input_tokens, boundary.measurement.input_tokens - 1,
+                               base.measurement.input_tokens):
+                    args["capacity"] = replace(args["capacity"], input_limit_tokens=tokens)
+                    self.assertEqual(fast.build(**args), slow.build(**args))
+                args["capacity"] = replace(args["capacity"], input_limit_tokens=base.measurement.input_tokens - 1)
+                for builder in (fast, slow):
+                    with self.assertRaises(ContextError) as refused:
+                        builder.build(**args)
+                    self.assertEqual(refused.exception.code, "CONTEXT_LIMIT_EXCEEDED")
+
+    async def test_grouped_history_is_atomic_and_shadow_preserves_legacy_request_bytes(self):
+        adapter, request, artifacts, _, _, fixture = await make_generic_provider("deepseek")
+        self.addAsyncCleanup(adapter.aclose)
+        bundle = loads(await artifacts.read(request["step"]["input_ref"]))
+        args = build_arguments(request, bundle, fixture)
+        history = tuple(replace(args["sources"][0], source_id=f"source_{i}") for i in range(2))
+        args["sources"] += history
+        args["units"] += tuple(
+            ContextUnit(f"old_{i}", i + 1, (wrapper(content=f"historical text {i}"),), (source.source_id,), False, 10)
+            for i, source in enumerate(history)
+        )
+        args["capacity"] = replace(args["capacity"], max_messages=len(bundle["messages"]) + 1)
+        counter = meter(adapter, request, artifacts)
+        reference = request["step"]["tool_exposure_ref"]
+        legacy = GenericContextBuilder(counter, tool_exposure_ref=reference).build(**args)
+        group = dict(group_id="run_example", kind="history", ordinal=1, source_ids=["source_0", "source_1"],
+                     source_versions=[1, 1], size_bytes=34, message_count=2, mandatory=False,
+                     priority=10, reason="recent", preselected=True)
+        shadow = GenericContextBuilder(counter, tool_exposure_ref=reference,
+            selection=("role-budget-shadow.v1", [group])).build(**args)
+        self.assertEqual(shadow.assembly_bytes, legacy.assembly_bytes)
+        self.assertEqual(len(shadow.source_guard.sources), 2)
+        args["units"] = tuple(replace(unit, trim_group=None if unit.mandatory else "run_example")
+                              for unit in args["units"])
+        excluded = dict(group, group_id="old", source_ids=["never_loaded"], source_versions=[2],
+                        message_count=1, reason="source_limit", preselected=False)
+        prepared = GenericContextBuilder(counter, tool_exposure_ref=reference,
+            selection=("role-budget.v1", [excluded, group])).build(**args)
+        self.assertEqual(len(prepared.source_guard.sources), 1)
+        manifest = loads(prepared.manifest_bytes)
+        self.assertEqual([unit["reason"] for unit in manifest["units"]], ["mandatory", "capacity", "capacity"])
+        self.assertNotIn("never_loaded", str(manifest["candidate_sources"]))
+        validate_prepared_context(prepared)
+        with self.assertRaises(ContextError):
+            GenericContextBuilder(counter, tool_exposure_ref=reference,
+                selection=("role-budget.v1", [dict(group, source_versions=[1, 2])])).build(**args)
+
+    async def test_long_history_bounds_full_measurements_without_losing_manifest_entries(self):
+        adapter, request, artifacts, _, _, fixture = await make_generic_provider("deepseek")
+        self.addAsyncCleanup(adapter.aclose)
+        bundle = loads(await artifacts.read(request["step"]["input_ref"]))
+        args = build_arguments(request, bundle, fixture)
+        extra = tuple(replace(args["sources"][0], source_id=f"source_{i}") for i in range(100))
+        args["sources"] += extra
+        args["units"] += tuple(
+            ContextUnit(f"old_{i}", i + 1, (wrapper(content=f"{i:03} " + "文" * 332),),
+                        (source.source_id,), False, 0)
+            for i, source in enumerate(extra)
+        )
+        args["capacity"] = replace(args["capacity"], input_limit_tokens=24576)
+        counter = meter(adapter, request, artifacts)
+        counter.measure = Mock(wraps=counter.measure)
+        prepared = GenericContextBuilder(counter, tool_exposure_ref=request["step"]["tool_exposure_ref"]).build(**args)
+        self.assertLessEqual(counter.measure.call_count, 10)
+        units = loads(prepared.manifest_bytes)["units"]
+        self.assertEqual([unit["reason"] for unit in units],
+                         ["mandatory"] + ["capacity"] * 79 + ["within_capacity"] * 21)
+        self.assertEqual(len(prepared.source_guard.sources), 22)
+        validate_prepared_context(prepared)
+
     async def test_actual_sdk_first_and_continued_requests_use_the_measured_bundle(self):
         for provider in PROVIDERS:
             for streaming in (False, True):

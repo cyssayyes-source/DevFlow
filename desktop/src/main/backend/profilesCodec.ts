@@ -12,12 +12,14 @@ import { logicalProfilesSchema } from './logicalProfilesContracts.generated.js';
 import type { LogicalProfilesDocuments } from '../../shared/logicalProfileDocuments.js';
 export type * from '../../shared/logicalProfileDocuments.js';
 import { combinedProfilesSchema } from './combinedProfilesContracts.generated.js';
-import type { CombinedProfilesDocuments } from '../../shared/combinedProfileDocuments.js';
+import { compactionProfilesSchema } from './compactionProfilesContracts.generated.js';
+import type { CombinedProfilesDocuments, CompactionProfilesDocuments } from '../../shared/combinedProfileDocuments.js';
 export type * from '../../shared/combinedProfileDocuments.js';
 
 export const PROFILES_CAPABILITY = 'desktop-profiles.v1';
 export const LOGICAL_PROFILES_CAPABILITY = 'desktop-profiles.v2';
 export const COMBINED_PROFILES_CAPABILITY = 'desktop-profiles.v3';
+export const COMPACTION_PROFILES_CAPABILITY = 'desktop-profiles.v4';
 export const PROFILES_MAX_REQUEST_BYTES = 16_384;
 export const PROFILES_MAX_RESPONSE_BYTES = 262_144;
 
@@ -30,7 +32,7 @@ const kinds: readonly ProfilesKind[] = ['Proposal', 'RegisterRequest', 'RevokeRe
   'HistoryRequest', 'ProfileRecord', 'MutationReceipt', 'MutationResult', 'RecordResult', 'ProfilePage', 'ProfileHistory', 'Error'];
 const responseKinds = new Set<ProfilesKind>(['ProfileRecord', 'MutationReceipt', 'MutationResult', 'RecordResult', 'ProfilePage', 'ProfileHistory']);
 const schemas = { [PROFILES_CAPABILITY]: profilesSchema, [LOGICAL_PROFILES_CAPABILITY]: logicalProfilesSchema,
-  [COMBINED_PROFILES_CAPABILITY]: combinedProfilesSchema };
+  [COMBINED_PROFILES_CAPABILITY]: combinedProfilesSchema, [COMPACTION_PROFILES_CAPABILITY]: compactionProfilesSchema };
 type Protocol = keyof typeof schemas;
 const validators = new Map<Protocol, ReadonlyMap<ProfilesKind, ValidateFunction>>();
 function compiled(protocol: Protocol): ReadonlyMap<ProfilesKind, ValidateFunction> {
@@ -43,6 +45,7 @@ function compiled(protocol: Protocol): ReadonlyMap<ProfilesKind, ValidateFunctio
   for (const schema of generationDependencySchemas) ajv.addSchema(schema);
   ajv.addSchema(generationSchema);
   ajv.addSchema(profilesSchema);
+  if (protocol === COMPACTION_PROFILES_CAPABILITY) ajv.addSchema(combinedProfilesSchema);
   const schema = schemas[protocol];
   if (protocol !== PROFILES_CAPABILITY) ajv.addSchema(schema);
   const result = new Map(kinds.map((kind) => [kind, ajv.compile({ $ref: `${schema.$id}#/$defs/${kind}` })]));
@@ -175,6 +178,10 @@ export class LogicalProfilesCodec extends ProfilesDocumentCodec<LogicalProfilesD
 }
 export class CombinedProfilesCodec extends ProfilesDocumentCodec<CombinedProfilesDocuments> {
   constructor() { super(COMBINED_PROFILES_CAPABILITY); }
+}
+
+export class CompactionProfilesCodec extends ProfilesDocumentCodec<CompactionProfilesDocuments> {
+  constructor() { super(COMPACTION_PROFILES_CAPABILITY); }
 }
 
 export { ProfilesCodec as ProfileCodec, ProfilesError as ProfileError };

@@ -9,7 +9,7 @@ Electron + React + TypeScript 桌面客户端。主进程位于 `src/main/`，�
 | 层次 | 当前状态 | 证据与限制 |
 | --- | --- | --- |
 | 源码 Electron 发送链 | 已验证原 main/preload、加密 API Key、一次发送、真实离线 SDK 请求、暂停/继续/补充要求/取消和同目录重启 | [C110](docs/session-c-logical-send-electron.md)；不是完整 Agent 任务成功或安装态验收 |
-| 正常源码启动 | main 固定选择 `logical_tools_agent`，发布 `desktop-profiles.v3`、`desktop-generation.v2`、`logical-observation.v2` 和 `run.control`，沿原单次操作审批执行 | [正常组合接线](../docs/implementation/session-a2-product-integration.md)、[目录版本发布](../docs/implementation/conversation-catalog-upgrade.md)；C120 新基线冷启动仍超时，不等于可靠启动或完整安装验收 |
+| 正常源码启动 | 0.2.0 默认使用 `compaction_agent` 和 `desktop-profiles.v4`，保留工具审批并自动评估历史压缩 | [上下文策略](../docs/implementation/context-optimization-proposal.md) |
 | 任务观察重连 | 已验证浏览器按钮及真实 Electron IPC、HTTP/SSE、新旧协议绑定和错误拒绝 | [C116](docs/session-c-observation-retry.md)、[C117](docs/session-c-observation-reconnect-electron.md)；C117 后端生命周期和数据来自离线夹具 |
 | 已验证应用目录 | C97 的 Windows x64、未签名、元数据模式构建 | [完整包校验](docs/session-c-package-integrity.md)；不包含后续逻辑任务发送能力 |
 | 新组合工具包 | C122 已从当前提交构建，20,822 文件完整校验通过；实际启动仍超时 | [C122](docs/session-c-installed-logical-send.md#c122-current-committed-candidate)；包含 Python 预编译及当前合入修复，但原 20 秒启动门仍失败，不能称为可发布包；旧 C111/C121 失败保留 |

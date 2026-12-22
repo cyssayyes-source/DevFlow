@@ -12,6 +12,7 @@ from contracts.validation import loads
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.common.errors import AdmissionDenied, IdempotencyConflict, StorageError
 from devflow.application.common.time import utc_timestamp
+from devflow.application.runs import history
 from devflow.application.runs.create import PreparedRun, validate_creation
 from devflow.application.runs.creation_intents import (
     CreationResolution,
@@ -52,7 +53,9 @@ class CreationRunPort(Protocol):
     def require_ready(self) -> None: ...
     def prepare_profiled(self, session_id: str, request: dict[str, Any], *, profile: FrozenRunProfile) -> PreparedRun: ...
     def recheck(self, transaction: object, session_id: str, config: dict[str, Any], binding: ProviderBinding) -> None: ...
-    def selected_sources(self, transaction: object, session_id: str, request: dict[str, Any]) -> list[dict[str, Any]]: ...
+    def selected_sources(
+        self, transaction: object, session_id: str, request: dict[str, Any], *, context_selection: str | None = None,
+    ) -> list[dict[str, Any]]: ...
     def stage_creation(
         self, transaction: object, session_id: str, request: dict[str, Any], *, idempotency_key: str,
         prepared: PreparedRun, creation_intent_id: str, expected_sources: str,
@@ -150,7 +153,9 @@ class RunCreationIntentService:
                 if existing is not None:
                     return existing
                 self.runs.recheck(tx.native_transaction, session_id, configuration, prepared.binding)
-                sources = self.runs.selected_sources(tx.native_transaction, session_id, request)
+                sources = self.runs.selected_sources(
+                    tx.native_transaction, session_id, request, context_selection=configuration.get("context_selection"),
+                )
                 now = self.now()
                 document = {
                     "version": "devflow.run-creation-intent.v1", "id": "creation_" + uuid4().hex,
@@ -200,9 +205,14 @@ class RunCreationIntentService:
                 self.require_unused(row)
             profile = FrozenRunProfile(encode_snapshot(document["configuration"]["runtime_profile"]).encode("utf-8"))
             prepared = self.runs.prepare_profiled(document["session_id"], document["request"], profile=profile)
-            if prepared.configuration != encode_snapshot(document["configuration"]):
-                raise AdmissionDenied("RUN_CREATION_CONFIGURATION_CHANGED")
             configuration = loads(prepared.configuration)
+            # A change in rollout mode must not reinterpret an already proposed send.
+            configuration.pop("context_selection", None)
+            frozen = document["configuration"].get("context_selection")
+            if frozen in (history.ACTIVE_SELECTION, history.SHADOW_SELECTION):
+                configuration["context_selection"] = frozen
+            if encode_snapshot(configuration) != encode_snapshot(document["configuration"]):
+                raise AdmissionDenied("RUN_CREATION_CONFIGURATION_CHANGED")
             configuration.update(creation_intent_id=intent_id, creation_intent_hash=digest)
             prepared = replace(prepared, configuration=encode_snapshot(configuration))
             with self.store.transaction() as tx:

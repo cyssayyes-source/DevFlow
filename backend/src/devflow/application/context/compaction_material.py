@@ -6,17 +6,20 @@ from hashlib import sha256
 from typing import Any, Literal, cast
 
 from contracts.validation import loads
-from devflow.application.common.errors import StorageError
+from devflow.application.common.errors import AdmissionDenied, StorageError
+from devflow.application.context.compaction import POLICY_ID, TURN_POLICY_ID, require_complete_turns
 from devflow.application.common.ports import BusinessUnitOfWork, CommandReceipt
 from devflow.application.common.time import utc_timestamp
 from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_formal import prepare_formal_result_fact
 from devflow.context.compaction_input import prepare_compaction_data
-from devflow.context.compaction_selection_port import LoadedCompactionSelection, PreparedCompactionSelection
+from devflow.context.compaction_selection_port import (
+    LoadedCompactionSelection, PreparedCompactionSelection, SelectedHistoricalUser,
+)
 from devflow.context.compaction_source_ports import SourceExcerpt
 from devflow.context.compaction_sources import prepare_compaction_sources
 from devflow.context.historical import HistoricalRunResult
-from devflow.memory.short_term_context import historical_guard
+from devflow.memory.short_term_context import history_kind, historical_guard
 
 MATERIAL_CORRUPT = "COMPACTION_MATERIAL_CORRUPT"
 
@@ -32,21 +35,29 @@ def bind_material(loaded: LoadedCompactionSelection, *, server_now: datetime) ->
         "based_input_seq": selection.basis.applied_input_seq,
         "context_revision": selection.basis.context_revision,
     }
+    if selection.policy_id == TURN_POLICY_ID:
+        require_complete_turns(selection.units)
+    elif selection.policy_id != POLICY_ID or any(isinstance(u, SelectedHistoricalUser) for u in selection.units):
+        raise AdmissionDenied("COMPACTION_FORMAL_RESULT_REQUIRED")
     guard = historical_guard(selection)
     material = prepare_compaction_sources(
         source_guard=guard,
         context=context,
         current_sources=guard.sources,
-        originals=tuple(replace(original, kind="formal_result") for original in loaded.originals),
+        originals=tuple(replace(original, kind=history_kind(unit))
+                        for unit, original in zip(selection.units, loaded.originals, strict=True)),
         excerpts=tuple(
             SourceExcerpt(unit.unit_id, unit.source.source_id, 0, unit.size_bytes) for unit in selection.units
         ),
         server_now=server_now,
     )
+    validation = {unit.origin_run_id: unit.validation_status
+                  for unit in selection.units if isinstance(unit, SelectedHistoricalUser)}
     facts = tuple(
         prepare_formal_result_fact(
             material=material,
             context=context,
+            validation_status=validation.get(unit.origin_run_id),
             result=HistoricalRunResult(
                 unit.origin_run_id,
                 cast(Literal["succeeded", "failed", "cancelled"], unit.origin_status),
@@ -61,6 +72,7 @@ def bind_material(loaded: LoadedCompactionSelection, *, server_now: datetime) ->
             ),
         )
         for unit, original in zip(selection.units, loaded.originals, strict=True)
+        if not isinstance(unit, SelectedHistoricalUser)
     )
     data = prepare_compaction_data(material=material, context=context, facts=facts)
     return PreparedCompactionSelection(selection, loaded.sha256, material, facts, data, "")

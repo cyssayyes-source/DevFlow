@@ -3,9 +3,9 @@ import { checkContractJson } from './contractJson.js';
 import { DesktopLifecycleCodec, canonicalLifecycleJson, type Listening, type LifecycleErrorDocument } from './lifecycleCodec.js';
 import { lifecycleSchema } from './lifecycleContracts.generated.js';
 import { OwnerHandshakeCodec, type OwnerListening } from './ownerHandshakeCodec.js';
-import { ProfileCodec, LogicalProfilesCodec, CombinedProfilesCodec, ProfileError, canonicalProfileEndpoint, PROFILES_CAPABILITY,
-  LOGICAL_PROFILES_CAPABILITY, COMBINED_PROFILES_CAPABILITY, type ProfileKind, type RegisterRequest, type RevokeRequest, type GetRequest,
-  type ListRequest, type HistoryRequest, type ProfilesDocuments, type LogicalProfilesDocuments, type CombinedProfilesDocuments } from './profilesCodec.js';
+import { ProfileCodec, LogicalProfilesCodec, CombinedProfilesCodec, CompactionProfilesCodec, ProfileError, canonicalProfileEndpoint, PROFILES_CAPABILITY,
+  LOGICAL_PROFILES_CAPABILITY, COMBINED_PROFILES_CAPABILITY, COMPACTION_PROFILES_CAPABILITY, type ProfileKind, type RegisterRequest, type RevokeRequest, type GetRequest,
+  type ListRequest, type HistoryRequest, type ProfilesDocuments, type LogicalProfilesDocuments, type CombinedProfilesDocuments, type CompactionProfilesDocuments } from './profilesCodec.js';
 
 export interface ProfileClientOptions {
   readonly fetch?: (input: string, init: RequestInit) => Promise<Response>;
@@ -28,7 +28,7 @@ const profileErrors: Readonly<Record<string, readonly string[]>> = {
 const desktopErrors: Readonly<Record<string, readonly string[]>> = lifecycleSchema['x-devflow-http'].error_statuses;
 type Operation = 'register' | 'resolve-register' | 'revoke' | 'resolve-revoke' | 'get' | 'list' | 'history';
 const prefixes = { [PROFILES_CAPABILITY]: '/desktop-profiles/v1', [LOGICAL_PROFILES_CAPABILITY]: '/desktop-profiles/v2',
-  [COMBINED_PROFILES_CAPABILITY]: '/desktop-profiles/v3' } as const;
+  [COMBINED_PROFILES_CAPABILITY]: '/desktop-profiles/v3', [COMPACTION_PROFILES_CAPABILITY]: '/desktop-profiles/v4' } as const;
 interface ProfileDocumentCodec<Documents extends ProfilesDocuments> {
   encode<K extends ProfileKind>(kind: K, input: unknown): Buffer;
   decode<K extends ProfileKind>(kind: K, bytes: Uint8Array): Documents[K];
@@ -312,6 +312,12 @@ export class LogicalDesktopProfileClient extends ProfileHttpClient<LogicalProfil
 export class CombinedDesktopProfileClient extends ProfileHttpClient<CombinedProfilesDocuments> {
   constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: ProfileClientOptions = {}) {
     super(binding, listening, options, new CombinedProfilesCodec(), COMBINED_PROFILES_CAPABILITY);
+  }
+}
+
+export class CompactionDesktopProfileClient extends ProfileHttpClient<CompactionProfilesDocuments> {
+  constructor(binding: BackendBinding, listening: Listening | OwnerListening, options: ProfileClientOptions = {}) {
+    super(binding, listening, options, new CompactionProfilesCodec(), COMPACTION_PROFILES_CAPABILITY);
   }
 }
 

@@ -17,17 +17,17 @@ from devflow.agent.decisions import DecisionBasis
 from devflow.agent.documents.graph import decode_graph_document, encode_graph_document
 from devflow.context.builder import canonical_bytes
 from devflow.context.compaction_instruction import compaction_instruction
-from devflow.context.compaction_formal import FORMAT as FORMAL_FACT_FORMAT
+from devflow.context.compaction_formal import FORMAT as FORMAL_FACT_FORMAT, TURN_FORMAT as TURN_FACT_FORMAT
 from devflow.context.documents import decode_context_document as decode_context_v1
 from devflow.context.documents_v2 import decode_context_document
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import agent_context, compaction
-from devflow.application.context.compaction import POLICY_ID, selection_command, selection_response
+from devflow.application.context.compaction import POLICY_ID, TURN_POLICY_ID, require_complete_turns, selection_command, selection_response
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.agent.state.compaction_request import CompactionRequest
-from devflow.context.compaction_selection_port import CompactionSourceSelection, SelectedFormalResult
+from devflow.context.compaction_selection_port import CompactionSourceSelection, SelectedFormalResult, SelectedHistoricalUser
 from devflow.application.common.artifacts import ArtifactRef
 from devflow.context.ports import SourceGuard, SourceVersion
 from devflow.context.historical import HistoricalRunResult
@@ -161,6 +161,12 @@ def _selection(value: Any) -> CompactionSourceSelection:
         unit = SelectedFormalResult(item["unit_id"], item["ordinal"], item["unit_sha256"], source,
             item["origin_run_id"], item["origin_status"], item["message_id"], item["message_version"],
             item["size_bytes"], None if item["original_ref"] is None else ArtifactRef(**item["original_ref"]))
+        if "input_entry_id" in item:
+            if item["input_entry_id"] is not None:
+                validate("common.schema.json", item["input_entry_id"], "Id", version=2)
+            unit = SelectedHistoricalUser(unit.unit_id, unit.ordinal, unit.unit_sha256, unit.source,
+                unit.origin_run_id, unit.origin_status, unit.message_id, unit.message_version,
+                unit.size_bytes, unit.original_ref, item["input_entry_id"], item["validation_status"])
         _same(asdict(unit), item)
         units.append(unit)
     result = CompactionSourceSelection(value["selection_id"], value["policy_id"],
@@ -170,6 +176,10 @@ def _selection(value: Any) -> CompactionSourceSelection:
         ArtifactRef(**value["assembly_ref"]), ArtifactRef(**value["exposure_ref"]),
         tuple(units))
     _same(asdict(result), value)
+    if result.policy_id == TURN_POLICY_ID:
+        require_complete_turns(result.units)
+    else:
+        _require(result.policy_id == POLICY_ID and all(type(unit) is SelectedFormalResult for unit in units))
     _require(len({unit.unit_id for unit in units}) == len(units)
              and len({unit.source.source_id for unit in units}) == len(units)
              and sum(unit.size_bytes for unit in units) <= 512 * 1024)
@@ -205,9 +215,12 @@ def _material(tx: SqliteUnitOfWork, selection: CompactionSourceSelection,
     _same(data["context_sha256"], selection.basis.sources.context_sha256)
     _same(data["material_sha256"], response["material_sha256"])
     _same([data["sha256"], data["facts_sha256"]], [context["data_sha256"], context["facts_sha256"]])
-    _require(type(response["facts"]) is list and len(response["facts"]) == len(selection.units))
+    validation = {unit.origin_run_id: unit.validation_status for unit in selection.units
+                  if isinstance(unit, SelectedHistoricalUser)}
+    formal_units = tuple(unit for unit in selection.units if not isinstance(unit, SelectedHistoricalUser))
+    _require(type(response["facts"]) is list and len(response["facts"]) == len(formal_units))
     factual = []
-    for unit, fact in zip(selection.units, response["facts"], strict=True):
+    for unit, fact in zip(formal_units, response["facts"], strict=True):
         _require(set(fact) == {"source_id", "kind", "reference", "size_bytes"})
         reference = fact["reference"]
         _require(set(reference) == {"fact_id", "category", "excerpt_ids", "projection_sha256"})
@@ -219,8 +232,10 @@ def _material(tx: SqliteUnitOfWork, selection: CompactionSourceSelection,
             unit.message_id, unit.message_id, unit.message_version, unit.source.sha256,
             selection.session_id, selection.workspace_id, unit.source, ""))
         metadata.pop("content")
-        content = canonical_bytes({"format": FORMAL_FACT_FORMAT, "result": metadata,
-                                   "source_size_bytes": unit.size_bytes})
+        document = {"format": FORMAL_FACT_FORMAT, "result": metadata, "source_size_bytes": unit.size_bytes}
+        if validation.get(unit.origin_run_id) is not None:
+            document.update(format=TURN_FACT_FORMAT, validation_status=validation[unit.origin_run_id])
+        content = canonical_bytes(document)
         _same([sha256(content).hexdigest(), len(content)], [reference["projection_sha256"], fact["size_bytes"]])
         factual.append({"reference": reference, "source_id": unit.source.source_id,
                         "kind": fact["kind"], "content": content.decode()})
@@ -277,8 +292,7 @@ def _load(tx: SqliteUnitOfWork, identity: GraphIdentity, original: ModelRoleRequ
     _same(asdict(registered_original), {"run_id": identity.run_id, "guard": asdict(selection.basis.sources),
         **{key: asdict(getattr(selection, key)) for key in ("input_ref", "manifest_ref", "assembly_ref", "exposure_ref")}})
     command = selection_command(identity, original, tuple(unit.unit_id for unit in selection.units))
-    _require(selection.policy_id == POLICY_ID
-             and selection.selection_id == "selection_" + sha256(canonical_bytes(command)).hexdigest())
+    _require(selection.selection_id == "selection_" + sha256(canonical_bytes(command)).hexdigest())
     selection_hash, selection_receipt = selection_response(selection)
     _same(_receipt(tx, "compaction_selection:" + identity.run_id, original.request_id, command), selection_receipt)
     _require(context_binding["selection_sha256"] == selection_hash)

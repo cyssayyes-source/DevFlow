@@ -146,6 +146,23 @@ def history(
     return result
 
 
+def history_catalog(tx: SqliteUnitOfWork, run_id: str, session_id: str) -> list[sqlite3.Row]:
+    """Keep ranking hints local and bounded, even for artifact-backed results."""
+    result: list[sqlite3.Row] = tx.execute(
+        "SELECT s.ordinal,s.source_message_id,s.source_version,m.role,m.run_id AS origin_run_id,"
+        "r.status AS origin_status,r.validation_status,m.source_input_entry_id,"
+        "COALESCE(length(CAST(m.content AS BLOB)),a.size) AS content_bytes,"
+        "CASE WHEN m.role='user' THEN substr(m.content,1,512) END AS hint,"
+        "CASE WHEN m.content IS NOT NULL THEN length(json_quote(m.content)) ELSE a.size END AS quoted_size "
+        "FROM run_source_messages s LEFT JOIN messages m ON m.id=s.source_message_id "
+        "AND m.version=s.source_version AND m.session_id=? AND m.status='final' AND m.usage_class!='superseded' "
+        "LEFT JOIN runs r ON r.id=m.run_id AND r.session_id=m.session_id "
+        "LEFT JOIN artifacts a ON a.id=m.content_ref AND a.run_id=m.run_id "
+        "WHERE s.run_id=? ORDER BY s.ordinal", (session_id, run_id),
+    ).fetchall()
+    return result
+
+
 def adopted_steps(tx: SqliteUnitOfWork, run_id: str, epoch: int) -> list[sqlite3.Row]:
     result: list[sqlite3.Row] = tx.execute(
         "SELECT s.id FROM model_steps s JOIN model_attempts a ON a.id=s.accepted_attempt_id WHERE "

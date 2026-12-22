@@ -84,6 +84,8 @@ class GenericRequestMeter:
                 raise ContextError("CONTEXT_INVALID", "Preloaded artifact bytes exceed their limit")
             frozen_artifacts[identifier] = content
         self._projector = projector
+        # The byte estimate adds only positive per-byte and per-item costs.
+        self.supports_monotone_trimming = getattr(projector, "independent_history_items", False) is True
         self._profile, self._profile_hash = profile, profile_hash
         self._boundary = {
             "role": role, "tool_catalog": catalog, "tool_exposure_ref": reference,

@@ -89,11 +89,16 @@ def stage_creation(
     recheck(configuration, prepared.binding)
     if ledger.has_active_run(session_id):
         raise RunCreationError("SESSION_HAS_ACTIVE_RUN")
+    strategy = configuration.get("context_selection")
+    selection_version = history.selection_version(request, strategy)
     if expected_sources is not None and request.get("history_selection") == "automatic.v1":
         frozen = loads(expected_sources)
-        sources = history.source_messages(ledger.history, session_id, [item["id"] for item in frozen])
+        sources = history.source_messages(
+            ledger.history, session_id, [item["id"] for item in frozen],
+            include_applied=selection_version == history.HISTORY_V2,
+        )
     else:
-        sources = history.selected_sources(ledger.history, session_id, request)
+        sources = history.selected_sources(ledger.history, session_id, request, context_selection=strategy)
     if expected_sources is not None and encode_snapshot(sources) != expected_sources:
         raise RunCreationError("RUN_CREATION_SOURCES_CHANGED")
     now = datetime.now(timezone.utc)
@@ -195,7 +200,7 @@ def stage_creation(
             "run_id": run_id,
             "trigger_message": message,
             "source_messages": sources,
-            "selection_version": request.get("history_selection", "explicit-current-v1"),
+            "selection_version": selection_version,
             "config_hash": config_hash,
         }
     )

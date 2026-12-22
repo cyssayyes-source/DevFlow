@@ -35,6 +35,10 @@ from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_disp
 from devflow.runtime.models import ModelGateway, ModelProtocol
 from devflow.runtime.model_retry import ModelRetryService
 from devflow.runtime.replay_sources import AcquiredReplay
+from devflow.runtime.replay_catalog import replay_candidates
+from devflow.runtime.compaction_reuse import find_segments, segment_unit
+from devflow.runtime.role_selection import RoleSelection, plan_selection
+from devflow.application.runs.history import ACTIVE_SELECTION
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import (
     AcceptanceEvidence, ModelOutcome, ModelRoleRequest, ObservationProgress,
@@ -71,6 +75,10 @@ _REFRESH_CODES = frozenset({"AGENT_CONTEXT_REQUIRED", "CONTEXT_SOURCE_INVALIDATE
 
 
 class _Meter:
+    # measure_dispatch is restricted to the built-in generic and attempt
+    # providers, all with independent history items and a fixed byte policy.
+    supports_monotone_trimming = True
+
     def __init__(self, spec: FrozenModelDispatchSpec, material: Mapping[str, bytes],
                  replay: Mapping[str, bytes]) -> None:
         self.spec, self.material, self.replay = spec, material, replay
@@ -372,8 +380,9 @@ class AgentRuntimeService:
         return self.gateway.prepared(row)
 
     def _acquired(self, identity: GraphIdentity, request: sqlite3.Row, instruction: ArtifactRef,
-                  now: datetime, *,
-                  preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> tuple[AcquiredSource, ...]:
+                  now: datetime, *, capacity: CapacityPolicy, tokens_per_byte: int,
+                  preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None,
+                  ) -> tuple[tuple[AcquiredSource, ...], RoleSelection | None]:
         with self.database.transaction() as tx:
             run = self.sources.require_source_run(tx, identity.run_id)
             if (run["received_input_seq"], run["applied_input_seq"], run["context_revision"]) != (
@@ -381,19 +390,43 @@ class AgentRuntimeService:
                 raise AdmissionDenied("AGENT_CONTEXT_SUPERSEDED")
             trigger = agent_roles.trigger(tx, identity.run_id)
             inputs = agent_roles.applied_inputs(tx, identity.run_id, request["based_input_seq"])
-            history = agent_roles.history(tx, identity.run_id)
-        if trigger is None or 3 + len(inputs) + len(history) > 128:
+            policy = loads(run["config_snapshot"]).get("context_selection")
+            history = (agent_roles.history_catalog(tx, identity.run_id, run["session_id"])
+                       if policy else agent_roles.history(tx, identity.run_id))
+            if policy:
+                self.ledger.require_ledger_run(tx, identity)
+                catalog = replay_candidates(tx, identity, request["purpose_ref"])
+                segments = find_segments(tx, run, history) if policy == ACTIVE_SELECTION else ()
+                frozen = self.sources._history_selection(tx, identity.run_id)
+                if len(frozen.entries) != len(history) or frozen.include_applied != (policy == ACTIVE_SELECTION):
+                    raise AdmissionDenied("CONTEXT_HISTORY_SELECTION_CHANGED")
+        if trigger is None or 3 + len(inputs) + (0 if policy else len(history)) > 128:
             raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
-        acquired = [self.sources.acquire(identity.run_id, instruction.artifact_id, kind="artifact", server_now=now)]
-        acquired.extend(self.sources.acquire_many(identity.run_id, tuple((row["source_message_id"],
-            "historical_user" if row["role"] == "user" else "formal_result") for row in history), server_now=now))
-        acquired.append(self.sources.acquire(identity.run_id, trigger[0], kind="trigger", server_now=now))
-        acquired.extend(self.sources.acquire(identity.run_id, row[0], kind="input", server_now=now) for row in inputs)
-        acquired.append(self.sources.prepare_role_state(identity, request["id"], role=request["role"],
+        instruction_source = self.sources.acquire(identity.run_id, instruction.artifact_id, kind="artifact", server_now=now)
+        current = [self.sources.acquire(identity.run_id, trigger[0], kind="trigger", server_now=now)]
+        current.extend(self.sources.acquire(identity.run_id, row[0], kind="input", server_now=now) for row in inputs)
+        current.append(self.sources.prepare_role_state(identity, request["id"], role=request["role"],
             step_id=request["plan_step_id"], preparation_check=preparation_check))
-        return tuple(acquired)
+        selection = None
+        if policy:
+            selection = plan_selection(policy, history, catalog, (instruction_source, *current), capacity, tokens_per_byte, segments)
+            admitted = {sid for group in selection.admitted("history") for sid in group.source_ids}
+            history = [row for row in history if row["source_message_id"] in admitted]
+        prior = self.sources.acquire_many(identity.run_id, tuple((row["source_message_id"],
+            "historical_user" if row["role"] == "user" else "formal_result") for row in history), server_now=now)
+        if selection is not None:
+            selection, prior = selection.check_projections(prior)
+        return (instruction_source, *prior, *current), selection
 
-    def _replays(self, identity: GraphIdentity, now: datetime) -> tuple[AcquiredReplay, ...]:
+    def _replays(self, identity: GraphIdentity, now: datetime,
+                 selection: RoleSelection | None = None) -> tuple[AcquiredReplay, ...]:
+        if selection is not None:
+            admitted = selection.admitted("replay")
+            acquired = tuple(self.sources.replay.acquire(identity, item.group_id, server_now=now) for item in admitted)
+            for group, replay in zip(admitted, acquired):
+                if group.source_ids != tuple(source.source_id for source in replay.sources):
+                    raise AdmissionDenied("CONTEXT_REPLAY_BINDING_MISMATCH")
+            return acquired
         with self.database.transaction() as tx:
             self.ledger.require_ledger_run(tx, identity)
             rows = agent_roles.adopted_steps(tx, identity.run_id, identity.execution_epoch)
@@ -405,8 +438,11 @@ class AgentRuntimeService:
                instruction: ArtifactRef, *,
                preparation_check: Callable[[SqliteUnitOfWork, GraphIdentity], None] | None = None) -> None:
         now, value = self.scheduler.clock(), spec.document()
-        acquired = self._acquired(identity, request, instruction, now, preparation_check=preparation_check)
-        replays = self._replays(identity, now)
+        capacity = CapacityPolicy(**value["capacity"])
+        acquired, selection = self._acquired(identity, request, instruction, now,
+            capacity=capacity, tokens_per_byte=value["estimate_policy"]["tokens_per_byte"],
+            preparation_check=preparation_check)
+        replays = self._replays(identity, now, selection)
         source_versions = tuple(item.source for item in acquired) + tuple(source for item in replays for source in item.sources)
         if len(source_versions) > 128:
             raise AdmissionDenied("AGENT_CONTEXT_SOURCE_LIMIT")
@@ -431,9 +467,17 @@ class AgentRuntimeService:
             # With equal optional priority, drop the weaker experience first,
             # before formal history or any current input.
             units.append(self.sources.experience_unit(experience, unit_id="unit_" + str(len(units)), ordinal=len(units)))
-        units.extend(self.sources.prepare_unit(item, unit_id="unit_" + str(index), ordinal=index,
-            mandatory=item.kind not in {"formal_result", "historical_user"}, server_now=now)
-            for index, item in enumerate(acquired[1:-1], start=len(units)))
+        reused = {sid: segment for segment in selection.segments for sid in segment.source_ids} if selection else {}
+        for source in acquired[1:-1]:
+            segment = reused.get(source.source.source_id)
+            if segment is None:
+                units.append(self.sources.prepare_unit(source, unit_id="unit_" + str(len(units)), ordinal=len(units),
+                    mandatory=source.kind not in {"formal_result", "historical_user"}, server_now=now))
+            elif segment.source_ids[0] == source.source.source_id:
+                with self.database.transaction() as tx:
+                    run = self.sources.require_source_run(tx, identity.run_id)
+                    units.append(segment_unit(self.sources, tx, run, segment, unit_id="unit_" + str(len(units)),
+                                              ordinal=len(units), now=now))
         for item in replays:
             mandatory = any(source.source_id == request["purpose_ref"] for source in item.sources)
             units.append(item.unit(unit_id="unit_" + str(len(units)), ordinal=len(units), mandatory=mandatory))
@@ -446,11 +490,12 @@ class AgentRuntimeService:
                 "execution_epoch": identity.execution_epoch, "based_input_seq": request["based_input_seq"],
                 "context_revision": request["context_revision"]}
         def build(material: Mapping[str, bytes], replay: Mapping[str, bytes]) -> PreparedContext:
-            return GenericContextBuilder(_Meter(spec, material, replay), tool_exposure_ref=value["tool_exposure_ref"]).build(
+            return GenericContextBuilder(_Meter(spec, material, replay), tool_exposure_ref=value["tool_exposure_ref"],
+                selection=selection.manifest() if selection else None).build(
                 assembly_id=request["id"], context=context, model_profile=value["model_binding"]["profile"],
-                role=request["role"], units=tuple(units), sources=source_versions,
+                role=request["role"], units=selection.rank(units) if selection else tuple(units), sources=source_versions,
                 exposure=ToolExposureSnapshot(canonical_bytes(exposure), value["tool_exposure_ref"]["sha256"]),
-                capacity=CapacityPolicy(**value["capacity"]), server_now=now)
+                capacity=capacity, server_now=now)
 
         publication = self.sources.build_context(identity.run_id, dispatch=spec,
             response_refs=tuple(item.response_ref for item in replays), build=build, server_now=now,

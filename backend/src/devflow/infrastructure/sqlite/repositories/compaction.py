@@ -471,3 +471,25 @@ def successors_for_ready(tx: SqliteUnitOfWork, run_id: str, ready_id: str) -> li
     return tx.execute(
         "SELECT id FROM compaction_successors WHERE run_id=? AND ready_id=?", (run_id, ready_id)
     ).fetchall()
+
+
+def adopted_turns(tx: SqliteUnitOfWork, session_id: str, workspace_id: str,
+                  successor_id: str | None = None) -> list[sqlite3.Row]:
+    """Metadata index only. Every chosen view still needs an adoption receipt and current sources."""
+    rows: list[sqlite3.Row] = tx.execute(
+        "SELECT s.id,s.run_id,json_extract(s.binding,'$.request') AS request,"
+        "json_extract(c.binding,'$.original.identity') AS identity,"
+        "json_extract(c.binding,'$.original.units') AS units,"
+        "json_extract(c.binding,'$.instruction') AS instruction,"
+        "json_extract(g.dispatch_spec,'$.model_binding') AS model_binding,"
+        "json_extract(g.dispatch_spec,'$.provider_binding') AS provider_binding,"
+        "json_extract(h.binding,'$.history_ref.size_bytes') AS size_bytes "
+        "FROM compaction_adoptions a JOIN compaction_successors s ON s.id=a.successor_id AND s.run_id=a.run_id "
+        "JOIN runs r ON r.id=s.run_id JOIN compaction_ready h ON h.id=s.ready_id AND h.run_id=r.id "
+        "JOIN compaction_contexts c ON c.assembly_id=s.ready_id AND c.run_id=r.id "
+        "JOIN generic_context_assemblies g ON g.assembly_id=c.assembly_id AND g.run_id=r.id "
+        "WHERE r.session_id=? AND r.workspace_id=? AND (? IS NULL OR s.id=?) "
+        "AND json_extract(c.binding,'$.original.policy_id')='closed-turn-source-selection.v2' "
+        "ORDER BY a.rowid DESC LIMIT 100", (session_id, workspace_id, successor_id, successor_id),
+    ).fetchall()
+    return rows

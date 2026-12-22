@@ -28,6 +28,14 @@ class SelectedFormalResult:
 
 
 @dataclass(frozen=True, slots=True)
+class SelectedHistoricalUser(SelectedFormalResult):
+    """A trigger or applied input sharing the terminal Run of its closing result."""
+
+    input_entry_id: str | None
+    validation_status: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class CompactionSourceSelection:
     """An immutable selection receipt, not permission to replace its input.
 

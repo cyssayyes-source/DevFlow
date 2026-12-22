@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from contracts.events import validate_event
@@ -17,6 +18,8 @@ from devflow.conversations.messages import MessageRepository
 from devflow.infrastructure.credentials.persistent import SqliteProviderConfigurations
 from tests.support.sqlite import fresh_database
 from devflow.infrastructure.sqlite import SqliteDatabase
+from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
+from devflow.application.runs.history import ACTIVE_SELECTION, SHADOW_SELECTION
 from devflow.infrastructure.sqlite.tool_metadata import SqliteToolMetadata
 from devflow.application.common.credentials import ProviderBinding
 from devflow.application.common.errors import IdempotencyConflict
@@ -334,6 +337,25 @@ class RunCreationTests(unittest.TestCase):
             sources = self.service.selected_sources(tx, "session", {"history_selection": "automatic.v1"})
         self.assertEqual([item["id"] for item in sources], [f"history_{index:03d}" for index in range(13, 100)])
         self.assertEqual(sum(len(item["content"].encode("utf-8")) for item in sources), 1_044_000)
+
+    def test_active_history_skips_whole_oversized_turn_and_ignores_truncated_start(self):
+        self.source('older')
+        self.source('latest')
+        rows = [
+            ('latest', None, 'user', None, 20),
+            ('large_result', 'large', 'assistant', None, 1_048_577),
+            ('large_guidance', 'large', 'user', 'entry', 20),
+            ('large_trigger', 'large', 'user', None, 20),
+            ('older', None, 'user', None, 20),
+            ('orphan_guidance', 'truncated', 'user', 'orphan', 20),
+        ]
+        candidates = [dict(zip(('id', 'run_id', 'role', 'source_input_entry_id', 'content_bytes'), row)) for row in rows]
+        request = {'history_selection': 'automatic.v1'}
+        with self.db.transaction() as tx, patch.object(SqliteHistoryReader, 'candidates', return_value=candidates):
+            for policy, expected in ((ACTIVE_SELECTION, ['older', 'latest']), (SHADOW_SELECTION, ['latest']),
+                                     (None, ['latest'])):
+                selected = self.service.selected_sources(tx, 'session', request, context_selection=policy)
+                self.assertEqual([item['id'] for item in selected], expected)
 
     def test_automatic_history_materializes_only_newest_100_eligible_messages(self):
         for index in range(110):

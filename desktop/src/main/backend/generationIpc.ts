@@ -12,7 +12,7 @@ import type { GenerationProfileJournalPort, ProfileJournalEntry } from './genera
 import { validateAttemptJournal, type GenerationAttemptJournalPort, type GenerationAttemptRecord } from './generationAttemptJournal.js';
 import { canonicalLifecycleJson, freezeLifecycle } from './lifecycleCodec.js';
 import type { NativeDesktopAgent, ProfileMutationOutcome } from './nativeDesktopAgent.js';
-import { canonicalProfileEndpoint, ProfilesCodec, LogicalProfilesCodec, CombinedProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
+import { canonicalProfileEndpoint, ProfilesCodec, LogicalProfilesCodec, CombinedProfilesCodec, CompactionProfilesCodec, type RegisterRequest, type RevokeRequest } from './profilesCodec.js';
 import type { DesktopProfileClient } from './profileClient.js';
 import type { GenerationAttemptView, GenerationPrepareInput, LegacyGenerationPrepareInput, GenerationProfileMutationView, GenerationProfileProposal,
   GenerationProfileView, GenerationProfileInspection, NativeGenerationState } from '../../shared/nativeGeneration.js';
@@ -23,7 +23,7 @@ type MainAgent<Request extends RequestDocument, Prepared extends PreparedDocumen
   prepare(configId: string, request: Request): Promise<PreparedNativeGeneration<Prepared>>;
 };
 export interface GenerationIpcBackend<Request extends RequestDocument = PrepareRequest, Prepared extends PreparedDocument = PreparedGeneration> {
-  readonly profileProtocol?: 'desktop-profiles.v2' | 'desktop-profiles.v3';
+  readonly profileProtocol?: 'desktop-profiles.v2' | 'desktop-profiles.v3' | 'desktop-profiles.v4';
   profilesClient(): Pick<DesktopProfileClient, 'instanceId' | 'get'> | undefined;
   generationClient(): GenerationPort<Request, Prepared> | undefined;
   workbenchTransport(write: boolean): BackendHttpTransport | undefined;
@@ -284,8 +284,12 @@ class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends Pr
     identifier(value.providerConfigId);
     const credential = generationCredentialSource(value.credential);
     const endpoint = canonicalProfileEndpoint(value.endpoint as string);
-    const configId = `desktop_${createHash('sha256').update(canonicalLifecycleJson([value.providerConfigId, value.modelId])).digest('hex')}`;
-    const codec = binding.backend.profileProtocol === 'desktop-profiles.v3' ? new CombinedProfilesCodec() : this.#profileCodec;
+    // A v4 registration must not overwrite the user's original v3 profile on rollback.
+    const compaction = binding.backend.profileProtocol === 'desktop-profiles.v4';
+    const key = [value.providerConfigId, value.modelId];
+    if (compaction) key.push(binding.backend.profileProtocol);
+    const configId = `desktop_${createHash('sha256').update(canonicalLifecycleJson(key)).digest('hex')}`;
+    const codec = compaction ? new CompactionProfilesCodec() : binding.backend.profileProtocol === 'desktop-profiles.v3' ? new CombinedProfilesCodec() : this.#profileCodec;
     codec.validate('Proposal', { config_id: configId, expected_version: null, provider_id: value.providerId,
       endpoint, model_id: value.modelId, credential_ref: 'unbound', thinking: value.thinking, streaming: value.streaming });
     requireGenerationCredentialTarget(credential, { endpoint, purpose: 'generation', trusted_local_development: false,
@@ -359,7 +363,9 @@ class RetainedGenerationIpc<Request extends RequestDocument, Prepared extends Pr
   }
   private mutationResult(entry: Mutation, result: ProfileMutationOutcome): GenerationProfileMutationView {
     if (result.outcome === 'observed' && entry.credential && result.result.selection_mode === 'current_on_prepare'
-      && result.result.record?.status === 'current' && (this.logical
+      && result.result.record?.status === 'current'
+      && (this.#binding?.backend.profileProtocol === 'desktop-profiles.v4') === ('compaction_policy' in result.result.record)
+      && (this.logical
         ? 'limits_mode' in result.result.record && result.result.record.limits_mode === 'loop_only.v1'
         : !('limits_mode' in result.result.record))) {
       this.#profiles.set(entry.configId, freezeLifecycle({ record: result.result.record, credential: entry.credential }));

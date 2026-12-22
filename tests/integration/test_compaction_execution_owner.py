@@ -33,6 +33,7 @@ from tests.runtime.support import RuntimeFixture
 @unittest.skipUnless(os.name == "nt", "Uses ExecutionOwnerTests' real Windows process and workspace")
 class CompactionExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTestCase):
     provider_id, native_read, streaming, question_before_plan = "openai", False, False, False
+    closed_turns = False
     history = False
     invalid_summary = False
     wire_response = support.ExecutionOwnerTests.wire_response
@@ -56,7 +57,7 @@ class CompactionExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTest
             catalog=self.catalog, actor_tools=(), capabilities=frozenset({"workspace_read"}),
             graph_version=FALLBACK_GRAPH_VERSION, state_schema_version=FALLBACK_STATE_VERSION,
             max_tool_calls=1, max_output_tokens=1000, timeout_seconds=30, streaming=False,
-            capacity=CapacityPolicy(**value["capacity"]),
+            capacity=CapacityPolicy(36000, 30000, 1000, 1000) if self.closed_turns else CapacityPolicy(**value["capacity"]),
             estimate_policy=replace(ByteEstimatePolicy(**value["estimate_policy"]),
                 profile_sha256=sha256(canonical_bytes(self.profile)).hexdigest()),
             requirements=decode_agent_document(canonical_bytes(value["requirements"]), expected_type=PlanRequirements),
@@ -66,19 +67,24 @@ class CompactionExecutionOwnerTests(RuntimeFixture, unittest.IsolatedAsyncioTest
                 for name in ("provider_id", "model_id", "api_profile")} | {"configuration_ref": self.binding.config_id},
             "execution_limits": {"mode": "loop_only.v1", "max_loops": 2}}
         self.history_ids = self.seed_history() if self.history else []
+        if self.closed_turns:
+            with patch.object(self.runs, "_context_selection", "role-budget.v1"):
+                return self.runs.create_profiled(session or self.session, self.creation | {"history_selection": "automatic.v1"},
+                    idempotency_key=key, profiles=TrustedRunProfiles((self.profiled,)))
         request = self.creation | {"source_message_ids": self.history_ids}
         return self.runs.create_profiled(session or self.session, request, idempotency_key=key,
             profiles=TrustedRunProfiles((self.profiled,)))
 
-    def seed_history(self):
+    def seed_history(self, prefix="history"):
         # Only historical formal results are seeded. The active Run, profile,
         # role requests, contexts and every execution decision use real services.
         identifiers = []
-        for index, status in enumerate(("failed", "cancelled")):
-            prior = self.runs.create_profiled(self.session, self.creation, idempotency_key=f"history_{index}",
+        statuses = ("failed",) if self.closed_turns else ("failed", "cancelled")
+        for index, status in enumerate(statuses):
+            prior = self.runs.create_profiled(self.session, self.creation, idempotency_key=f"{prefix}_{index}",
                 profiles=TrustedRunProfiles((self.profiled,)))
             content = status + ": unresolved original work. " + "Original detail remains unresolved. " * 240
-            identifier = f"history_result_{index}"
+            identifier = f"{prefix}_result_{index}"
             now = self.now.isoformat()
             with self.db.transaction() as tx:
                 tx.execute("UPDATE runs SET status=?,finished_at=? WHERE id=?", (status, now, prior["id"]))
@@ -202,6 +208,49 @@ class AutomaticCompactionOwnerTests(CompactionExecutionOwnerTests):
             original = tx.execute("SELECT input_ref FROM generic_context_assemblies WHERE run_id=? AND assembly_id=?",
                                   (self.run["id"], ordinary["request_id"])).fetchone()
         self.assertEqual(ordinary["input_artifact_id"], original[0])
+
+
+class ClosedTurnOwnerTests(AutomaticCompactionOwnerTests):
+    closed_turns = True
+
+    async def test_automatic_summary_adopts_useful_successor_under_original_owner(self):
+        await super().test_automatic_summary_adopts_useful_successor_under_original_owner()
+        summary = self.rows("compaction_ready")[0]
+        binding = loads(summary["binding"])
+        view = loads(self.store.read_internal(ArtifactRef(**binding["history_ref"]), run_id=self.run["id"]))
+        self.assertEqual(view["format"], "devflow.compaction-history.turns.v2")
+        self.assertEqual([item.get("status") for item in view["sources"]], [None, "failed"])
+        self.assertTrue(all(item["validation_status"] == "not_run" for item in view["sources"] if "status" in item))
+        await self._follow_up()
+        self.assertEqual([role for role, _ in self.requests].count("compactor"), 1)
+
+    async def test_incremental_summary_never_summarizes_the_previously_adopted_view(self):
+        await self.execute()
+        # The previous task just closed. Its formal result is new evidence too.
+        previous, = [row["id"] for row in self.rows("messages") if row["usage_class"] == "run_result"]
+        next_ids = [previous, *self.seed_history(prefix="additional")]
+        await self._follow_up()
+        self.assertEqual([role for role, _ in self.requests].count("compactor"), 2)
+        record, = self.rows("compaction_contexts")
+        selected = loads(record["binding"])["original"]["units"]
+        self.assertEqual([unit["message_id"] for unit in selected if "input_entry_id" not in unit], next_ids)
+        self.assertTrue(set(self.history_ids).isdisjoint(unit["message_id"] for unit in selected))
+
+    async def _follow_up(self):
+        original = self.run["id"]
+        with patch.object(self.runs, "_context_selection", "role-budget.v1"):
+            self.run = self.runs.create_profiled(self.session, self.creation | {"history_selection": "automatic.v1"},
+                idempotency_key="reuse", profiles=TrustedRunProfiles((self.profiled,)))
+        owner = self.execution
+        driver = owner.start(self.run["id"])
+        outcome = await asyncio.wait_for(driver.wait(), 300)
+        await asyncio.wait_for(driver.supervisor.wait(), 10)
+        self.assertEqual(outcome.reason, "MODEL_LOOP_LIMIT_REACHED")
+        self.assertTrue(await owner.release_terminal(self.run["id"]))
+        self.assertNotEqual(self.run["id"], original)
+        manifests = [loads(row["manifest"]) for row in self.rows("generic_context_assemblies")]
+        self.assertTrue(any(group["kind"] == "summary" and group["preselected"]
+                            for manifest in manifests for group in manifest.get("selection", ())))
 
 
 if __name__ == "__main__":

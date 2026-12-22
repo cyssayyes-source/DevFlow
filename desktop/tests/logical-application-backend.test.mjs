@@ -62,7 +62,7 @@ test('logical application mode requires exact declared capabilities and preserve
   assert.equal(f.backend.logicalGenerationBackend(), undefined);
   const starting = f.backend.start(); assert.equal(f.backend.start(), starting); await starting;
   assert.equal(f.backend.state.phase, 'ready');
-  assert.equal(f.state.target.mode, 'logical_agent'); assert.equal(f.state.options.startupTimeoutMs, 20_000);
+  assert.equal(f.state.target.mode, 'logical_agent'); assert.equal(f.state.options?.startupTimeoutMs, undefined);
   assert.deepEqual(f.state.negotiation.requiredCapabilities, ['desktop.lifecycle', 'projection.read', 'desktop.owner_watch',
     ...BACKEND_AGENT_CAPABILITIES.logical_agent]);
   assert.equal(f.state.negotiation.protocolVersion, 2);
@@ -91,12 +91,27 @@ test('a missing independently negotiated logical capability never creates genera
   }
 });
 
+test('compaction mode requires its own profiles protocol while preserving automatic history v3', async (t) => {
+  const mode = 'compaction_agent';
+  const f = await fixture(t, { mode, capabilities: [...common, ...BACKEND_AGENT_CAPABILITIES[mode]] });
+  await f.backend.start();
+  assert.equal(f.state.target.mode, mode);
+  assert.equal(f.state.options?.startupTimeoutMs, undefined);
+  const composition = f.backend.logicalGenerationBackend();
+  assert.equal(composition.profileProtocol, 'desktop-profiles.v4');
+  assert.equal(composition.profilesClient(), f.client.createCompactionProfilesClient());
+  assert.ok(composition.createNativeAgent({ context: () => null }) instanceof LogicalDesktopAgent);
+  const old = await fixture(t, { mode, capabilities: [...common, ...BACKEND_AGENT_CAPABILITIES.logical_tools_agent] });
+  await old.backend.start();
+  assert.equal(old.backend.logicalGenerationBackend(), undefined);
+});
+
 test('explicit named-tools mode selects combined profiles and observation v2 after original readiness', async (t) => {
   const f = await fixture(t, { mode: 'logical_tools_agent',
     capabilities: [...common, ...BACKEND_AGENT_CAPABILITIES.logical_tools_agent] });
   await f.backend.start();
   assert.equal(f.state.target.mode, 'logical_tools_agent');
-  assert.equal(f.state.options.startupTimeoutMs, 20_000);
+  assert.equal(f.state.options?.startupTimeoutMs, undefined);
   const composition = f.backend.logicalGenerationBackend(); assert.ok(composition);
   assert.equal(composition.profileProtocol, 'desktop-profiles.v3');
   assert.equal(composition.profilesClient(), f.client.createCombinedProfilesClient());

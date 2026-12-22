@@ -1,7 +1,7 @@
 import { BackendHttpTransport, type BackendBinding } from './httpTransport.js';
 import { FrozenV2BackendContractCodec } from './contractCodec.js';
 import { DesktopGenerationClient, LogicalDesktopGenerationClient } from './generationClient.js';
-import { DesktopProfilesClient, LogicalDesktopProfileClient, CombinedDesktopProfileClient } from './profileClient.js';
+import { DesktopProfilesClient, LogicalDesktopProfileClient, CombinedDesktopProfileClient, CompactionDesktopProfileClient } from './profileClient.js';
 import { LocalIndexClient } from './localIndexClient.js';
 import { WorkspaceValidationClient } from './workspaceValidationClient.js';
 import { MEMORY_CANDIDATES_CAPABILITY, memoryCandidateTransfer } from './memoryCandidates.js';
@@ -42,6 +42,7 @@ export class DesktopLifecycleClient {
   #logicalGenerationClient: LogicalDesktopGenerationClient | undefined;
   #profilesClient: DesktopProfilesClient | undefined;
   #logicalProfilesClient: LogicalDesktopProfileClient | undefined;
+  #compactionProfilesClient: CompactionDesktopProfileClient | undefined;
   #combinedProfilesClient: CombinedDesktopProfileClient | undefined;
   #localIndexClient: LocalIndexClient | undefined;
   #workspaceValidationClient: WorkspaceValidationClient | undefined;
@@ -129,6 +130,13 @@ export class DesktopLifecycleClient {
       this.listening, { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
     this.#logicalProfilesClient = client;
     return client;
+  }
+
+  createCompactionProfilesClient(): CompactionDesktopProfileClient {
+    this.checkOpen();
+    return this.#compactionProfilesClient ??= new CompactionDesktopProfileClient(
+      { host: this.#host, port: this.#port, token: this.#token }, this.listening,
+      { fetch: this.#fetch, requestTimeoutMs: this.#timeoutMs });
   }
 
   createCombinedProfilesClient(): CombinedDesktopProfileClient {
@@ -230,6 +238,7 @@ export class DesktopLifecycleClient {
     this.#logicalGenerationClient?.retire();
     this.#profilesClient?.retire();
     this.#logicalProfilesClient?.retire();
+    this.#compactionProfilesClient?.retire();
     this.#combinedProfilesClient?.retire();
     this.#localIndexClient?.retire();
     this.#workspaceValidationClient?.retire();

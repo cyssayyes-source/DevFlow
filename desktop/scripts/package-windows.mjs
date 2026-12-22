@@ -74,6 +74,11 @@ if (backend.owner !== 'devflow-desktop-runtime' || backend.format !== 1 || backe
 await run(process.execPath, [npmCli, 'run', 'build:desktop']);
 const metadata = JSON.parse(await readFile(path.join(desktop, 'package.json'), 'utf8'));
 const lock = JSON.parse(await readFile(path.join(desktop, 'package-lock.json'), 'utf8'));
+const wheel = path.join(runtime, 'wheels', `devflow_backend-${metadata.version}-py3-none-any.whl`);
+if (lock.version !== metadata.version || lock.packages[''].version !== metadata.version
+  || backend.wheel_sha256 !== await hash(wheel)) {
+  throw new Error('Desktop and staged backend must have the same locked release version');
+}
 const electronVersion = lock.packages['node_modules/electron'].version;
 if (metadata.devDependencies.electron !== electronVersion) throw new Error('Electron must use an exact locked version');
 const archiveName = `electron-v${electronVersion}-win32-x64.zip`;

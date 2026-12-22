@@ -44,6 +44,7 @@ from devflow.infrastructure.sqlite.repositories.runs import has_claim
 from devflow.application.context.registration import stage_binding
 from devflow.application.context.evidence import MAX_ACCEPTANCES, check_acceptance_evidence, collect_acceptances, collect_evidence
 from devflow.runtime.model_dispatch import FrozenModelDispatchSpec, measure_dispatch
+from devflow.runtime.compaction_reuse import Segment, segment_unit
 from devflow.runtime.sources import AcquiredSource, ContextPublication, RegisteredContext, _Fact, _HistorySelection
 from devflow.runtime.sources_v2 import GenericContextSourceService
 from devflow.tools.validation import canonical_bytes
@@ -447,8 +448,10 @@ class AgentSourceService(GenericContextSourceService, RunSkillSource):
     @staticmethod
     def prepare_unit(source: AcquiredSource, *, unit_id: str, ordinal: int,
                      mandatory: bool = False, priority: int = 0, server_now: datetime) -> ContextUnit:
-        facts = loads(source.provenance)
-        if source.kind == "artifact" and facts.get("artifact_kind") == SKILL_CATALOG_KIND:
+        # Only artifacts need role-specific routing. The shared message
+        # projector decodes its own provenance, including historical messages.
+        artifact_kind = loads(source.provenance).get("artifact_kind") if source.kind == "artifact" else None
+        if artifact_kind == SKILL_CATALOG_KIND:
             if mandatory:
                 raise AdmissionDenied("CONTEXT_SOURCE_PROVENANCE_MISMATCH")
             try:
@@ -457,12 +460,12 @@ class AgentSourceService(GenericContextSourceService, RunSkillSource):
                 raise AdmissionDenied("SKILL_CATALOG_CORRUPT") from error
             return catalog_unit(frozen.project(), source_id=source.source.source_id,
                 unit_id=unit_id, ordinal=ordinal)
-        if source.kind == "artifact" and facts.get("artifact_kind") in workspace_context.ARTIFACT_KINDS:
+        if artifact_kind in workspace_context.ARTIFACT_KINDS:
             if mandatory:
                 raise AdmissionDenied("CONTEXT_SOURCE_PROVENANCE_MISMATCH")
-            return workspace_context.unit(source.content, kind=facts["artifact_kind"], content_hash=source.source.sha256,
+            return workspace_context.unit(source.content, kind=artifact_kind, content_hash=source.source.sha256,
                 source_id=source.source.source_id, unit_id=unit_id, ordinal=ordinal)
-        if source.kind != "artifact" or facts.get("artifact_kind") != _KIND:
+        if artifact_kind != _KIND:
             return GenericContextSourceService.prepare_unit(source, unit_id=unit_id, ordinal=ordinal,
                 mandatory=mandatory, priority=priority, server_now=server_now)
         if sha256(source.content).hexdigest() != source.source.sha256 or not mandatory:
@@ -488,7 +491,16 @@ class AgentSourceService(GenericContextSourceService, RunSkillSource):
         # The guard verifies files. Reconstruct the exact message from the same
         # transaction, without observing those files again for representation.
         memory = self._current_experiences(tx, run, memory_ids, server_now, verify_files=False) if memory_ids else {}
+        summaries = {tuple(item["source_ids"]): Segment(item["group_id"].removeprefix("summary_"), tuple(item["source_ids"]), item["size_bytes"])
+                     for item in manifest.get("selection", ()) if item["kind"] == "summary" and item["preselected"]}
         for unit, messages in self.replay.partition_units(tx, run, manifest, bundle, server_now):
+            segment = summaries.get(tuple(unit["source_ids"]))
+            if segment is not None:
+                expected = segment_unit(self, tx, run, segment, unit_id=unit["unit_id"], ordinal=unit["ordinal"],
+                                        now=server_now)
+                if unit["mandatory"] or tuple(messages) != expected.messages:
+                    raise AdmissionDenied("COMPACTION_REUSE_SCOPE_CHANGED")
+                continue
             source_id = unit["source_ids"][0]
             if source_id in memory:
                 expected_memory = self.experience_unit(memory[source_id], unit_id=unit["unit_id"], ordinal=unit["ordinal"])
@@ -545,6 +557,10 @@ class AgentSourceService(GenericContextSourceService, RunSkillSource):
             if len(snapshots) != 1:
                 raise AdmissionDenied("AGENT_CONTEXT_SNAPSHOT_REQUIRED")
             snapshot = self._snapshot(tx, identity.run_id, snapshots[0])
+            if manifest["assembly_id"] == snapshot["request_id"]:
+                policy = loads(self._run(tx, identity.run_id)["config_snapshot"]).get("context_selection")
+                if manifest["policy_version"] != (policy or "deterministic-context.v1"):
+                    raise AdmissionDenied("AGENT_CONTEXT_POLICY_MISMATCH")
             if snapshot["identity"] != asdict(identity) or snapshot["role"] != manifest["role"]:
                 raise AdmissionDenied("AGENT_CONTEXT_ROLE_MISMATCH")
             self._current_snapshot(tx, identity.run_id, snapshot, server_now)

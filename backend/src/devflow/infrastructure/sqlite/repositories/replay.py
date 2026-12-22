@@ -5,6 +5,47 @@ import sqlite3
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 
 
+def candidate_metadata(
+    tx: SqliteUnitOfWork, run_id: str, epoch: int, inline_limit: int,
+) -> list[sqlite3.Row]:
+    """Include newly settled steps before replay registration, in adoption order.
+
+    Read only ledger metadata. Group results contain references, never the data
+    artifacts themselves. The first invocation is used only for single-call reads.
+    """
+    return tx.execute(
+        """
+        SELECT s.id, s.response_ref, q.plan_step_id, g.group_ref, t.evidence_ref,
+               response.size AS response_size, COALESCE(evidence.size, 0) AS evidence_size,
+               COUNT(c.key) AS call_count,
+               SUM(MIN(?, COALESCE(json_extract(c.value, '$.value.result.data_ref.size_bytes'), 0))) AS data_size,
+               MAX(CASE WHEN c.key IS NULL THEN 0
+                        WHEN json_extract(c.value, '$.value.kind') = 'result'
+                         AND json_extract(c.value, '$.value.status') = 'succeeded'
+                         AND json_extract(c.value, '$.value.adopted') = 1
+                         AND json_extract(c.value, '$.value.result.kind') = 'completed' THEN 0
+                        ELSE 1 END) AS failed,
+               json_extract(m.document, '$.invocation.tool.tool_id') AS tool_id,
+               json_extract(m.document, '$.invocation.arguments.path') AS path,
+               json_extract(m.document, '$.invocation.arguments.start_line') AS start_line,
+               json_extract(m.document, '$.invocation.arguments.max_lines') AS max_lines,
+               json_extract(t.document, '$.calls[0].value.result.data_ref.sha256') AS data_hash,
+               json_extract(t.document, '$.calls[0].value.result.truncated') AS truncated
+        FROM model_steps s JOIN model_attempts a ON a.id = s.accepted_attempt_id
+        LEFT JOIN agent_role_requests q ON q.id = s.id AND q.run_id = s.run_id
+        LEFT JOIN artifacts response ON response.id = s.response_ref AND response.run_id = s.run_id
+        LEFT JOIN role_tool_groups g ON g.model_step_id = s.id AND g.run_id = s.run_id
+        LEFT JOIN role_tool_mappings m ON m.group_ref = g.group_ref AND m.ordinal = 0
+        LEFT JOIN tool_group_results t ON t.group_ref = g.group_ref AND t.run_id = s.run_id
+        LEFT JOIN artifacts evidence ON evidence.id = t.evidence_ref AND evidence.run_id = s.run_id
+        LEFT JOIN json_each(t.document, '$.calls') c
+        WHERE s.run_id = ? AND a.execution_epoch = ? AND s.role <> 'compactor'
+        GROUP BY s.id ORDER BY a.rowid
+        """,
+        (inline_limit, run_id, epoch),
+    ).fetchall()
+
+
 def accepted_attempt(tx: SqliteUnitOfWork, step_id: str, run_id: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = tx.execute(
         "SELECT s.*,a.request AS attempt_request,a.result AS attempt_result,"

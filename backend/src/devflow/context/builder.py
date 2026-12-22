@@ -179,6 +179,35 @@ class DeterministicContextBuilder:
     def __init__(self, meter: RequestMeter) -> None:
         self._meter = meter
 
+    def _removal_count(
+        self, selected: list[ContextUnit], removable: list[list[ContextUnit]],
+        normalized: dict[str, list[dict[str, Any]]], bundle_fields: dict[str, Any],
+        exposure: ToolExposureSnapshot, profile_hash: str, budget: int, byte_limit: int,
+    ) -> int:
+        """Find the first fitting prefix of removals after a validated, oversized request.
+
+        The parent already fits the assembly and message caps. Removing independently
+        replayable units cannot increase either. Only explicitly monotone wire meters
+        can skip intermediate requests. The caller measures the final selection again,
+        including the case where even the mandatory remainder is too large.
+        """
+        if len(removable) < 2 or getattr(self._meter, "supports_monotone_trimming", False) is not True:
+            return 1
+        low, high = 1, len(removable)
+        while low < high:
+            count = (low + high) // 2
+            excluded = {unit.unit_id for group in removable[:count] for unit in group}
+            messages = [message for unit in selected if unit.unit_id not in excluded
+                        for message in normalized[unit.unit_id]]
+            candidate = loads(canonical_bytes({**bundle_fields, "messages": messages}))
+            measured = self._meter.measure(candidate, exposure)
+            self._measurement(measured, profile_hash)
+            if measured.input_tokens <= budget and measured.request_bytes <= byte_limit:
+                high = count
+            else:
+                low = count + 1
+        return low
+
     def _bundle_fields(
         self, context: Mapping[str, Any], model_profile: Mapping[str, Any],
         role: Role, projection: dict[str, Any], exposure: ToolExposureSnapshot,
@@ -238,6 +267,7 @@ class DeterministicContextBuilder:
         ordered = sorted(units, key=lambda unit: unit.ordinal)
         candidate_size = 0
         normalized: dict[str, list[dict[str, Any]]] = {}
+        unit_digests: dict[str, str] = {}
         for unit in ordered:
             if (
                 not isinstance(unit.unit_id, str) or not unit.unit_id or len(unit.unit_id) > 256
@@ -256,6 +286,7 @@ class DeterministicContextBuilder:
             # Every unit must replay on its own; a call/result pair cannot span units.
             self._validate_bundle({**bundle_fields, "messages": messages})
             normalized[unit.unit_id] = messages
+            unit_digests[unit.unit_id] = _digest(messages)
             unit_ids.add(unit.unit_id)
             ordinals.add(unit.ordinal)
         if not any(unit.mandatory for unit in ordered):
@@ -265,7 +296,11 @@ class DeterministicContextBuilder:
         duplicates: dict[tuple[str, tuple[str, ...]], ContextUnit] = {}
         duplicate_of: dict[str, str] = {}
         for candidate in sorted(ordered, key=lambda unit: (not unit.mandatory, unit.ordinal)):
-            identity = (_digest(normalized[candidate.unit_id]), tuple(sorted(candidate.source_ids)))
+            identity = (unit_digests[candidate.unit_id], tuple(sorted(candidate.source_ids)))
+            if candidate.trim_group is not None:
+                if candidate.mandatory or not isinstance(candidate.trim_group, str) or not candidate.trim_group:
+                    raise ContextError("CONTEXT_INVALID", "Only optional units can share a trim group")
+                continue
             if identity in duplicates:
                 selected.remove(candidate)
                 omitted[candidate.unit_id] = "duplicate"
@@ -273,9 +308,17 @@ class DeterministicContextBuilder:
             else:
                 duplicates[identity] = candidate
         # Drop low-priority optional units, oldest first; retain original chronology.
-        removable = sorted((unit for unit in selected if not unit.mandatory), key=lambda unit: (unit.priority, unit.ordinal, unit.unit_id))
+        groups: dict[tuple[bool, str], list[ContextUnit]] = {}
+        for unit in selected:
+            if not unit.mandatory:
+                group = groups.setdefault((unit.trim_group is None, unit.trim_group or unit.unit_id), [])
+                if group and group[0].priority != unit.priority:
+                    raise ContextError("CONTEXT_INVALID", "Inconsistent trim group priority")
+                group.append(unit)
+        removable = sorted(groups.values(), key=lambda group: (group[0].priority, group[0].ordinal, group[0].unit_id))
         replay_checked = False
         while True:
+            remove_count = 1
             bundle: dict[str, Any] = {
                 **bundle_fields,
                 "messages": [message for unit in selected for message in normalized[unit.unit_id]],
@@ -295,6 +338,10 @@ class DeterministicContextBuilder:
                     replay_checked = True
                     if measurement.input_tokens <= budget and measurement.request_bytes <= capacity.max_request_bytes:
                         break
+                    remove_count = self._removal_count(
+                        selected, removable, normalized, bundle_fields, exposure, profile_hash,
+                        budget, capacity.max_request_bytes,
+                    )
             if not replay_checked:
                 # A compact bundle can expand past the meter's wire limit. Do
                 # not discard any unit until its full replay has been checked.
@@ -311,9 +358,11 @@ class DeterministicContextBuilder:
                 replay_checked = True
             if not removable:
                 raise ContextError("CONTEXT_LIMIT_EXCEEDED", "Mandatory context or replay units exceed the fixed capacity")
-            removed = removable.pop(0)
-            selected.remove(removed)
-            omitted[removed.unit_id] = "capacity"
+            for removed_group in removable[:remove_count]:
+                for removed in removed_group:
+                    omitted[removed.unit_id] = "capacity"
+            del removable[:remove_count]
+            selected = [unit for unit in selected if unit.unit_id not in omitted]
         # A duplicate reason requires its representative in the final selection.
         for unit_id, representative_id in duplicate_of.items():
             if omitted.get(representative_id) == "capacity":
@@ -337,7 +386,7 @@ class DeterministicContextBuilder:
             "units": [{
                 "unit_id": unit.unit_id, "ordinal": unit.ordinal,
                 "mandatory": unit.mandatory, "source_ids": list(unit.source_ids),
-                "unit_sha256": _digest(normalized[unit.unit_id]),
+                "unit_sha256": unit_digests[unit.unit_id],
                 "selected": unit.unit_id not in omitted,
                 "reason": omitted.get(unit.unit_id, "mandatory" if unit.mandatory else "within_capacity"),
             } for unit in ordered],

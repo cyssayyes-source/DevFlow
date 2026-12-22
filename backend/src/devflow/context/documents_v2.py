@@ -39,6 +39,33 @@ def _exposure_binding(value: dict[str, Any], exposure: dict[str, Any] | None = N
         common._require(common._digest(value["model_profile"]) == exposure["profile_digest"])
 
 
+def _selection(value: dict[str, Any]) -> None:
+    """Catalog entries are decisions, never grants to read an unselected source."""
+    active = value["policy_version"] == "role-budget.v1"
+    versions = {item["source_id"]: item["version"] for item in value["candidate_sources"]}
+    units = {sid: unit for unit in value["units"] for sid in unit["source_ids"]}
+    seen: set[str] = set()
+    groups: set[str] = set()
+    for entry in value["selection"]:
+        common._integers(entry, "ordinal", "size_bytes", "message_count", "priority")
+        ids = entry["source_ids"]
+        common._require(entry["group_id"] not in groups and seen.isdisjoint(ids))
+        groups.add(entry["group_id"])
+        seen.update(ids)
+        common._require(len(ids) == len(entry["source_versions"]))
+        omitted = entry["reason"] in {"duplicate_read", "source_limit", "byte_limit", "message_limit"}
+        common._require(entry["preselected"] != omitted)
+        common._require(entry["mandatory"] == (entry["reason"] == "mandatory"))
+        loaded = not active or entry["preselected"]
+        for sid, version in zip(ids, entry["source_versions"]):
+            common._require(type(version) is int and (sid in versions) == loaded)
+            if loaded:
+                common._require(versions[sid] == version and units[sid]["mandatory"] == entry["mandatory"])
+                common._require(units[sid]["source_ids"] == (ids if entry["kind"] in {"replay", "summary"} else [sid]))
+        if active and loaded:
+            common._require(len({units[sid]["selected"] for sid in ids}) == 1)
+
+
 def validate_context_document(kind: str, value: Any) -> None:
     """Validate the explicit v2 envelope and its immutable scope, without I/O."""
     try:
@@ -47,6 +74,8 @@ def validate_context_document(kind: str, value: Any) -> None:
         schema = ("https://schemas.devflow.invalid/agent/v3/context-entry.schema.json"
                   if kind == "ContextAssembly" and isinstance(value, dict)
                   and value.get("tool_exposure", {}).get("role") == "planner" else SCHEMA_URI)
+        if kind == "ContextManifest" and isinstance(value, dict) and value.get("contract_version") == "context.v3":
+            schema = "https://schemas.devflow.invalid/context/v3/context.schema.json"
         validate(schema, value, kind)
         if kind == "HistoricalRunResult":
             common._integers(value, "message_version")
@@ -64,6 +93,8 @@ def validate_context_document(kind: str, value: Any) -> None:
         else:
             common._integers(value, "schema_version")
             common._semantics("ContextManifest", value)
+            if value["contract_version"] == "context.v3":
+                _selection(value)
             _exposure_binding(value)
             common._require(value["tool_exposure_sha256"] == value["tool_exposure_digest"])
     except (ContractError, ValueError, TypeError, KeyError, AttributeError, RecursionError, UnicodeError):

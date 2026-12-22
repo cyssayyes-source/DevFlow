@@ -11,11 +11,51 @@ from devflow.application.common.errors import AdmissionDenied, StorageError
 from devflow.application.common.ports import CommandReceipt
 from devflow.application.runs.ports import GraphIdentity, RunRow
 from devflow.context.builder import canonical_bytes
-from devflow.context.compaction_selection_port import CompactionSourceSelection
+from devflow.context.compaction_formal import VALIDATION_STATUSES
+from devflow.context.compaction_selection_port import (
+    CompactionSourceSelection, SelectedFormalResult, SelectedHistoricalUser,
+)
 
 
 POLICY_ID = "formal-history-source-selection.v1"
+TURN_POLICY_ID = "closed-turn-source-selection.v2"
 SELECTION_CORRUPT = "COMPACTION_SELECTION_CORRUPT"
+
+
+def require_complete_turns(units: Sequence[SelectedFormalResult]) -> None:
+    """Each terminal Run contributes its trigger, applied inputs and one final result in order."""
+    def require(condition: bool) -> None:
+        if not condition:
+            raise AdmissionDenied("COMPACTION_COMPLETE_TURNS_REQUIRED")
+
+    require(0 < len(units) <= 128)
+    require(len({unit.unit_id for unit in units}) == len(units))
+    require(len({unit.message_id for unit in units}) == len(units))
+    closed: set[str] = set()
+    applications: set[str] = set()
+    validation: str | None = None
+    opened: tuple[str, str] | None = None
+    for ordinal, unit in enumerate(units, start=units[0].ordinal):
+        require(unit.ordinal == ordinal and unit.message_id == unit.source.source_id
+                and unit.message_version == unit.source.version and unit.size_bytes > 0
+                and bool(unit.origin_run_id) and unit.origin_status in {"succeeded", "failed", "cancelled"})
+        origin = unit.origin_run_id, unit.origin_status
+        if isinstance(unit, SelectedHistoricalUser):
+            if unit.input_entry_id is None:
+                require(opened is None and unit.origin_run_id not in closed)
+                require(unit.validation_status is None or unit.validation_status in VALIDATION_STATUSES)
+                validation = unit.validation_status
+                opened = origin
+            else:
+                require(unit.validation_status == validation)
+                require(opened == origin and type(unit.input_entry_id) is str
+                        and bool(unit.input_entry_id.strip()) and unit.input_entry_id not in applications)
+                applications.add(unit.input_entry_id)
+        else:
+            require(type(unit) is SelectedFormalResult and opened == origin)
+            closed.add(unit.origin_run_id)
+            opened = None
+    require(opened is None and bool(closed))
 
 
 def contiguous_indices(units: Sequence[dict[str, Any]], unit_ids: tuple[str, ...]) -> list[int]:

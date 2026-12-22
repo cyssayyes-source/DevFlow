@@ -98,7 +98,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
   useEffect(() => setInspector(null), [sessionId, workspaceId]);
   const historyAvailable = ready && backend.health === 'healthy' && !backend.backendExit
     && backend.capabilities.includes('desktop-generation.v2')
-    && ['desktop-profiles.v2', 'desktop-profiles.v3'].some((capability) => backend.capabilities.includes(capability));
+    && ['desktop-profiles.v2', 'desktop-profiles.v3', 'desktop-profiles.v4'].some((capability) => backend.capabilities.includes(capability));
   useEffect(() => {
     generationHistory.available(historyAvailable);
     if (historyAvailable) void generationHistory.load();
@@ -271,7 +271,7 @@ export function PersistentWorkbench({ backend, commands, configuration, generati
           {workspace && backend.capabilities.includes('memory-candidates.v1') && <button type="button" className="wb-icon"
             title={t('记忆候选')} aria-label={t('记忆候选')} disabled={!ready}
             onClick={() => setMemoryWorkspace(workspace)}><Bookmark size={17} /></button>}
-          {workspace && backend.capabilities.includes('workspace-validation.v1') && <button className="wb-icon" title={t('工作区验收')} aria-label={t('工作区验收')} disabled={!ready} onClick={() => setValidationWorkspace(workspace)}><Settings2 size={17} /></button>}{session && <button type="button" className="wb-icon" title={t('任务详情')} aria-label={t('任务详情')} aria-expanded={Boolean(inspector)} onClick={() => setInspector(inspector ? null : { state: selectedRunState })}><PanelRightOpen size={17} /></button>}<BackendStatus state={backend} /></header>
+          {workspace && backend.capabilities.includes('workspace-validation.v1') && <button className="wb-icon" title={t('工作区验收')} aria-label={t('工作区验收')} disabled={!ready} onClick={() => setValidationWorkspace(workspace)}><Settings2 size={17} /></button>}{session && <button type="button" className="wb-icon" title={t('任务详情')} aria-label={t('任务详情')} aria-expanded={Boolean(inspector)} onClick={() => setInspector(inspector ? null : { state: selectedRunState })}><PanelRightOpen size={17} /></button>}{ready && backend.capabilities.includes('desktop-profiles.v4') && <span title={t('长对话达到预算阈值时可自动压缩历史记录')}>{t('自动压缩')}</span>}<BackendStatus state={backend} /></header>
         {storageError && <div className="wb-storage-error" role="alert">{t(storageError)}</div>}
         {(listError || notice) && <div className="wb-catalog-alert" role="alert"><span>{t(notice || (listError === 'INVALID_WORKBENCH_CURSOR' ? '列表已过期，请刷新。' : '列表读取失败，请刷新。'))}</span><button className="wb-icon small" disabled={!ready} title={t('刷新列表')} aria-label={t('刷新列表')} onClick={refresh}><RefreshCw size={15} /></button></div>}
         <div ref={conversationScroll.scroll} className="wb-conversation-scroll">

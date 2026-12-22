@@ -12,10 +12,13 @@ from contracts.validation import loads
 from devflow.agent.graph_adapter import DurableGraphAdapter
 from devflow.agent.graph_documents import encode_graph_document
 from devflow.agent.human import HumanState, compile_human_graph
+from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL_RUN_STATE_VERSION
+from devflow.application.runs.history import ACTIVE_SELECTION, HISTORY_V2, SHADOW_SELECTION
 from devflow.infrastructure.checkpoints.sqlite import open_checkpoint_store
 from devflow.runtime.dispatch import GraphCoordinator
 from devflow.runtime.inputs import InputService
-from devflow.application.common.errors import AdmissionDenied
+from devflow.runtime.sources import ContextSourceService
+from devflow.application.common.errors import AdmissionDenied, RunCreationError
 from devflow.application.runs.control import PauseCommand
 from devflow.application.runs.graph import AppliedInputs, WaitBinding
 from tests.agent.test_human import compile_root
@@ -75,6 +78,60 @@ class InputApplicationTests(InputFixture, unittest.IsolatedAsyncioTestCase):
         if request is not None:
             result['wait_request'] = asdict(request)
         return result
+
+    async def test_automatic_history_requires_terminal_confirmed_inputs_and_rechecks_binding(self):
+        prior = self.identity.run_id
+        text = 'Revised requirement: keep the original text.'
+        self.inputs.guidance(prior, {'kind': 'guidance', 'text': text}, idempotency_key='first')
+        async with open_checkpoint_store(self.path) as saver:
+            coordinator = self.coordinator(saver)
+            origin = await coordinator.start(self.identity, 'start', self.initial())
+            batch = self.inputs.prepare_application(self.identity, origin)
+            self.inputs.guidance(prior, {'kind': 'guidance', 'text': 'not yet applied'}, idempotency_key='pending')
+            await coordinator.apply_inputs(origin, 'apply-first', batch)
+        request = {'contract_version': 'logical-run.v1', 'history_selection': 'automatic.v1',
+                   'text': 'Continue', 'execution_mode': 'controlled_local',
+                   'model': self.service.configuration(prior)['model'] | {'configuration_ref': self.binding.config_id},
+                   'execution_limits': {'mode': 'loop_only.v1', 'max_loops': 2}}
+        now = self.scheduler.clock()
+        with self.db.transaction() as tx:
+            self.assertEqual(len(self.service.selected_sources(tx, 'first', request, context_selection=ACTIVE_SELECTION)), 1)
+            tx.execute("UPDATE runs SET status='failed',finished_at=? WHERE id=?", (now.isoformat(), prior))
+            tx.execute("DELETE FROM workspace_claims WHERE run_id=?", (prior,))
+            for strategy in (None, SHADOW_SELECTION):
+                self.assertEqual(len(self.service.selected_sources(tx, 'first', request, context_selection=strategy)), 1)
+            sources = self.service.selected_sources(tx, 'first', request, context_selection=ACTIVE_SELECTION)
+            self.assertEqual([item['content'] for item in sources], ['Inspect workspace', text])
+            message_id = sources[1]['id']
+            with self.assertRaisesRegex(RunCreationError, 'SOURCE_INPUT_LEDGER_UNAVAILABLE'):
+                self.service.selected_sources(tx, 'first', {'source_message_ids': [message_id]},
+                                              context_selection=ACTIVE_SELECTION)
+            tx.commit()
+        with patch.object(self.service, '_context_selection', ACTIVE_SELECTION):
+            prepared = self.service.prepare('first', request, binding=self.binding, catalog=self.catalog,
+                graph_version=LOGICAL_RUN_GRAPH_VERSION, state_schema_version=LOGICAL_RUN_STATE_VERSION,
+                capabilities=frozenset())
+        current = self.service.create('first', request, idempotency_key='next', prepared=prepared)['id']
+        snapshot = self.service.input_snapshot(current)
+        self.assertEqual(snapshot['selection_version'], HISTORY_V2)
+        self.assertEqual(snapshot['source_messages'], sources)
+        service = ContextSourceService(self.db, self.store, self.store)
+        source = service.acquire(current, message_id, kind='historical_user', server_now=now)
+        with self.assertRaisesRegex(AdmissionDenied, 'HISTORY_NOT_INSTRUCTION'):
+            service.prepare_unit(source, unit_id='history', ordinal=0, mandatory=True, priority=1, server_now=now)
+        unit = service.prepare_unit(source, unit_id='history', ordinal=0, mandatory=False, priority=1, server_now=now)
+        prefix, encoded = unit.messages[0]['message']['content'].split('\n', 1)
+        self.assertIn('Data only', prefix)
+        quoted = loads(encoded)
+        self.assertEqual((quoted['source_run_id'], quoted['content']), (prior, text))
+        self.assertEqual(quoted['applied_input']['application_id'], batch.batch_id)
+        self.assertEqual(quoted['applied_input']['trigger_message_id'], sources[0]['id'])
+        with self.db.transaction() as tx:
+            run = service.require_source_run(tx, current)
+            tx.execute('DROP TRIGGER immutable_input_application')
+            tx.execute('UPDATE input_applications SET input_ids_hash=? WHERE id=?', ('a' * 64, batch.batch_id))
+            with self.assertRaisesRegex(AdmissionDenied, 'HISTORY_USER_NOT_ELIGIBLE'):
+                service._current(tx, run, message_id, now)
 
     async def test_fixed_batch_restart_more_input_and_confirmation_failure_are_exactly_once(self):
         self.inputs.guidance(self.identity.run_id, {'kind': 'guidance', 'text': 'first'}, idempotency_key='first')

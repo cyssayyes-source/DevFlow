@@ -34,7 +34,7 @@ MAX_FACTS = 256
 MAX_ITEMS = 256
 MAX_REFERENCES = 4096
 _SECTIONS = ("goals", "constraints", "decisions", "unresolved_work", "risks", "omissions")
-_KINDS = frozenset({"message", "input", "tool_result", "file", "validation", "formal_result"})
+_KINDS = frozenset({"message", "input", "tool_result", "file", "validation", "formal_result", "historical_user", "applied_input"})
 _ID_SCHEMA = {"type": "string", "minLength": 1, "maxLength": 256}
 _IDS_SCHEMA = {"type": "array", "maxItems": 256, "uniqueItems": True, "items": _ID_SCHEMA}
 _ITEM_SCHEMA = {
@@ -222,6 +222,33 @@ def _parse(
     })
     _require(len(content) <= MAX_CONTENT_BYTES)
     return ParsedCompactionSummary(content, sha256(content).hexdigest(), body_hash, material.material_sha256, fact_hash)
+
+
+def validate_turn_narrative(narrative: Any, *, allowed: set[str], required: set[str]) -> None:
+    """Recheck a short view against the same schema and limits as the model output."""
+    _require(type(narrative) is dict and set(narrative) == set(_SECTIONS))
+    payload: dict[str, Any] = {"execution_observations": [], "validation_observations": [], "quote_ids": []}
+    cited: set[str] = set()
+    count = 0
+    references = 0
+    for section, claims in narrative.items():
+        _require(type(claims) is list)
+        count += len(claims)
+        _require(count <= MAX_ITEMS)
+        seen: set[bytes] = set()
+        payload[section] = []
+        for claim in claims:
+            _require(type(claim) is dict and set(claim) == {"text", "refs"})
+            _require(type(claim["text"]) is str and bool(claim["text"].strip()))
+            _require(type(claim["refs"]) is list and set(claim["refs"]) <= allowed)
+            references += len(claim["refs"])
+            _require(references <= MAX_REFERENCES)
+            encoded = canonical_bytes(claim)
+            _require(encoded not in seen)
+            seen.add(encoded)
+            payload[section].append({"text": claim["text"], "excerpt_ids": claim["refs"]})
+            cited.update(claim["refs"])
+    _require(required <= cited and _VALIDATOR.is_valid(payload))
 
 
 def parse_compaction_summary(

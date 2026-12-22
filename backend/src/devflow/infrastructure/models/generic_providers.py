@@ -33,6 +33,9 @@ _BOUNDARY_KEYS = ("role", "tool_catalog", "tool_exposure_ref", "tool_exposure_di
 
 class _GenericProvider(_Provider):
     _continuation_version = 2
+    # project_history concatenates independent message expansions. Removing a
+    # whole replay group changes neither the remaining items nor the envelope.
+    independent_history_items = True
 
     def __init__(
         self, binding: ModelBinding, *, artifacts: ModelArtifacts,

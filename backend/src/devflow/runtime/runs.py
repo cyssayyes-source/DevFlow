@@ -54,7 +54,11 @@ class RunService:
         patch_tools: tuple[ToolRef, ...] = (),
         process_tools: tuple[ToolRef, ...] = (),
         health: HealthGate | None = None,
+        context_selection: str | None = None,
     ) -> None:
+        if context_selection not in (None, history.ACTIVE_SELECTION, history.SHADOW_SELECTION):
+            raise ValueError("Unknown context selection strategy")
+        self._context_selection = context_selection
         self._database, self._metadata, self._observe_root = database, metadata, observe_root
         self._messages = MessageRepository(database)
         self._health = health
@@ -192,6 +196,11 @@ class RunService:
             "capabilities": sorted(capabilities),
             **({"execution_limits": request["execution_limits"]} if logical else {"budget": request["budget"]}),
         }
+        if (self._context_selection is not None and logical
+                and (graph_version == LOGICAL_RUN_GRAPH_VERSION
+                     or graph_version == FALLBACK_GRAPH_VERSION and self._context_selection == history.ACTIVE_SELECTION)
+                and request.get("history_selection") == "automatic.v1"):
+            configuration["context_selection"] = self._context_selection
         approved_patch_tools = [entry["tool"] for entry in tools if _encode(entry["tool"]) in self._patch_tools]
         if approved_patch_tools:
             configuration["patch_tools"] = approved_patch_tools
@@ -275,8 +284,10 @@ class RunService:
         preflight.recheck(SqlitePreflightReader(tx), session_id, config, binding, self._supports_tool)
 
     @staticmethod
-    def selected_sources(tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any]) -> list[dict[str, Any]]:
-        return history.selected_sources(SqliteHistoryReader(tx), session_id, request)
+    def selected_sources(
+        tx: SqliteUnitOfWork, session_id: str, request: dict[str, Any], *, context_selection: str | None = None,
+    ) -> list[dict[str, Any]]:
+        return history.selected_sources(SqliteHistoryReader(tx), session_id, request, context_selection=context_selection)
 
     def configuration(self, run_id: str) -> dict[str, Any]:
         validate("common.schema.json", run_id, "Id", version=2)

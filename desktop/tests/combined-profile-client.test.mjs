@@ -20,6 +20,27 @@ const client = (fetch, options = {}) => new CombinedDesktopProfileClient(binding
 const request = (kind) => documents()[kind];
 const lifecycle = (capabilities, fetch) => new DesktopLifecycleClient(binding, listening(capabilities), new DesktopLifecycleCodec(), { fetch });
 
+test('v4 profile client pins the route and rejects v3 receipts even with the right instance', async () => {
+  const calls = [];
+  const response = registration();
+  response.contract_version = 'desktop-profiles.v4';
+  response.record.model_profile.capability_version = response.record.policy.policy_id = 'desktop-agent-compaction-v1';
+  response.record.compaction_policy = { policy_id: 'formal-history-auto.v1', trigger_percent: 80, retain_recent_groups: 4 };
+  response.record.compaction_instruction = { version: 'compaction.v1', sha256: 'd'.repeat(64) };
+  const owner = lifecycle(['desktop-profiles.v4'], async (input) => {
+    calls.push(new URL(input).pathname);
+    return json(calls.length === 1 ? response : registration());
+  });
+  try {
+    const client = owner.createCompactionProfilesClient();
+    assert.throws(() => owner.createCombinedProfilesClient(), { code: 'PROFILE_CAPABILITY_UNAVAILABLE' });
+    const body = { ...request('RegisterRequest'), idempotency_key: 'original_key', proposal: response.record.proposal };
+    assert.deepEqual(await client.register(body), response);
+    await assert.rejects(client.resolveRegister(body));
+    assert.deepEqual(calls, ['/desktop-profiles/v4/register', '/desktop-profiles/v4/resolve-register']);
+  } finally { owner.close(); }
+});
+
 test('combined profiles require their exact original capability and an independent lifecycle channel', () => {
   for (const capabilities of [[], protocols.slice(0, 2), ['desktop-generation.v2', 'run.control'], ['logical-observation.v1']]) {
     const owner = lifecycle(capabilities);

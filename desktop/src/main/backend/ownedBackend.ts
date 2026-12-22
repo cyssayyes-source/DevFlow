@@ -8,11 +8,12 @@ import { decodeContractJson } from './contractJson.js';
 import { StartupHandshake } from './lifecycleHandshake.js';
 import { AUTOMATIC_HISTORY_CAPABILITY } from './generationCodec.js';
 
-export type BackendStartupMode = 'metadata' | 'readonly_agent' | 'logical_agent' | 'logical_tools_agent';
+export type BackendStartupMode = 'metadata' | 'readonly_agent' | 'logical_agent' | 'logical_tools_agent' | 'compaction_agent';
 export const BACKEND_AGENT_CAPABILITIES = Object.freeze({
   metadata: Object.freeze([] as string[]),
   readonly_agent: Object.freeze(['desktop-profiles.v1', 'desktop-generation.v1']),
   logical_agent: Object.freeze(['desktop-profiles.v2', 'desktop-generation.v2', AUTOMATIC_HISTORY_CAPABILITY, 'logical-observation.v1', 'run.control']),
+  compaction_agent: Object.freeze(['desktop-profiles.v4', 'desktop-generation.v2', AUTOMATIC_HISTORY_CAPABILITY, 'logical-observation.v2', 'run.control']),
   logical_tools_agent: Object.freeze(['desktop-profiles.v3', 'desktop-generation.v2', AUTOMATIC_HISTORY_CAPABILITY, 'logical-observation.v2', 'run.control']),
 });
 
@@ -80,6 +81,8 @@ function environment(): NodeJS.ProcessEnv {
   }
   values.PYTHONNOUSERSITE = '1';
   values.PYTHONDONTWRITEBYTECODE = '1';
+  const selection = process.env.DEVFLOW_CONTEXT_SELECTION;
+  if (selection && ['legacy', 'shadow', 'active'].includes(selection)) values.DEVFLOW_CONTEXT_SELECTION = selection;
   if (process.env.DEVFLOW_MEMORY_RECALL === '1') values.DEVFLOW_MEMORY_RECALL = '1';
   if (process.env.DEVFLOW_WORKSPACE_SNAPSHOT === '1') values.DEVFLOW_WORKSPACE_SNAPSHOT = '1';
   return values;
@@ -91,7 +94,7 @@ export async function resolveTrustedBackendTarget(target: TrustedBackendTarget):
     || Reflect.ownKeys(target).length !== (Object.hasOwn(target, 'mode') ? 5 : 4)
     || Object.values(Object.getOwnPropertyDescriptors(target)).some(
       (field) => !('value' in field) || !field.enumerable)
-    || (Object.hasOwn(target, 'mode') && !['metadata', 'readonly_agent', 'logical_agent', 'logical_tools_agent'].includes(target.mode!))
+    || (Object.hasOwn(target, 'mode') && !['metadata', 'readonly_agent', 'logical_agent', 'logical_tools_agent', 'compaction_agent'].includes(target.mode!))
     || !['python', 'packaged'].includes(target.kind)
     || [target.executable, target.applicationDirectory, target.dataDirectory].some((value) =>
       typeof value !== 'string' || value.length > 32768 || value.includes('\0') || !isAbsolute(value))) {
@@ -108,6 +111,7 @@ export async function resolveTrustedBackendTarget(target: TrustedBackendTarget):
       : ['--desktop', '--data-dir', directory];
     if (selected.mode === 'readonly_agent') arguments_.push('--desktop-readonly-agent');
     if (selected.mode === 'logical_agent') arguments_.push('--desktop-logical-agent');
+    if (selected.mode === 'compaction_agent') arguments_.push('--desktop-compaction-agent');
     if (selected.mode === 'logical_tools_agent') arguments_.push('--desktop-logical-tools-agent');
     return freezeLifecycle({ kind: selected.kind, mode: selected.mode ?? 'metadata', executable, arguments: arguments_, cwd,
       identity: { device: program.dev.toString(), inode: program.ino.toString() } });

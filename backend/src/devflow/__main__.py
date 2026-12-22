@@ -39,10 +39,15 @@ def main() -> int:
         document = read_startup_pipe(sys.stdin.buffer, protocol_version=2 if owner is not None else 1)
         # Load optional runtime dependencies only after the private pipe validates.
         from devflow.bootstrap import run_desktop
+        from devflow.application.runs.history import ACTIVE_SELECTION, SHADOW_SELECTION
+        selection = ACTIVE_SELECTION if arguments.desktop_compaction_agent else None
+        if arguments.desktop_logical_tools_agent or arguments.desktop_logical_agent:
+            modes = {"legacy": None, "shadow": SHADOW_SELECTION, "active": ACTIVE_SELECTION}
+            selection = modes.get(os.environ.get("DEVFLOW_CONTEXT_SELECTION", "shadow"), SHADOW_SELECTION)
         asyncio.run(run_desktop(arguments.data_dir, document, owner_watch=owner,
             readonly_agent=arguments.desktop_readonly_agent, logical_agent=arguments.desktop_logical_agent,
             logical_tools_agent=arguments.desktop_logical_tools_agent, compaction_agent=arguments.desktop_compaction_agent,
-            memory_recall=os.environ.get("DEVFLOW_MEMORY_RECALL") == "1"))
+            context_selection=selection, memory_recall=os.environ.get("DEVFLOW_MEMORY_RECALL") == "1"))
         return 0
     except KeyboardInterrupt:
         return 130

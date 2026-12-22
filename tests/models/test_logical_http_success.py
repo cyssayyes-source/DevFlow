@@ -30,8 +30,9 @@ from devflow.agent.state.logical_model import LOGICAL_RUN_GRAPH_VERSION, LOGICAL
 from devflow.tools.validation import canonical_bytes
 from tests.api.test_desktop import HEADER, startup
 from tests.models.streaming_fixtures import WireStream, event
+from tests.telemetry.context_selection_report import report
 from tests.models.test_owned_graph_stop import CountedTransport
-from tests.runtime.test_attempt_dispatch import setUpModule
+from tests.runtime.test_attempt_dispatch import setUpModule as setUpModule
 
 _FOLLOW_UP = "Repeat the answer from the preceding turn."
 _LATER_MESSAGE = "This message was written after prepare."
@@ -163,13 +164,22 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
             await writer.wait_closed()
 
     async def test_default_logical_http_generation_reaches_original_formal_success(self):
+        await self._generation(None)
+
+    async def test_automatic_history_shadow_does_not_change_the_request(self):
+        await self._generation("role-budget-shadow.v1")
+
+    async def test_automatic_history_active_publishes_group_decisions(self):
+        await self._generation("role-budget.v1")
+
+    async def _generation(self, policy):
         marker = self.workspace / "unchanged.txt"
         marker.write_bytes(b"No tool operation requested")
         with patch("devflow.bootstrap.write_listening_pipe", self.listening):
             self.boot = asyncio.create_task(run_desktop(self.data, desktop_to_json("StartupRequest", startup(
                 required_capabilities=["desktop-profiles.v2", "desktop-generation.v2",
                     desktop_generation_v3.CONTRACT_VERSION, "logical-observation.v1"])),
-                logical_agent=True, http_transport_factory=self.transport))
+                logical_agent=True, context_selection=policy, http_transport_factory=self.transport))
             await asyncio.wait_for(self.ready.wait(), 30)
             instance = {"instance_id": self.binding["instance_id"]}
             registered = await self.exchange("POST", "/desktop-profiles/v2/register", instance | {
@@ -189,9 +199,18 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
                     "execution_mode": "controlled_local", "execution_limits": {"mode": "loop_only.v1", "max_loops": 4},
                     "model": {"provider_id": "deepseek", "api_profile": "deepseek.chat-completions.v1",
                         "model_id": "offline", "configuration_ref": "b123"}}}
-            prepared = await self.exchange("POST", "/desktop-generation/v2/prepare", generation)
-            desktop_generation_v2.validate_generation("PreparedGeneration", prepared)
-            self.assertEqual(prepared["request"], generation["request"])
+            original = generation
+            if policy:
+                original = generation | {"contract_version": desktop_generation_v3.CONTRACT_VERSION,
+                    "request": {key: value for key, value in generation["request"].items()
+                                if key != "source_message_ids"} | {
+                        "contract_version": desktop_generation_v3.LOGICAL_RUN_VERSION, "history_selection": "automatic.v1"}}
+                prepared = await self.exchange("POST", "/desktop-generation/v3/prepare", original)
+                desktop_generation_v3.generation_to_json("PreparedGeneration", prepared)
+            else:
+                prepared = await self.exchange("POST", "/desktop-generation/v2/prepare", original)
+                desktop_generation_v2.validate_generation("PreparedGeneration", prepared)
+            self.assertEqual(prepared["request"], original["request"])
             self.assertEqual(prepared["sources"], [])
             self.assertEqual(self.requests, [])
             started = await self.exchange("POST", "/desktop-generation/v2/confirm", instance | {
@@ -225,7 +244,15 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
             with self.db.snapshot() as reader:
                 original_input, = reader.execute("SELECT input_snapshot FROM run_inputs WHERE run_id=?",
                     (run_id,)).fetchone()
-                self.assertEqual(loads(original_input)["selection_version"], "explicit-current-v1")
+                if policy:
+                    manifests = [loads(row[0]) for row in reader.execute(
+                        "SELECT a.manifest FROM generic_context_assemblies a JOIN model_steps s "
+                        "ON s.input_artifact_id=a.input_ref AND s.run_id=a.run_id WHERE s.run_id=? ORDER BY s.rowid",
+                        (run_id,))]
+                    self.assertEqual([len(item["selection"]) for item in manifests], [0, 1, 2, 3])
+                    self.assertTrue(all(item["policy_version"] == policy for item in manifests))
+                else:
+                    self.assertEqual(loads(original_input)["selection_version"], "explicit-current-v1")
                 self.assertEqual(reader.execute("SELECT count(*) FROM runs").fetchone()[0], 1)
                 self.assertEqual(reader.execute("SELECT count(*) FROM workspace_claims").fetchone()[0], 0)
                 self.assertEqual(reader.execute("SELECT count(*) FROM tool_calls").fetchone()[0], 0)
@@ -300,7 +327,7 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
                 frozen, = reader.execute("SELECT input_snapshot FROM run_inputs WHERE run_id=?",
                     (second["run"]["id"],)).fetchone()
                 snapshot = loads(frozen)
-                self.assertEqual(snapshot["selection_version"], "automatic.v1")
+                self.assertEqual(snapshot["selection_version"], "automatic.v2" if policy == "role-budget.v1" else "automatic.v1")
                 historical_user, historical_result = snapshot["source_messages"]
                 self.assertEqual(historical_user["content"], generation["request"]["text"])
                 self.assertEqual(historical_result["id"], result["id"])
@@ -309,12 +336,26 @@ class LogicalHttpSuccessTests(unittest.IsolatedAsyncioTestCase):
                     (second["run"]["id"],)).fetchone()
                 manifest = loads(manifest)
                 history_ids = {historical_user["id"], historical_result["id"]}
+                if policy:
+                    self.assertEqual(manifest["contract_version"], "context.v3")
+                    self.assertEqual(manifest["policy_version"], policy)
+                    group, = manifest["selection"]
+                    self.assertEqual(set(group["source_ids"]), history_ids)
+                    self.assertTrue(group["preselected"])
+                    self.assertNotIn(generation["request"]["text"], str(group))
+                else:
+                    self.assertEqual(manifest["contract_version"], "context.v2")
                 selected_history = [unit for unit in manifest["units"] if history_ids.intersection(unit["source_ids"])]
                 self.assertEqual([unit["source_ids"] for unit in selected_history],
                     [[historical_user["id"]], [historical_result["id"]]])
                 self.assertTrue(all(unit["selected"] and not unit["mandatory"] for unit in selected_history))
                 self.assertEqual(manifest["measurement"]["quality"], "estimated")
                 self.assertEqual(manifest["measurement"]["request_bytes"], len(wire_body))
+                comparison = report(reader)
+                self.assertEqual(sum(row["succeeded"] for row in comparison["runs"]), 2)
+                self.assertEqual(sum(row["measured_attempts"] for row in comparison["attempts"]), 5)
+                self.assertEqual(sum(row["measured_input"] for row in comparison["attempts"]), 65)
+                self.assertNotIn(_FOLLOW_UP, str(comparison))
 
             shutdown = await self.exchange("POST", "/desktop/v1/shutdown",
                 {"protocol_version": 1, "request_id": "original-exit", "action": "cancel_and_exit"})

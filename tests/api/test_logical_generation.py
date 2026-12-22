@@ -25,6 +25,7 @@ from devflow.application.common.credentials import SecretValue
 from devflow.runtime.run_creation_intents import RunCreationIntentService
 from devflow.runtime.run_credentials import RunCredentialStore
 from devflow.application.runs.profiles import TrustedRunProfiles
+from devflow.application.runs.history import ACTIVE_SELECTION, HISTORY_V2, SHADOW_SELECTION
 from tests.api.test_desktop import HEADER, TOKEN, VERSIONS, startup
 from tests.integration import test_logical_execution_owner as support
 
@@ -156,6 +157,26 @@ class LogicalGenerationHttpTests(unittest.IsolatedAsyncioTestCase):
             await writer.wait_closed()
         self.assertEqual(int(response.split()[1]), 404)
         self.assertEqual(self.f.durable(), before)
+
+    async def test_automatic_intent_keeps_original_selection_after_rollout_changes(self):
+        request = self.f.creation | {"history_selection": "automatic.v1"}
+        for index, (before, after, expected) in enumerate((
+            (None, ACTIVE_SELECTION, "automatic.v1"),
+            (SHADOW_SELECTION, ACTIVE_SELECTION, "automatic.v1"),
+            (ACTIVE_SELECTION, None, HISTORY_V2),
+        )):
+            with self.subTest(policy=before):
+                session = conversation_service(self.f.db).create_session(
+                    workspace_id=self.f.run["workspace_id"], title=f"History {index}")
+                with patch.object(self.f.runs, "_context_selection", before):
+                    intent = self.intents.prepare(session["id"], request, idempotency_key=f"send-{index}",
+                        confirmation_scope="scope")
+                with patch.object(self.f.runs, "_context_selection", after):
+                    run = self.intents.confirm(intent.id, digest=intent.sha256, confirmation_scope="scope",
+                        confirmation_id=f"confirm-{index}")
+                self.assertEqual(self.f.runs.configuration(run["id"]).get("context_selection"), before)
+                self.assertEqual(self.f.runs.input_snapshot(run["id"])["selection_version"], expected)
+                self.assertEqual(self.intents.resolve(intent.id, digest=intent.sha256, confirmation_scope="scope").run, run)
 
     async def test_automatic_prepare_recovers_pre_upgrade_intent_without_reselecting(self):
         original_request = self.f.creation | {"history_selection": "automatic.v1"}

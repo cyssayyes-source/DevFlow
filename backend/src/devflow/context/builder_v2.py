@@ -59,7 +59,8 @@ class GenericContextBuilder(DeterministicContextBuilder):
     assistant continuation. Native historical groups remain tied to this Run.
     """
 
-    def __init__(self, meter: RequestMeter, *, tool_exposure_ref: Mapping[str, Any]) -> None:
+    def __init__(self, meter: RequestMeter, *, tool_exposure_ref: Mapping[str, Any],
+                 selection: tuple[str, list[dict[str, Any]]] | None = None) -> None:
         super().__init__(meter)
         try:
             reference = loads(tool_fact_to_json("ArtifactRef", dict(tool_exposure_ref)))
@@ -68,6 +69,7 @@ class GenericContextBuilder(DeterministicContextBuilder):
         except (ContractError, TypeError, ValueError, KeyError):
             raise ContextError("CONTEXT_EXPOSURE_INVALID", "A bounded immutable exposure reference is required") from None
         self._exposure_ref: dict[str, Any] = reference
+        self._selection = deepcopy(selection)
 
     def _bundle_fields(
         self, context: Mapping[str, Any], model_profile: Mapping[str, Any],
@@ -93,8 +95,13 @@ class GenericContextBuilder(DeterministicContextBuilder):
                 "bundle": bundle, "tool_exposure": projection}
 
     def _manifest(self, manifest: dict[str, Any], bundle: dict[str, Any]) -> dict[str, Any]:
-        return {**manifest, "contract_version": "context.v2", "schema_version": 2,
+        result = {**manifest, "contract_version": "context.v2", "schema_version": 2,
                 **{key: deepcopy(bundle[key]) for key in ("tool_catalog", "tool_exposure_ref", "tool_exposure_digest")}}
+
+        if self._selection is not None:
+            policy, groups = self._selection
+            result.update(contract_version="context.v3", schema_version=3, policy_version=policy, selection=groups)
+        return result
 
     def _validate_prepared(self, prepared: PreparedContext) -> None:
         validate_prepared_context(prepared)

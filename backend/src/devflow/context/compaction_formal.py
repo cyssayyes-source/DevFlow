@@ -23,6 +23,8 @@ from .documents_v2 import decode_historical_result, encode_context_document
 
 
 FORMAT = "devflow.compaction-formal-result.candidate.v1"
+TURN_FORMAT = "devflow.compaction-formal-result.turn.v2"
+VALIDATION_STATUSES = frozenset({"not_run", "passed", "failed", "inconclusive"})
 MAX_METADATA_BYTES = 64 * 1024
 
 
@@ -56,8 +58,14 @@ def _verify_formal_result_fact(
     original = _original(selected)
     _require(type(fact.content) is bytes and 0 < len(fact.content) <= MAX_METADATA_BYTES)
     document = loads(fact.content)
-    _require(type(document) is dict and set(document) == {"format", "result", "source_size_bytes"})
-    _require(document["format"] == FORMAT and type(document["source_size_bytes"]) is int
+    _require(type(document) is dict)
+    fields = {"format", "result", "source_size_bytes"}
+    if document["format"] == TURN_FORMAT:
+        fields.add("validation_status")
+        _require(document["validation_status"] in VALIDATION_STATUSES)
+    else:
+        _require(document["format"] == FORMAT)
+    _require(set(document) == fields and type(document["source_size_bytes"]) is int
              and document["source_size_bytes"] == len(original))
     metadata = document["result"]
     _require(type(metadata) is dict and "content" not in metadata)
@@ -72,6 +80,7 @@ def _verify_formal_result_fact(
 
 def prepare_formal_result_fact(
     *, material: PreparedCompactionSources, context: Mapping[str, Any], result: HistoricalRunResult,
+    validation_status: str | None = None,
 ) -> LoadedCompactionFact:
     """Retain original Run/message metadata independently of summary prose.
 
@@ -92,7 +101,11 @@ def prepare_formal_result_fact(
         original = metadata.pop("content").encode("utf-8", errors="strict")
         selected = tuple(item for item in excerpts.values() if item.source.source_id == result.source.source_id)
         _require(original == _original(selected))
-        content = canonical_bytes({"format": FORMAT, "result": metadata, "source_size_bytes": len(original)})
+        document = {"format": FORMAT, "result": metadata, "source_size_bytes": len(original)}
+        if validation_status is not None:
+            _require(validation_status in VALIDATION_STATUSES)
+            document.update(format=TURN_FORMAT, validation_status=validation_status)
+        content = canonical_bytes(document)
         digest = sha256(content).hexdigest()
         reference = CompactionFactReference("formal_result_" + digest, "execution",
             tuple(item.excerpt_id for item in selected), digest)

@@ -36,6 +36,7 @@ class ContextUnit:
     source_ids: tuple[str, ...]
     mandatory: bool
     priority: int
+    trim_group: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

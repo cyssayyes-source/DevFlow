@@ -43,8 +43,12 @@ class _RunServicePort:
     ) -> None:
         self._runs.recheck(cast(SqliteUnitOfWork, transaction), session_id, config, binding)
 
-    def selected_sources(self, transaction: object, session_id: str, request: dict[str, Any]) -> list[dict[str, Any]]:
-        return self._runs.selected_sources(cast(SqliteUnitOfWork, transaction), session_id, request)
+    def selected_sources(
+        self, transaction: object, session_id: str, request: dict[str, Any], *, context_selection: str | None = None,
+    ) -> list[dict[str, Any]]:
+        return self._runs.selected_sources(
+            cast(SqliteUnitOfWork, transaction), session_id, request, context_selection=context_selection,
+        )
 
     def stage_creation(
         self, transaction: object, session_id: str, request: dict[str, Any], *, idempotency_key: str,

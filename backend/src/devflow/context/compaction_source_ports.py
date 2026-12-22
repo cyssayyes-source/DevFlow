@@ -10,7 +10,7 @@ from typing import Literal
 from devflow.context.ports import SourceGuard, SourceVersion
 
 
-LeafKind = Literal["message", "input", "tool_result", "file", "validation", "formal_result"]
+LeafKind = Literal["message", "input", "tool_result", "file", "validation", "formal_result", "historical_user", "applied_input"]
 
 
 @dataclass(frozen=True, slots=True)

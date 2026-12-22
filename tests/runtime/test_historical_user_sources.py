@@ -163,6 +163,23 @@ class HistoricalUserTests(RuntimeFixture, unittest.TestCase):
         with self.db.snapshot() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM context_source_versions").fetchone()[0], 0)
 
+    def test_repeated_batch_preserves_order_and_bounds_reads_per_phase(self):
+        ids = ("chosen_second", "chosen")
+        requested = tuple((key, "historical_user") for key in ids)
+        expected = tuple(self.acquire(key) for key in ids)
+        with patch.object(self.sources, "_fact", wraps=self.sources._fact) as facts:
+            self.assertEqual(self.sources.acquire_many(self.run["id"], requested, server_now=self.now), expected)
+            self.assertEqual(facts.call_count, 2 * len(ids))
+        with self.db.transaction() as tx:
+            run = self.sources.require_source_run(tx, self.run["id"])
+            with patch.object(tx, "execute", wraps=tx.execute) as queries:
+                current = self.sources._current_many(tx, run, ids, self.now)
+                # Version heads, snapshot, ordered selection, and joined history.
+                self.assertLessEqual(queries.call_count, 4)
+            self.assertEqual(current, tuple(item.source for item in expected))
+            with self.assertRaisesRegex(AdmissionDenied, "SOURCE_INVALIDATED"):
+                self.sources._current_many(tx, run, ("chosen", "not_chosen"), self.now)
+
     def test_selection_rejects_corrupt_bytes_duplicate_ids_wrong_order_and_version(self):
         for mutation in ("hash", "json", "duplicate", "order", "version", "run", "content"):
             with self.subTest(mutation=mutation), self.db.transaction() as tx:

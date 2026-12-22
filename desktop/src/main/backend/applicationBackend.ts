@@ -49,7 +49,7 @@ export class ApplicationBackend {
     this.#data = dataDirectory;
     this.#waitMs = options.shutdownWaitMs ?? 15_000;
     this.#mode = options.mode ?? 'metadata';
-    if (!['metadata', 'readonly_agent', 'logical_agent', 'logical_tools_agent'].includes(this.#mode)) throw new Error('Invalid backend startup mode');
+    if (!['metadata', 'readonly_agent', 'logical_agent', 'logical_tools_agent', 'compaction_agent'].includes(this.#mode)) throw new Error('Invalid backend startup mode');
     if (!Number.isSafeInteger(this.#waitMs) || this.#waitMs < 1 || this.#waitMs > 60_000) throw new Error('Invalid shutdown deadline');
   }
 
@@ -114,18 +114,19 @@ export class ApplicationBackend {
   /** Stable main-only composition; a legacy capability or restored journal cannot select this mode. */
   logicalGenerationBackend(): GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration> | undefined {
     if (!this.agentAvailable('logical_agent')) return undefined;
+    const compaction = this.#mode === 'compaction_agent';
+    const combined = this.#mode === 'logical_tools_agent';
+    const profiles = () => compaction ? this.#client!.createCompactionProfilesClient()
+      : combined ? this.#client!.createCombinedProfilesClient() : this.#client!.createLogicalProfilesClient();
     this.#logicalGeneration ??= Object.freeze<GenerationIpcBackend<LogicalPrepareRequest, LogicalPreparedGeneration>>({
-      profileProtocol: this.#mode === 'logical_tools_agent' ? 'desktop-profiles.v3' : 'desktop-profiles.v2',
-      profilesClient: () => this.agentAvailable('logical_agent') ? (this.#mode === 'logical_tools_agent'
-        ? this.#client!.createCombinedProfilesClient() : this.#client!.createLogicalProfilesClient()) : undefined,
+      profileProtocol: compaction ? 'desktop-profiles.v4' : combined ? 'desktop-profiles.v3' : 'desktop-profiles.v2',
+      profilesClient: () => this.agentAvailable('logical_agent') ? profiles() : undefined,
       generationClient: () => this.agentAvailable('logical_agent') ? this.#client!.createLogicalGenerationClient() : undefined,
       workbenchTransport: (write: boolean) => this.workbenchTransport(write),
       createNativeAgent: (options) => {
         if (!this.agentAvailable('logical_agent')) throw new LifecycleError('GENERATION_UNAVAILABLE');
         if (this.#agent) throw new LifecycleError('GENERATION_BINDING_EXISTS');
-        const combined = this.#mode === 'logical_tools_agent';
-        const agent = new LogicalDesktopAgent(combined ? this.#client!.createCombinedProfilesClient()
-          : this.#client!.createLogicalProfilesClient(), this.#client!.createLogicalGenerationClient(), {
+        const agent = new LogicalDesktopAgent(profiles(), this.#client!.createLogicalGenerationClient(), {
           ...options,
           readiness: (signal) => {
             if (!this.agentAvailable('logical_agent')) throw new LifecycleError('GENERATION_UNAVAILABLE');
@@ -136,7 +137,7 @@ export class ApplicationBackend {
             if (!transport) throw new LifecycleError('GENERATION_UNAVAILABLE');
             return (await transport.request({ operation: 'getRun', id: runId }, { signal })).body as RunSnapshotView;
           },
-        }, combined);
+        }, compaction ? 'desktop-profiles.v4' : combined);
         this.#agent = agent;
         return agent;
       },
@@ -145,7 +146,7 @@ export class ApplicationBackend {
   }
 
   private agentAvailable(mode: Exclude<BackendStartupMode, 'metadata'>): boolean {
-    const selected = mode === 'logical_agent' && this.#mode === 'logical_tools_agent' ? this.#mode : mode;
+    const selected = mode === 'logical_agent' && (this.#mode === 'logical_tools_agent' || this.#mode === 'compaction_agent') ? this.#mode : mode;
     return this.#mode === selected && !!this.#client && this.#status.phase === 'ready'
       && !this.#requestId && !this.#child?.state.rootExit
       && BACKEND_AGENT_CAPABILITIES[selected].every((capability) => this.#status.capabilities.includes(capability));

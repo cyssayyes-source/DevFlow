@@ -389,7 +389,9 @@ if (!app.requestSingleInstanceLock()) {
     await createMainWindow();
     if (exitAllowed || exitRequest || !mainWindow || mainWindow.isDestroyed()) return;
     applicationBackend = new ApplicationBackend(app.isPackaged ? resolve(process.resourcesPath, 'backend-runtime')
-      : resolve(app.getAppPath(), '.backend-runtime'), resolve(app.getPath('userData'), 'backend'), { mode: 'logical_tools_agent' });
+      : resolve(app.getAppPath(), '.backend-runtime'), resolve(app.getPath('userData'), 'backend'), {
+        mode: 'compaction_agent',
+      });
     projectionContent.bind(applicationBackend);
     managedExit = new ManagedExit(applicationBackend, { confirm: (state) => exitDialog(false, state),
       acknowledgeCrash: acknowledgeBackendCrash,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from hashlib import sha256
 import hmac
@@ -33,6 +33,7 @@ from devflow.context.ports import ContextUnit, PreparedContext, SourceGuard, Sou
 from devflow.context.historical import HistoricalRunResult
 from devflow.agent.state.ports import GraphIdentity
 from devflow.application.common.errors import IdempotencyConflict
+from devflow.application.runs.history import ACTIVE_SELECTION, HISTORY_V2, applied_binding
 
 
 SourceKind = Literal["artifact", "trigger", "input", "formal_result", "historical_user"]
@@ -109,8 +110,10 @@ class _HistorySelection:
     transaction: SqliteUnitOfWork
     revision: tuple[int, int, int]
     run_id: str
-    input_hash: str
+    input_hash: str | None
     entries: Mapping[str, tuple[int, int, dict[str, Any]]]
+    messages: Mapping[str, context_sources_repository.HistoryMessage] | None = None
+    include_applied: bool = False
 
 
 class ContextSourceService:
@@ -176,7 +179,20 @@ class ContextSourceService:
                 entries[identifier] = (ordinal, source["source_version"], message)
         except (ContractError, KeyError, TypeError, ValueError) as exc:
             raise AdmissionDenied("CONTEXT_HISTORY_SELECTION_CHANGED") from exc
-        return _HistorySelection(tx, tx.validation_revision(), run_id, row["input_hash"], MappingProxyType(entries))
+        return _HistorySelection(tx, tx.validation_revision(), run_id, row["input_hash"], MappingProxyType(entries),
+                                 include_applied=document.get("selection_version") == HISTORY_V2)
+
+    def _history_batch(self, tx: SqliteUnitOfWork, run: sqlite3.Row,
+                       sources: tuple[tuple[str, str], ...]) -> _HistorySelection | None:
+        ids = tuple(key for key, kind in sources if kind in {"historical_user", "formal_result"})
+        if not ids:
+            return None
+        # Formal-only reads depend on the selected version and terminal result pointer,
+        # without imposing the historical user snapshot contract on older Runs.
+        selection = (self._history_selection(tx, run["id"]) if any(kind == "historical_user" for _, kind in sources)
+                     else _HistorySelection(tx, tx.validation_revision(), run["id"], None, {}))
+        messages = context_sources_repository.history_messages(tx, run["id"], run["session_id"], ids)
+        return replace(selection, messages=MappingProxyType(messages))
 
     def _fact(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_id: str, kind: str, *,
               selection: _HistorySelection | None = None,
@@ -191,7 +207,18 @@ class ContextSourceService:
                 raise AdmissionDenied("CONTEXT_ARTIFACT_KIND_UNSUPPORTED")
             return _Fact(1, raw_reference.sha256, _json({"kind": kind, "run_id": run["id"],
                 "artifact_kind": artifact["kind"], "reference": asdict(raw_reference)}), None, raw_reference, run["id"])
-        message = context_sources_repository.session_message(tx, source_id, run["session_id"])
+        history = None
+        message: sqlite3.Row | dict[str, Any] | None
+        if kind in {"historical_user", "formal_result"}:
+            if selection is not None and (selection.transaction is not tx or selection.run_id != run["id"]
+                                          or selection.revision != tx.validation_revision()):
+                raise AdmissionDenied("CONTEXT_HISTORY_SELECTION_CHANGED")
+            rows = (selection.messages if selection is not None and selection.messages is not None else
+                    context_sources_repository.history_messages(tx, run["id"], run["session_id"], (source_id,)))
+            history = rows.get(source_id)
+            message = history.message if history is not None else None
+        else:
+            message = context_sources_repository.session_message(tx, source_id, run["session_id"])
         if message is None or message["status"] != "final" or message["usage_class"] == "superseded":
             raise AdmissionDenied("CONTEXT_MESSAGE_NOT_ELIGIBLE")
         facts: dict[str, Any] = {"kind": kind, "message": dict(message)}
@@ -216,28 +243,39 @@ class ContextSourceService:
             facts.update(input=dict(entry), application=dict(application[0]))
         elif kind == "historical_user":
             selection = selection or self._history_selection(tx, run["id"])
-            if (selection.transaction is not tx or selection.run_id != run["id"]
-                    or selection.revision != tx.validation_revision()):
-                raise AdmissionDenied("CONTEXT_HISTORY_SELECTION_CHANGED")
             selected = selection.entries.get(source_id)
+            supplement = message["source_input_entry_id"] is not None
             if (selected is None or message["role"] != "user" or message["run_id"] == run["id"]
-                    or message["source_input_entry_id"] is not None or message["source_model_step_id"] is not None
+                    or message["source_model_step_id"] is not None
                     or message["source_attempt_id"] is not None or selected[1] != message["version"]):
                 raise AdmissionDenied("CONTEXT_HISTORY_USER_NOT_ELIGIBLE")
-            if message["run_id"] is not None and context_sources_repository.original_trigger(tx, message["run_id"], run["session_id"], run["workspace_id"], source_id) is None:
+            if message["run_id"] is not None and (
+                history is None or (not supplement and history.trigger_message_id != source_id) or history.origin is None
+                or history.origin["session_id"] != run["session_id"]
+                or history.origin["workspace_id"] != run["workspace_id"]
+            ):
                 raise AdmissionDenied("CONTEXT_HISTORY_USER_NOT_ELIGIBLE")
             optional = {"content", "content_ref", "content_hash", "partial_reason"}
             current = {key: message[key] for key in message.keys()
                        if key != "ordinal" and (key not in optional or message[key] is not None)}
             if message["content"] is not None:
                 current["content_hash"] = sha256(message["content"].encode()).hexdigest()
+            if supplement:
+                if (history is None or not selection.include_applied
+                        or loads(run["config_snapshot"]).get("context_selection") != ACTIVE_SELECTION):
+                    raise AdmissionDenied("CONTEXT_HISTORY_USER_NOT_ELIGIBLE")
+                binding = applied_binding(message, history.applied)
+                trigger = selection.entries.get(history.trigger_message_id or "")
+                if (binding is None or trigger is None or trigger[0] >= selected[0]
+                        or trigger[2]["run_id"] != message["run_id"]):
+                    raise AdmissionDenied("CONTEXT_HISTORY_USER_NOT_ELIGIBLE")
+                current["applied_input"] = facts["applied_input"] = binding
             if selected[2] != current:
                 raise AdmissionDenied("CONTEXT_HISTORY_SELECTION_CHANGED")
             facts["selection"] = {"input_hash": selection.input_hash, "ordinal": selected[0]}
         else:
-            selected_result = context_sources_repository.selected_result(tx, run["id"], source_id)
-            origin = context_sources_repository.result_origin(tx, message["run_id"])
-            if (selected_result is None or selected_result["source_version"] != message["version"] or origin is None
+            origin = history.origin if history is not None else None
+            if (history is None or history.source_version != message["version"] or origin is None
                     or origin["id"] == run["id"] or origin["status"] not in _TERMINAL
                     or origin["result_message_id"] != source_id or message["role"] != "assistant"
                     or message["usage_class"] != "run_result"
@@ -273,10 +311,9 @@ class ContextSourceService:
 
     def _current_many(self, tx: SqliteUnitOfWork, run: sqlite3.Row, source_ids: tuple[str, ...],
                       now: datetime) -> tuple[SourceVersion, ...]:
-        rows = tuple(self._head(tx, run["id"], source_id) for source_id in source_ids)
-        selection = (self._history_selection(tx, run["id"])
-                     if any(row is not None and row["kind"] == "historical_user" for row in rows) else None)
-        return tuple(self._current_source(tx, run, row, now, selection=selection) for row in rows)
+        heads = context_sources_repository.source_heads(tx, run["id"], source_ids)
+        selection = self._history_batch(tx, run, tuple((key, row["kind"]) for key, row in heads.items()))
+        return tuple(self._current_source(tx, run, heads.get(key), now, selection=selection) for key in source_ids)
 
     def _current_source(self, tx: SqliteUnitOfWork, run: sqlite3.Row, row: sqlite3.Row | None,
                         now: datetime, *, selection: _HistorySelection | None = None) -> SourceVersion:
@@ -306,16 +343,20 @@ class ContextSourceService:
             raise AdmissionDenied("CONTEXT_SOURCE_BINDING_CONFLICT")
         if not sources:
             return ()
-        historical = any(kind == "historical_user" for _, kind in sources)
+        source_ids = tuple(key for key, _ in sources)
         with self.database.transaction() as tx:
             run = self.require_source_run(tx, run_id)
-            selection = self._history_selection(tx, run_id) if historical else None
+            selection = self._history_batch(tx, run, sources)
             facts = tuple(self._fact(tx, run, identifier, kind, selection=selection, server_now=server_now)
                           for identifier, kind in sources)
-            for source_id, kind in sources:
-                prior = self._head(tx, run_id, source_id)
+            heads = context_sources_repository.source_heads(tx, run_id, source_ids)
+            for (source_id, kind), fact in zip(sources, facts):
+                prior = heads.get(source_id)
                 if prior is not None:
-                    self._current_source(tx, run, prior, server_now, selection=selection)
+                    if prior["kind"] == kind and kind in {"historical_user", "formal_result"}:
+                        self._current_fact(prior, fact, server_now)
+                    else:
+                        self._current_source(tx, run, prior, server_now, selection=selection)
                     if prior["kind"] != kind or prior["expires_at"] != expires_at:
                         raise AdmissionDenied("CONTEXT_SOURCE_BINDING_CONFLICT")
         contents = []
@@ -331,17 +372,17 @@ class ContextSourceService:
         acquired = []
         with self.database.transaction() as tx:
             run = self.require_source_run(tx, run_id)
-            selection = self._history_selection(tx, run_id) if historical else None
+            selection = self._history_batch(tx, run, sources)
+            heads = context_sources_repository.source_heads(tx, run_id, source_ids)
             # Finish every read against this snapshot before inserting any source versions.
             for (source_id, kind), fact in zip(sources, facts):
                 if self._fact(tx, run, source_id, kind, selection=selection, server_now=server_now) != fact:
                     raise AdmissionDenied("CONTEXT_SOURCE_CHANGED")
-                row = self._head(tx, run_id, source_id)
+                row = heads.get(source_id)
                 if row is not None and (row["kind"] != kind or row["expires_at"] != expires_at):
                     raise AdmissionDenied("CONTEXT_SOURCE_BINDING_CONFLICT")
-            for (source_id, kind), fact, content in zip(sources, facts, contents):
-                row = self._head(tx, run_id, source_id)
-                if row is None:
+            for (source_id, kind), fact in zip(sources, facts):
+                if source_id not in heads:
                     context_sources_repository.insert_source(
                         tx,
                         run_id,
@@ -355,11 +396,22 @@ class ContextSourceService:
                         fact.provenance,
                         _time(server_now),
                     )
-                    row = self._head(tx, run_id, source_id)
+            inserted = len(heads) != len(source_ids)
+            if inserted:
+                heads = context_sources_repository.source_heads(tx, run_id, source_ids)
+            # Inserts advance the verification revision. Re-read terminal pointers
+            # together before checking formal results against their stored facts.
+            formal = tuple(item for item in sources if item[1] == "formal_result")
+            if inserted and formal:
+                selection = self._history_batch(tx, run, formal)
+            for (source_id, kind), fact, content in zip(sources, facts, contents):
+                row = heads.get(source_id)
                 if row is None:
                     raise AdmissionDenied("CONTEXT_SOURCE_UNAVAILABLE")
-                version = (self._current_fact(row, fact, server_now) if kind == "historical_user"
-                           else self._current(tx, run, source_id, server_now))
+                if kind == "historical_user" or (kind == "formal_result" and not inserted):
+                    version = self._current_fact(row, fact, server_now)
+                else:
+                    version = self._current_source(tx, run, row, server_now, selection=selection)
                 acquired.append(AcquiredSource(run_id, kind, version, content, fact.provenance))
             tx.commit()
         return tuple(acquired)
@@ -401,6 +453,7 @@ class ContextSourceService:
                 content = _USER_HISTORY_PREFIX + _json({"format": "devflow.historical-user.v1",
                     "message_id": message["id"], "message_version": message["version"],
                     "source_run_id": message["run_id"], "session_id": message["session_id"],
+                    **({"applied_input": facts["applied_input"]} if "applied_input" in facts else {}),
                     "workspace_id": source.source.workspace_id, "source": asdict(source.source), "content": content})
             elif source.kind == "artifact" and facts["artifact_kind"] == _INSTRUCTION_KIND:
                 role = "system"
@@ -509,6 +562,8 @@ class ContextSourceService:
         """
         messages = bundle["messages"]
         offset = 0
+        heads = context_sources_repository.source_heads(tx, run["id"], tuple(
+            unit["source_ids"][0] for unit in manifest["units"] if unit["selected"] and len(unit["source_ids"]) == 1))
         for unit in manifest["units"]:
             if not unit["selected"]:
                 continue
@@ -518,7 +573,7 @@ class ContextSourceService:
             offset += 1
             if sha256(canonical_bytes([wrapper])).hexdigest() != unit["unit_sha256"]:
                 raise AdmissionDenied("CONTEXT_SOURCE_UNIT_UNSUPPORTED")
-            row = self._head(tx, run["id"], unit["source_ids"][0])
+            row = heads.get(unit["source_ids"][0])
             if row is None:
                 raise AdmissionDenied("CONTEXT_SOURCE_UNAVAILABLE")
             content = wrapper["message"]["content"]

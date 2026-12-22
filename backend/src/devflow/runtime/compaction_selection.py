@@ -1,6 +1,6 @@
 """Durable whole-source observations for future compaction, with no model I/O.
 
-Only already selected optional formal results are supported. The receipt does
+Only selected optional history can participate. The receipt does
 not mark a protocol segment removable, create a summary, or admit a successor.
 """
 
@@ -17,16 +17,18 @@ from contracts.validation import loads, validate
 from devflow.context.builder import canonical_bytes
 from devflow.context.documents_v2 import decode_context_document, validate_prepared_context
 from devflow.application.context.compaction import (
-    POLICY_ID, SELECTION_CORRUPT, contiguous_indices, require_matching_selection_receipt,
+    POLICY_ID, TURN_POLICY_ID, SELECTION_CORRUPT, contiguous_indices, require_complete_turns, require_matching_selection_receipt,
     selection_command, selection_response,
 )
 from devflow.infrastructure.sqlite import SqliteUnitOfWork
 from devflow.infrastructure.sqlite.repositories import compaction
+from devflow.infrastructure.sqlite.repositories.run_history import SqliteHistoryReader
+from devflow.application.runs.history import ACTIVE_SELECTION
 from devflow.application.common.errors import AdmissionDenied
 from devflow.agent.ports import ModelRoleRequest
 from devflow.application.common.artifacts import ArtifactIntegrityError
 from devflow.context.compaction_selection_port import (
-    CompactionSourceSelection, LoadedCompactionSelection, SelectedFormalResult,
+    CompactionSourceSelection, LoadedCompactionSelection, SelectedFormalResult, SelectedHistoricalUser,
 )
 from devflow.context.compaction_source_ports import CompactionLeafSource
 from devflow.context.ports import InputMeasurement, PreparedContext, ToolExposureSnapshot
@@ -159,7 +161,9 @@ class CompactionSelectionService:
                 or row["identity"] != canonical_bytes(asdict(identity)).decode()):
             raise StorageError(SELECTION_CORRUPT)
         indices = contiguous_indices(manifest["units"], unit_ids)
-        units, acquired, total = [], [], 0
+        turns = manifest["policy_version"] == ACTIVE_SELECTION
+        units: list[SelectedFormalResult] = []
+        acquired, total = [], 0
         seen = set()
         for index in indices:
             unit = manifest["units"][index]
@@ -167,26 +171,43 @@ class CompactionSelectionService:
                 raise AdmissionDenied("COMPACTION_OPTIONAL_WHOLE_UNIT_REQUIRED")
             source_id = unit["source_ids"][0]
             head = self.sources._head(tx, identity.run_id, source_id)
-            if head is None or head["kind"] != "formal_result" or source_id in seen:
+            if (head is None or source_id in seen
+                    or head["kind"] != "formal_result" and not (turns and head["kind"] == "historical_user")):
                 raise AdmissionDenied("COMPACTION_FORMAL_RESULT_REQUIRED")
             source = self.sources._current(tx, run, source_id, now)
             if source not in basis.sources.sources:
                 raise StorageError(SELECTION_CORRUPT)
-            fact = self.sources._fact(tx, run, source_id, "formal_result")
+            fact = self.sources._fact(tx, run, source_id, head["kind"])
             provenance = loads(fact.provenance)
-            message, origin = provenance["message"], provenance["formal_result"]
+            message = provenance["message"]
             size = len(fact.content) if fact.content is not None else fact.reference.size_bytes if fact.reference else 0
             total += size
             if size == 0 or total > _MAX_BYTES:
                 raise AdmissionDenied("COMPACTION_SOURCE_LIMIT")
-            units.append(SelectedFormalResult(unit["unit_id"], unit["ordinal"], unit["unit_sha256"], source,
-                origin["id"], origin["status"], message["id"], message["version"], size, fact.reference))
+            if head["kind"] == "historical_user":
+                origin = SqliteHistoryReader(tx).run(message["run_id"])
+                if origin is None or origin["session_id"] != run["session_id"]:
+                    raise AdmissionDenied("COMPACTION_COMPLETE_TURNS_REQUIRED")
+                units.append(SelectedHistoricalUser(unit["unit_id"], unit["ordinal"], unit["unit_sha256"], source,
+                    origin["id"], origin["status"], message["id"], message["version"], size, fact.reference,
+                    message["source_input_entry_id"], origin["validation_status"]))
+            else:
+                result = provenance["formal_result"]
+                units.append(SelectedFormalResult(unit["unit_id"], unit["ordinal"], unit["unit_sha256"], source,
+                    result["id"], result["status"], message["id"], message["version"], size, fact.reference))
             # Inline bytes are already committed. Artifact bytes are loaded only
             # after leaving this transaction and checked against the same fact.
-            acquired.append(AcquiredSource(identity.run_id, "formal_result", source,
+            acquired.append(AcquiredSource(identity.run_id, head["kind"], source,
                 fact.content if fact.content is not None else b"", fact.provenance))
             seen.add(source_id)
-        selection = CompactionSourceSelection("selection_" + sha256(canonical_bytes(command)).hexdigest(), POLICY_ID,
+        if turns:
+            require_complete_turns(units)
+            ordered = [sid for group in manifest["selection"] if group["kind"] == "history"
+                       and seen.intersection(group["source_ids"]) for sid in group["source_ids"]]
+            if ordered != [item.source.source_id for item in units]:
+                raise AdmissionDenied("COMPACTION_COMPLETE_TURNS_REQUIRED")
+        selection = CompactionSourceSelection("selection_" + sha256(canonical_bytes(command)).hexdigest(),
+            TURN_POLICY_ID if turns else POLICY_ID,
             identity, request, run["workspace_id"], run["session_id"], run["config_hash"], basis,
             registered.input_ref, registered.manifest_ref, registered.assembly_ref, registered.exposure_ref, tuple(units))
         if len(canonical_bytes(asdict(selection))) > 1_048_576:
@@ -194,9 +215,9 @@ class CompactionSelectionService:
         return selection, manifest, tuple(acquired)
 
     def _select(self, identity: GraphIdentity, request: ModelRoleRequest, unit_ids: tuple[str, ...],
-                command: dict[str, Any]) -> LoadedCompactionSelection:
+                command: dict[str, Any], *, preview: bool = False) -> LoadedCompactionSelection:
         with self.database.transaction() as tx:
-            prior = compaction.SelectionReceipts(tx, identity.run_id, request.request_id, command).find()
+            prior = None if preview else compaction.SelectionReceipts(tx, identity.run_id, request.request_id, command).find()
             selection, manifest, acquired = self._snapshot(tx, identity, request, unit_ids, command, self.scheduler.clock())
             digest, response = selection_response(selection)
             if prior is not None:
@@ -236,6 +257,8 @@ class CompactionSelectionService:
                                                      server_now=self.scheduler.clock())
                 if sha256(canonical_bytes(expected.messages)).hexdigest() != unit.unit_sha256:
                     raise StorageError(SELECTION_CORRUPT)
+            if preview:
+                return LoadedCompactionSelection(selection, digest, tuple(originals))
             receipts = compaction.SelectionReceipts(tx, identity.run_id, request.request_id, command)
             known = receipts.find()
             if known is not None:

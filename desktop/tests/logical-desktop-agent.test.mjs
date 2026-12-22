@@ -23,9 +23,15 @@ const scope = { kind: 'environment', name: 'TEST_C103_KEY' };
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
 function fixture(t, options = {}) {
   const calls = [], values = documents(options.provider ?? 'openai');
-  const profileEnvelope = options.combined ? combinedEnvelope : envelope;
+  const profileEnvelope = options.compaction ? () => ({ ...combinedEnvelope(), contract_version: 'desktop-profiles.v4' })
+    : options.combined ? combinedEnvelope : envelope;
   const state = { current: (options.combined ? combinedRecord : record)({ provider: options.provider ?? 'openai' }), summary: values.PreparedGeneration,
     observed: values.GenerationStatus, mode: 'current_on_prepare', instance: 'desktop_instance' };
+  if (options.compaction) {
+    state.current.model_profile.capability_version = state.current.policy.policy_id = 'desktop-agent-compaction-v1';
+    state.current.compaction_policy = { policy_id: 'formal-history-auto.v1', trigger_percent: 80, retain_recent_groups: 4 };
+    state.current.compaction_instruction = { version: 'compaction.v1', sha256: 'd'.repeat(64) };
+  }
   const profiles = { get instanceId() { return state.instance; },
     async register(request) { calls.push({ operation: 'register', request: structuredClone(request) }); return mutation(request); },
     async resolveRegister(request) { calls.push({ operation: 'resolve-register', request: structuredClone(request) }); return mutation(request); },
@@ -76,7 +82,7 @@ function fixture(t, options = {}) {
     now: () => Date.parse('2026-12-07T00:01:00Z'), ...options.settings,
   };
   const agents = [];
-  function agent(extra = {}) { const result = new LogicalDesktopAgent(profiles, generation, { ...settings, ...extra }, options.combined ?? false); agents.push(result); return result; }
+  function agent(extra = {}) { const result = new LogicalDesktopAgent(profiles, generation, { ...settings, ...extra }, options.compaction ? 'desktop-profiles.v4' : options.combined ?? false); agents.push(result); return result; }
   t.after(() => agents.forEach((value) => value.close()));
   const register = (value, key = 'original_key', credential = scope) => value.register({ instance_id: state.instance,
     idempotency_key: key, proposal: structuredClone(state.current.proposal) }, credential);
@@ -116,6 +122,24 @@ function legacyRegistration() {
   return { ...oldEnvelope(), receipt: value.receipt, record: oldRecord() };
 }
 const count = (f, operation) => f.calls.filter((call) => call.operation === operation).length;
+
+test('compaction receipts survive restart, recheck live authority and reject a changed instruction', async (t) => {
+  const f = fixture(t, { combined: true, compaction: true }), agent = f.agent();
+  const observed = await f.register(agent);
+  assert.equal(observed.result.contract_version, 'desktop-profiles.v4');
+  const entries = validateProfileJournal(agent.profileHistory());
+  const bad = structuredClone(entries);
+  bad[0].result.result.record.compaction_instruction.sha256 = 'invalid';
+  assert.throws(() => validateProfileJournal(bad), { code: 'GENERATION_PROFILE_STORAGE_FAILED' });
+  const restored = f.agent({ profileJournal: { load: async () => entries, save: async () => {} } });
+  const prepared = await restored.prepare('config_one', f.request(5));
+  assert.equal(prepared.summary.profile_sha256, observed.result.record.profile_sha256);
+  assert.equal(count(f, 'credential'), 0);
+  assert.equal((await restored.start(prepared.handle)).status.execution, 'started');
+  assert.equal(count(f, 'register'), 1);
+  assert.equal(count(f, 'confirm'), 1);
+  await assert.rejects(restored.selectProfile(combinedRecord(), scope), { code: 'GENERATION_CONFIG_UNTRUSTED' });
+});
 
 test('explicit combined main composition preserves its versioned profile and original single Send', async (t) => {
   const f = fixture(t, { combined: true }), agent = f.agent();

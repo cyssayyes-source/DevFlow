@@ -169,6 +169,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
         telemetry: RunTelemetryObserver | None = None,
         skill_sources: SkillCatalogSource,
         experiences: WorkspaceExperienceSource | None = None,
+        context_selection: str | None = None,
         ) -> DesktopExecution:
     """Build the same original service family after startup reconciliation.
 
@@ -197,6 +198,7 @@ def compose_desktop_execution(options: DesktopExecutionOptions, *, database: Sql
     scheduler = RunScheduler(database, health, lease, worker_id=backend.worker_id, owner=backend)
     scheduler.protection = protection
     runs = RunService(database, metadata, observe_root=observe_root, health=health,
+        context_selection=context_selection,
         patch_tools=() if agent_catalog is None else tuple(agent_catalog.tools[name]
             for name in ("apply_patch", "write_file", "edit_file")),
         process_tools=() if agent_catalog is None else (agent_catalog.tools["execute_process"],))
@@ -318,6 +320,7 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
                       logical_tools_agent: bool = False,
                       compaction_agent: bool = False,
                       memory_recall: bool = False,
+                      context_selection: str | None = None,
                       http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None = None,
                       telemetry_settings: TelemetrySettings | None = None,
                       telemetry_secret_reader: Callable[[TelemetryBinding], SecretValue] | None = None,
@@ -341,7 +344,7 @@ async def run_desktop(data_directory: Path, startup_document: bytes, *, owner_wa
     task = asyncio.create_task(_run_desktop(data_directory, startup_document, owner_watch=owner_watch,
         execution_options=execution_options, readonly_agent=readonly_agent, logical_agent=logical_agent,
         logical_tools_agent=logical_tools_agent, compaction_agent=compaction_agent,
-        memory_recall=memory_recall,
+        memory_recall=memory_recall, context_selection=context_selection,
         http_transport_factory=http_transport_factory, stop_requested=stop_requested,
         telemetry_settings=telemetry_settings, telemetry_secret_reader=telemetry_secret_reader))
     cancelled = False
@@ -363,6 +366,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
         logical_tools_agent: bool,
         compaction_agent: bool,
         memory_recall: bool,
+        context_selection: str | None,
         http_transport_factory: Callable[[FrozenModelDispatchSpec], httpx.AsyncBaseTransport] | None,
         stop_requested: asyncio.Event,
         telemetry_settings: TelemetrySettings | None,
@@ -526,6 +530,7 @@ async def _run_desktop(data_directory: Path, startup_document: bytes, *, owner_w
                     backend_factory=lambda verifier: WindowsExecutionBackend(verify_reservation=verifier),
                     instance_id=lifecycle.instance_id, profile_registry=profile_registry,
                     http_transport_factory=http_transport_factory, index_runtime=index_runtime, telemetry=telemetry,
+                    context_selection=context_selection,
                     experiences=WorkspaceExperienceSource(database, memory_versions) if memory_recall else None)
 
             async def close_execution() -> None:
